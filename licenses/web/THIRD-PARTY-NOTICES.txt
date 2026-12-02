@@ -6169,10 +6169,10 @@ npm packages (production dependencies of apps/web) (238)
 @opentelemetry/api 1.9.1, 1.10.0
     Apache-2.0
     https://github.com/open-telemetry/opentelemetry-js/tree/main/api
-@opentelemetry/api-logs 0.220.0, 0.223.0
+@opentelemetry/api-logs 0.220.0, 0.223.0, 0.223.2
     Apache-2.0
     https://github.com/open-telemetry/opentelemetry-js/tree/main/experimental/packages/api-logs
-@opentelemetry/core 2.9.0, 2.12.0, 3.1.1
+@opentelemetry/core 2.9.0, 2.12.1, 3.1.1
     Apache-2.0
     https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/opentelemetry-core
 @opentelemetry/exporter-logs-otlp-http 0.301.2
@@ -6190,13 +6190,13 @@ npm packages (production dependencies of apps/web) (238)
 @opentelemetry/otlp-transformer 0.301.2
     Apache-2.0
     https://github.com/open-telemetry/opentelemetry-js/tree/main/experimental/packages/otlp-transformer
-@opentelemetry/resources 2.9.0, 2.12.0, 3.1.1
+@opentelemetry/resources 2.9.0, 2.12.1, 3.1.1
     Apache-2.0
     https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/opentelemetry-resources
-@opentelemetry/sdk-logs 0.220.0, 3.1.1
+@opentelemetry/sdk-logs 0.223.2, 3.1.1
     Apache-2.0
     https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/sdk-logs
-@opentelemetry/sdk-metrics 2.12.0, 3.1.1
+@opentelemetry/sdk-metrics 2.12.1, 3.1.1
     Apache-2.0
     https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/sdk-metrics
 @opentelemetry/sdk-trace 2.9.0, 3.1.1
@@ -6205,7 +6205,7 @@ npm packages (production dependencies of apps/web) (238)
 @opentelemetry/sdk-trace-base 2.9.0
     Apache-2.0
     https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/opentelemetry-sdk-trace-base
-@opentelemetry/semantic-conventions 1.43.0, 1.45.0
+@opentelemetry/semantic-conventions 1.45.0
     Apache-2.0
     https://github.com/open-telemetry/opentelemetry-js/tree/main/semantic-conventions
 @phosphor-icons/react 2.1.10
@@ -6397,31 +6397,31 @@ npm packages (production dependencies of apps/web) (238)
 @tanstack/match-sorter-utils 9.2.6
     MIT
     https://tanstack.com/table
-@tanstack/query-core 5.108.2
+@tanstack/query-core 5.108.3
     MIT
     https://tanstack.com/query
-@tanstack/query-devtools 5.108.2
+@tanstack/query-devtools 5.108.3
     MIT
     https://tanstack.com/query
-@tanstack/react-query 5.108.2
+@tanstack/react-query 5.108.3
     MIT
     https://tanstack.com/query
-@tanstack/react-query-devtools 5.108.2
+@tanstack/react-query-devtools 5.108.3
     MIT
     https://tanstack.com/query
 @tanstack/react-table 8.21.3
     MIT
     https://tanstack.com/table
-@tanstack/solid-virtual 3.13.53
+@tanstack/solid-virtual 3.13.55
     MIT
     https://tanstack.com/virtual
 @tanstack/table-core 8.21.3
     MIT
     https://tanstack.com/table
-@tanstack/virtual-core 3.19.11
+@tanstack/virtual-core 3.19.13
     MIT
     https://tanstack.com/virtual
-@types/node 22.19.9
+@types/node 22.20.5
     MIT
     https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node
 @types/react 19.3.0
@@ -6659,7 +6659,7 @@ qrcode.react 4.2.0
 react 19.3.1
     MIT
     https://react.dev/
-react-day-picker 8.10.1
+react-day-picker 8.10.2
     MIT
     http://react-day-picker.js.org
 react-dom 19.3.1
@@ -6722,7 +6722,7 @@ source-map-js 1.2.4
 styled-jsx 5.1.6
     MIT
     https://github.com/vercel/styled-jsx#readme
-superjson 2.2.6
+superjson 2.2.7
     MIT
     https://github.com/blitz-js/superjson#readme
 tailwind-merge 3.7.1
@@ -7668,12 +7668,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-From: @tanstack/query-core 5.108.2 (LICENSE)
-      @tanstack/query-devtools 5.108.2 (LICENSE)
-      @tanstack/react-query 5.108.2 (LICENSE)
-      @tanstack/react-query-devtools 5.108.2 (LICENSE)
-      @tanstack/solid-virtual 3.13.53 (LICENSE)
-      @tanstack/virtual-core 3.19.11 (LICENSE)
+From: @tanstack/query-core 5.108.3 (LICENSE)
+      @tanstack/query-devtools 5.108.3 (LICENSE)
+      @tanstack/react-query 5.108.3 (LICENSE)
+      @tanstack/react-query-devtools 5.108.3 (LICENSE)
+      @tanstack/solid-virtual 3.13.55 (LICENSE)
+      @tanstack/virtual-core 3.19.13 (LICENSE)
 ----------------------------------------------------------------------------------------------------
 MIT License
 
@@ -7698,7 +7698,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-From: @types/node 22.19.9 (LICENSE)
+From: @types/node 22.20.5 (LICENSE)
       @types/react 19.3.0 (LICENSE)
       @types/react-dom 19.3.0 (LICENSE)
 ----------------------------------------------------------------------------------------------------
@@ -9476,7 +9476,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-From: react-day-picker 8.10.1 (LICENSE)
+From: react-day-picker 8.10.2 (LICENSE)
 ----------------------------------------------------------------------------------------------------
 The MIT License (MIT)
 
@@ -9752,7 +9752,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-From: superjson 2.2.6 (LICENSE)
+From: superjson 2.2.7 (LICENSE)
 ----------------------------------------------------------------------------------------------------
 MIT License
 
@@ -11400,9 +11400,9 @@ information.
 
 Where upstream publishes the source:
 
-  - Base image: registry.access.redhat.com/ubi10/nodejs-24:10.3-1795479553 (sha256:228c8675a62feb55f88dc9dee94d5a82e6f0e887ec47bd8f5e524a797a0984d7)
+  - Base image: registry.access.redhat.com/ubi10/nodejs-24:10.3-1795998337 (sha256:f215dc44377a1f0a659969b72690e88d8b42b19827423eaa3960b0064c69ac8c)
   - Base image packages: the source RPMs of the image, published as the source image
-    registry.access.redhat.com/ubi10/nodejs-24:10.3-1795479553-source
+    registry.access.redhat.com/ubi10/nodejs-24:10.3-1795998337-source
   - libvips and its bundled libraries: https://github.com/libvips/libvips (tag v8.18.7),
     and the build scripts and patches of https://github.com/lovell/sharp-libvips (tag v1.3.4),
     which name the source archive of each bundled library

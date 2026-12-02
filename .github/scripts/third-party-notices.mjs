@@ -437,8 +437,8 @@ const BASE_IMAGES = [
   },
   {
     image: 'registry.access.redhat.com/ubi10/nodejs-24',
-    tag: '10.3-1795479553',
-    digest: 'sha256:228c8675a62feb55f88dc9dee94d5a82e6f0e887ec47bd8f5e524a797a0984d7',
+    tag: '10.3-1795998337',
+    digest: 'sha256:f215dc44377a1f0a659969b72690e88d8b42b19827423eaa3960b0064c69ac8c',
     dockerfiles: ['apps/web/Dockerfile'],
   },
   {

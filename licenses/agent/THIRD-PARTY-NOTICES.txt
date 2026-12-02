@@ -1013,124 +1013,124 @@ org.threeten:threetenbp 1.7.0
 org.yaml:snakeyaml 2.7
     Apache-2.0
     https://codeberg.org/snakeyaml/snakeyaml
-software.amazon.awssdk:account 2.59.5
+software.amazon.awssdk:account 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:acm 2.59.5
+software.amazon.awssdk:acm 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:annotations 2.59.5
+software.amazon.awssdk:annotations 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:apache5-client 2.59.5
+software.amazon.awssdk:apache5-client 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:apigateway 2.59.5
+software.amazon.awssdk:apigateway 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:apigatewayv2 2.59.5
+software.amazon.awssdk:apigatewayv2 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:auth 2.59.5
+software.amazon.awssdk:auth 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:aws-core 2.59.5
+software.amazon.awssdk:aws-core 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:aws-json-protocol 2.59.5
+software.amazon.awssdk:aws-json-protocol 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:aws-query-protocol 2.59.5
+software.amazon.awssdk:aws-query-protocol 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:aws-xml-protocol 2.59.5
+software.amazon.awssdk:aws-xml-protocol 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:checksums 2.59.5
+software.amazon.awssdk:checksums 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:checksums-spi 2.59.5
+software.amazon.awssdk:checksums-spi 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:cloudfront 2.59.5
+software.amazon.awssdk:cloudfront 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:eks 2.59.5
+software.amazon.awssdk:eks 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:elasticloadbalancingv2 2.59.5
+software.amazon.awssdk:elasticloadbalancingv2 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:endpoints-spi 2.59.5
+software.amazon.awssdk:endpoints-spi 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:eventstream 2.59.5
+software.amazon.awssdk:eventstream 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:http-auth 2.59.5
+software.amazon.awssdk:http-auth 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:http-auth-aws 2.59.5
+software.amazon.awssdk:http-auth-aws 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:http-auth-aws-eventstream 2.59.5
+software.amazon.awssdk:http-auth-aws-eventstream 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:http-auth-spi 2.59.5
+software.amazon.awssdk:http-auth-spi 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:http-client-spi 2.59.5
+software.amazon.awssdk:http-client-spi 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:identity-spi 2.59.5
+software.amazon.awssdk:identity-spi 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:json-utils 2.59.5
+software.amazon.awssdk:json-utils 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:metrics-spi 2.59.5
+software.amazon.awssdk:metrics-spi 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:netty-nio-client 2.59.5
+software.amazon.awssdk:netty-nio-client 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:organizations 2.59.5
+software.amazon.awssdk:organizations 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:profiles 2.59.5
+software.amazon.awssdk:profiles 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:protocol-core 2.59.5
+software.amazon.awssdk:protocol-core 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:regions 2.59.5
+software.amazon.awssdk:regions 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:retries 2.59.5
+software.amazon.awssdk:retries 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:retries-spi 2.59.5
+software.amazon.awssdk:retries-spi 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:route53 2.59.5
+software.amazon.awssdk:route53 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:sdk-core 2.59.5
+software.amazon.awssdk:sdk-core 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:secretsmanager 2.59.5
+software.amazon.awssdk:secretsmanager 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:sts 2.59.5
+software.amazon.awssdk:sts 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:third-party-jackson-core 2.59.5
+software.amazon.awssdk:third-party-jackson-core 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:utils 2.59.5
+software.amazon.awssdk:utils 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
-software.amazon.awssdk:utils-lite 2.59.5
+software.amazon.awssdk:utils-lite 2.59.7
     Apache-2.0
     https://aws.amazon.com/sdkforjava
 tools.jackson.core:jackson-core 3.1.8
@@ -1186,7 +1186,7 @@ from the source code management (SCM) system project uses.
 
 ----------------------------------------------------------------------------------------------------
 From: com.fasterxml.jackson.core:jackson-core 2.21.8 (META-INF/NOTICE)
-      software.amazon.awssdk:third-party-jackson-core 2.59.5 (META-INF/NOTICE)
+      software.amazon.awssdk:third-party-jackson-core 2.59.7 (META-INF/NOTICE)
 ----------------------------------------------------------------------------------------------------
 # Jackson JSON processor
 
@@ -1921,46 +1921,46 @@ This product is licensed to you under the Apache License, Version 2.0
 the License.
 
 ----------------------------------------------------------------------------------------------------
-From: software.amazon.awssdk:account 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:acm 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:annotations 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:apache5-client 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:apigateway 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:apigatewayv2 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:auth 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:aws-core 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:aws-json-protocol 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:aws-query-protocol 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:aws-xml-protocol 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:checksums 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:checksums-spi 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:cloudfront 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:eks 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:elasticloadbalancingv2 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:endpoints-spi 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:eventstream 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:http-auth 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:http-auth-aws 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:http-auth-aws-eventstream 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:http-auth-spi 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:http-client-spi 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:identity-spi 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:json-utils 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:metrics-spi 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:netty-nio-client 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:organizations 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:profiles 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:protocol-core 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:regions 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:retries 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:retries-spi 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:route53 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:sdk-core 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:secretsmanager 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:sts 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:third-party-jackson-core 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:utils 2.59.5 (META-INF/NOTICE.txt)
-      software.amazon.awssdk:utils-lite 2.59.5 (META-INF/NOTICE.txt)
+From: software.amazon.awssdk:account 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:acm 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:annotations 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:apache5-client 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:apigateway 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:apigatewayv2 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:auth 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:aws-core 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:aws-json-protocol 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:aws-query-protocol 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:aws-xml-protocol 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:checksums 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:checksums-spi 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:cloudfront 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:eks 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:elasticloadbalancingv2 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:endpoints-spi 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:eventstream 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:http-auth 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:http-auth-aws 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:http-auth-aws-eventstream 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:http-auth-spi 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:http-client-spi 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:identity-spi 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:json-utils 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:metrics-spi 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:netty-nio-client 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:organizations 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:profiles 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:protocol-core 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:regions 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:retries 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:retries-spi 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:route53 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:sdk-core 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:secretsmanager 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:sts 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:third-party-jackson-core 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:utils 2.59.7 (META-INF/NOTICE.txt)
+      software.amazon.awssdk:utils-lite 2.59.7 (META-INF/NOTICE.txt)
 ----------------------------------------------------------------------------------------------------
 AWS SDK for Java 2.0
 Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -2066,7 +2066,7 @@ License files the libraries carry, where they add copyright notices or terms to 
 
 ----------------------------------------------------------------------------------------------------
 From: com.fasterxml.jackson.core:jackson-core 2.21.8 (META-INF/FastDoubleParser-LICENSE)
-      software.amazon.awssdk:third-party-jackson-core 2.59.5 (META-INF/FastDoubleParser-LICENSE)
+      software.amazon.awssdk:third-party-jackson-core 2.59.7 (META-INF/FastDoubleParser-LICENSE)
       tools.jackson.core:jackson-core 3.1.8 (META-INF/FastDoubleParser-LICENSE)
 ----------------------------------------------------------------------------------------------------
 MIT License
@@ -2132,7 +2132,7 @@ https://github.com/wrandelshofer/FastDoubleParser/blob/39e123b15b71f29a38a087d16
 
 ----------------------------------------------------------------------------------------------------
 From: com.fasterxml.jackson.core:jackson-core 2.21.8 (META-INF/FastDoubleParser-ThirdParty-LICENSE)
-      software.amazon.awssdk:third-party-jackson-core 2.59.5 (META-INF/FastDoubleParser-ThirdParty-LICENSE)
+      software.amazon.awssdk:third-party-jackson-core 2.59.7 (META-INF/FastDoubleParser-ThirdParty-LICENSE)
       tools.jackson.core:jackson-core 3.1.8 (META-INF/FastDoubleParser-ThirdParty-LICENSE)
 ----------------------------------------------------------------------------------------------------
 # FastDoubleParser
@@ -2229,7 +2229,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 From: com.fasterxml.jackson.core:jackson-core 2.21.8 (META-INF/Schubfach-LICENSE)
-      software.amazon.awssdk:third-party-jackson-core 2.59.5 (META-INF/Schubfach-LICENSE)
+      software.amazon.awssdk:third-party-jackson-core 2.59.7 (META-INF/Schubfach-LICENSE)
       tools.jackson.core:jackson-core 3.1.8 (META-INF/Schubfach-LICENSE)
 ----------------------------------------------------------------------------------------------------
 Copyright 2018-2020 Raffaello Giulietti
@@ -3922,46 +3922,46 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
-From: software.amazon.awssdk:account 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:acm 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:annotations 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:apache5-client 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:apigateway 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:apigatewayv2 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:auth 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:aws-core 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:aws-json-protocol 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:aws-query-protocol 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:aws-xml-protocol 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:checksums 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:checksums-spi 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:cloudfront 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:eks 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:elasticloadbalancingv2 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:endpoints-spi 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:eventstream 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:http-auth 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:http-auth-aws 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:http-auth-aws-eventstream 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:http-auth-spi 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:http-client-spi 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:identity-spi 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:json-utils 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:metrics-spi 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:netty-nio-client 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:organizations 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:profiles 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:protocol-core 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:regions 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:retries 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:retries-spi 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:route53 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:sdk-core 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:secretsmanager 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:sts 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:third-party-jackson-core 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:utils 2.59.5 (META-INF/LICENSE.txt)
-      software.amazon.awssdk:utils-lite 2.59.5 (META-INF/LICENSE.txt)
+From: software.amazon.awssdk:account 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:acm 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:annotations 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:apache5-client 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:apigateway 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:apigatewayv2 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:auth 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:aws-core 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:aws-json-protocol 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:aws-query-protocol 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:aws-xml-protocol 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:checksums 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:checksums-spi 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:cloudfront 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:eks 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:elasticloadbalancingv2 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:endpoints-spi 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:eventstream 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:http-auth 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:http-auth-aws 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:http-auth-aws-eventstream 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:http-auth-spi 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:http-client-spi 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:identity-spi 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:json-utils 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:metrics-spi 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:netty-nio-client 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:organizations 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:profiles 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:protocol-core 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:regions 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:retries 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:retries-spi 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:route53 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:sdk-core 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:secretsmanager 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:sts 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:third-party-jackson-core 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:utils 2.59.7 (META-INF/LICENSE.txt)
+      software.amazon.awssdk:utils-lite 2.59.7 (META-INF/LICENSE.txt)
 ----------------------------------------------------------------------------------------------------
 Note: Other license terms may apply to certain, identified software files contained within or distributed
    with the accompanying software if such terms are included in the directory containing the accompanying software.
