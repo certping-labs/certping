@@ -63,12 +63,12 @@
         <azure-security-keyvault-secrets.version>4.13.1</azure-security-keyvault-secrets.version>
         <azure-identity.version>1.19.0</azure-identity.version>
         <jacoco.version>0.8.16</jacoco.version>
-        <aws-sdk.version>2.59.7</aws-sdk.version>
+        <aws-sdk.version>2.59.12</aws-sdk.version>
         <google-cloud-bom.version>26.94.0</google-cloud-bom.version>
         <!-- Code generators for src/main/proto. Keep equal to the protobuf-java and grpc-java
              versions libraries-bom resolves (mvn dependency:tree -Dincludes=io.grpc,com.google.protobuf). -->
         <protoc.version>4.33.6</protoc.version>
-        <grpc.version>1.85.1</grpc.version>
+        <grpc.version>1.86.0</grpc.version>
         <!-- Latest stable BouncyCastle. The agent (which writes the PEM bundles the export reads) is
              on 1.78.1; the PEM/PKCS#8 formats are unchanged between them. Check with
              mvn dependency:tree -Dincludes=org.bouncycastle that this stays the only BC version. -->
@@ -383,7 +383,7 @@
             <plugin>
                 <groupId>io.github.ascopes</groupId>
                 <artifactId>protobuf-maven-plugin</artifactId>
-                <version>5.1.12</version>
+                <version>5.1.13</version>
                 <configuration>
                     <protoc kind="binary-maven">
                         <version>${protoc.version}</version>
