@@ -4,7 +4,7 @@
 # ── Stage 1: Build ────────────────────────────────────────────────────────────
 # The build stage runs on the builder's own architecture: the jar is bytecode, so a
 # multi-platform build compiles once natively instead of once per target under QEMU.
-FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-26@sha256:b2c1ad85954592f9928e84327c65201f308ad9b5d8ed7d5b823717c97bf23fbb AS build
+FROM --platform=$BUILDPLATFORM maven:3.10.0-eclipse-temurin-27@sha256:a83dca2f65c72ace081f55a63231adbd6d88741caa4fdc68f7d5c9e450d1070c AS build
 WORKDIR /app
 
 # Cache dependency layer separately (only re-downloads on pom.xml change)
@@ -17,7 +17,7 @@ RUN mvn clean package -DskipTests -q
 # ── Stage 2: Runtime ──────────────────────────────────────────────────────────
 # Same hardened runtime as the server and notifier: Red Hat UBI 9 OpenJDK 25, pinned by digest,
 # running as uid 185 with the package manager removed.
-FROM registry.access.redhat.com/ubi9/openjdk-25-runtime@sha256:1db3895f42eecbabea53523a25da537901b7ce599c404e179c5e6e4cdf1cedef AS runtime
+FROM registry.access.redhat.com/ubi9/openjdk-25-runtime@sha256:b753ec2199c2871282009c1c48dfe11f750c2ac1cfe6acb7c98cd7c75d8c5de7 AS runtime
 WORKDIR /app
 
 USER 0
