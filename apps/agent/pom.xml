@@ -62,12 +62,12 @@
         <azure-keyvault-secrets.version>4.13.1</azure-keyvault-secrets.version>
         <azure-identity.version>1.19.0</azure-identity.version>
         <azure-json.version>1.5.1</azure-json.version>
-        <azure-resourcemanager.version>2.65.0</azure-resourcemanager.version>
+        <azure-resourcemanager.version>2.67.0</azure-resourcemanager.version>
         <!-- ACME client -->
         <acme4j.version>5.1.0</acme4j.version>
         <dnsjava.version>3.7.1</dnsjava.version>
         <!-- AWS SDK BOM -->
-        <aws-sdk.version>2.59.7</aws-sdk.version>
+        <aws-sdk.version>2.59.12</aws-sdk.version>
         <kubernetes-client.version>27.0.1</kubernetes-client.version>
         <google-cloud-bom.version>26.94.0</google-cloud-bom.version>
         <!-- Test / QA -->
@@ -203,7 +203,7 @@
         <dependency>
             <groupId>com.nimbusds</groupId>
             <artifactId>nimbus-jose-jwt</artifactId>
-            <version>10.10</version>
+            <version>10.11</version>
         </dependency>
 
         <!-- ── ACME4J (Let's Encrypt) ───────────────────────────────────── -->
