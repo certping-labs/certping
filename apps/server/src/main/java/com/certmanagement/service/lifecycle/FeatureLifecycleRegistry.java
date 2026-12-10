@@ -47,7 +47,7 @@ public class FeatureLifecycleRegistry {
             FeatureFlags.IOT_CERTIFICATE_PROFILE_MANAGEMENT,
             FeatureFlags.CA_EJBCA,
             FeatureFlags.CA_SMALLSTEP,
-            // A report computed on request.
+            // A report computed on request; the endpoint TLS recheck is FEATURE_WORK and stops, its history kept.
             FeatureFlags.PQC_READINESS,
             // A download on request; nothing is stored or scheduled per organization.
             FeatureFlags.CERTIFICATE_DOWNLOAD,

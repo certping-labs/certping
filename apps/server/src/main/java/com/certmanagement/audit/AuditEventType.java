@@ -421,6 +421,20 @@ public enum AuditEventType {
             FeatureFlags.DISCOVERY, Allowed.NONE.attributes("targetType", "cause"),
             s -> "Stopped " + scans(s) + of(s.provider()) + " because certificate discovery is turned off",
             s -> "Could not stop " + scans(s) + of(s.provider())),
+    // Endpoint TLS readiness: a host and port the agent probes. MANAGED ones come and go with managed certificates
+    // and are not recorded; a member adds and removes MANUAL ones and starts checks. The name is "host:port".
+    ENDPOINT_TLS_TARGET_ADDED("endpoint_tls.target_added", CUSTOMER, DISCOVERY, "CREATE", ResourceType.ENDPOINT,
+            FeatureFlags.PQC_READINESS, Allowed.NONE,
+            s -> "Added the endpoint" + quoted(s.name()) + " to the TLS readiness checks",
+            s -> "Could not add the endpoint" + quoted(s.name()) + " to the TLS readiness checks"),
+    ENDPOINT_TLS_TARGET_DELETED("endpoint_tls.target_deleted", CUSTOMER, DISCOVERY, "DELETE", ResourceType.ENDPOINT,
+            FeatureFlags.PQC_READINESS, Allowed.NONE,
+            s -> "Removed the endpoint" + quoted(s.name()) + " from the TLS readiness checks",
+            s -> "Could not remove the endpoint" + quoted(s.name()) + " from the TLS readiness checks"),
+    ENDPOINT_TLS_CHECK_STARTED("endpoint_tls.check_started", CUSTOMER, DISCOVERY, "SCAN_START",
+            ResourceType.ENDPOINT, FeatureFlags.PQC_READINESS, Allowed.NONE,
+            s -> "Started a TLS readiness check of " + endpoints(s),
+            s -> "Could not start a TLS readiness check of " + endpoints(s)),
 
 
     // ── Monitoring and alerts ────────────────────────────────────────────
@@ -944,6 +958,14 @@ public enum AuditEventType {
             return "the discovery scans";
         }
         return s.count() == 1 ? "1 discovery scan" : s.count() + " discovery scans";
+    }
+
+    /** "1 endpoint", "3 endpoints", or "the endpoints" when the count is unknown. */
+    private static String endpoints(AuditSubject s) {
+        if (s.count() == null) {
+            return "the endpoints";
+        }
+        return s.count() == 1 ? "1 endpoint" : s.count() + " endpoints";
     }
 
     /** " example.com", or " the monitor". */

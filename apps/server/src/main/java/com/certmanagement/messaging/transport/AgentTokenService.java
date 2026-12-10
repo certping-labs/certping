@@ -106,6 +106,13 @@ public class AgentTokenService {
                 """, (rs, i) -> map(rs), organizationId);
     }
 
+    /** Whether any agent could pick up the organization's jobs: it has a token neither revoked nor expired. */
+    public boolean hasValidToken(long organizationId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM agent_tokens WHERE organization_id = ? AND " + VALID + ")",
+                Boolean.class, organizationId));
+    }
+
     /** Revokes the organization's token; false when it is not the organization's or already revoked. Audited. */
     @Transactional
     public boolean revoke(long organizationId, long tokenId) {

@@ -102,7 +102,8 @@ final class CertSuccessFixture {
                 mock(com.certmanagement.iot.cahealth.IotCaHealthService.class),
                 mock(com.certmanagement.iot.revocation.IotRevocationResultService.class),
                 mock(com.certmanagement.iot.revocation.IotIntuneRevocationWorkflow.class),
-                transactions, lock, resolver, deployments, mock(com.certmanagement.service.audit.CertificateAuditRecorder.class));
+                transactions, lock, resolver, deployments, mock(com.certmanagement.service.audit.CertificateAuditRecorder.class),
+                mock(com.certmanagement.service.endpoint.EndpointTlsService.class));
         keepState();
     }
 
