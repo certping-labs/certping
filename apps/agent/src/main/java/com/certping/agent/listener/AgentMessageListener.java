@@ -32,6 +32,7 @@ import com.certping.agent.model.message.CertSecretDeleteMessage;
 import com.certping.agent.model.message.CertRevocationMessage;
 import com.certping.agent.model.message.CertificateProfileMessage;
 import com.certping.agent.model.message.CertificateProfileSyncMessage;
+import com.certping.agent.model.message.EndpointTlsProbeMessage;
 import com.certping.agent.processor.CertDiscoveryProcessor;
 import com.certping.agent.processor.DeviceIdentitySyncProcessor;
 import com.certping.agent.processor.IotDeviceSyncProcessor;
@@ -48,6 +49,7 @@ import com.certping.agent.processor.CertOwnSecretDeleteProcessor;
 import com.certping.agent.processor.CertRevocationProcessor;
 import com.certping.agent.processor.CertificateProfileProcessor;
 import com.certping.agent.processor.CertificateProfileSyncProcessor;
+import com.certping.agent.processor.EndpointTlsProbeProcessor;
 import com.certping.agent.processor.StoredResultPublisher;
 import tools.jackson.databind.ObjectMapper;
 import io.opentelemetry.api.trace.Span;
@@ -88,6 +90,7 @@ public class AgentMessageListener {
     private final IotIntuneRevocationProcessor iotIntuneRevocationProcessor;
     private final CertificateProfileProcessor certificateProfileProcessor;
     private final CertificateProfileSyncProcessor certificateProfileSyncProcessor;
+    private final EndpointTlsProbeProcessor endpointTlsProbeProcessor;
     private final MeterRegistry meterRegistry;
     private final CheckpointStagingPurger checkpointStagingPurger;
     private final AttemptRecords attemptRecords;
@@ -113,6 +116,7 @@ public class AgentMessageListener {
             IotIntuneRevocationProcessor iotIntuneRevocationProcessor,
             CertificateProfileProcessor certificateProfileProcessor,
             CertificateProfileSyncProcessor certificateProfileSyncProcessor,
+            EndpointTlsProbeProcessor endpointTlsProbeProcessor,
             MeterRegistry meterRegistry,
             CheckpointStagingPurger checkpointStagingPurger,
             AttemptRecords attemptRecords) {
@@ -136,6 +140,7 @@ public class AgentMessageListener {
         this.iotIntuneRevocationProcessor = iotIntuneRevocationProcessor;
         this.certificateProfileProcessor = certificateProfileProcessor;
         this.certificateProfileSyncProcessor = certificateProfileSyncProcessor;
+        this.endpointTlsProbeProcessor = endpointTlsProbeProcessor;
         this.meterRegistry = meterRegistry;
         this.checkpointStagingPurger = checkpointStagingPurger;
         this.attemptRecords = attemptRecords;
@@ -261,6 +266,9 @@ public class AgentMessageListener {
 
                 case IOT_CERTIFICATE_PROFILE_SYNC_COMMAND -> certificateProfileSyncProcessor.process(
                         objectMapper.readValue(body, CertificateProfileSyncMessage.class), context);
+
+                case ENDPOINT_TLS_PROBE -> endpointTlsProbeProcessor.process(
+                        objectMapper.readValue(body, EndpointTlsProbeMessage.class), context);
 
                 default -> throw new PermanentAgentException(
                         "UNKNOWN_MESSAGE_TYPE", "No handler for MessageType: " + messageTypeStr);
