@@ -534,7 +534,9 @@ change.
 
 Discovery covers certificate stores only today. It does not connect to endpoints to read the
 certificate they serve, so a certificate that lives only on a server, an appliance or a load
-balancer outside these stores is not found. Endpoint probing is on the roadmap. Discovery of Azure
+balancer outside these stores is not found. The PQC readiness [endpoint TLS
+checks](#endpoint-tls-checks) connect to hosts, but they do not add certificates to the inventory.
+Discovery of Azure
 Application Gateway, Azure Front Door and Google Cloud is not supported.
 
 A scan uses a saved discovery configuration, which pairs a source with a credential. Scans run in
@@ -606,8 +608,8 @@ records `agent_token.revoked`. The row names the token (its id and name), never 
 
 **PQC Readiness** classifies each certificate's key and signature algorithm against the NIST
 IR 8547 timelines and exports the inventory as a CycloneDX CBOM (`GET /api/v1/cbom`). It is a
-planning tool. It does not issue post-quantum or hybrid certificates, and it does not test the TLS
-key exchange of your endpoints.
+planning tool. It does not issue post-quantum or hybrid certificates. Its **Endpoints** tab checks
+the TLS of your hosts ([Endpoint TLS checks](#endpoint-tls-checks)).
 
 The report counts the current certificate of each domain CertPing manages (a renewal replaces the
 one it renewed, it does not add to it) and every certificate discovery found that CertPing does not
@@ -623,3 +625,35 @@ manage, once per serial number. Discovered certificates that are no longer prese
 Certificates whose key usage includes key agreement or key encipherment are also flagged for
 harvest-now-decrypt-later risk, because traffic protected by them can be recorded today and
 decrypted later.
+
+#### Endpoint TLS checks
+
+The **Endpoints** tab shows, for each host, what a post-quantum readiness claim such as "TLS 1.3
+only, X25519MLKEM768 key exchange, P-384 certificate" rests on. Its hosts are the domains of the
+certificates CertPing manages (added and removed by themselves, port 443, wildcards skipped) and
+any `host:port` you add, internal hosts included. Every host is checked once a day
+(`CERTPING_ENDPOINT_TLS_DAILY_CRON`) and on **Check now**; the last 30 results are kept.
+
+An agent of the organization makes the connections, so it reaches the hosts it can reach and
+private addresses are allowed; it refuses loopback, link-local (cloud metadata), unspecified and
+multicast addresses. For each host it makes up to five short TLS handshakes to the address it
+reached first, within 12 seconds:
+
+1. **Browser-like:** TLS 1.2 or 1.3, offering X25519MLKEM768, x25519, secp256r1 and secp384r1. It
+   gives the version, the cipher suite and the certificate chain.
+2. **Hybrid only:** TLS 1.3 offering only X25519MLKEM768. Java does not report which group a
+   handshake agreed, so this handshake is what proves the server accepts the hybrid.
+3. **Other hybrids:** TLS 1.3 offering only SecP256r1MLKEM768 and SecP384r1MLKEM1024.
+4. **TLS 1.2 only**, and 5. **TLS 1.0 and 1.1 only**: whether the server still accepts them. TLS 1.0
+   and 1.1 are tested with a ClientHello of the agent's own, read up to the server's reply, so the
+   agent's other connections keep the JDK's protocol limits.
+
+A follow-up counts as refused only when the server refused it (an alert or a closed connection);
+no answer in 2 seconds, or a Java runtime without the group, is **Not tested**. The chain is judged
+afterwards against the agent's trust store, so an untrusted certificate is still reported.
+
+Each result is scored with `pqc-score-v1`, the method of the certping.com post-quantum check: 14
+checks, a score from 0 to 100 and a grade from A+ to F. The X25519MLKEM768 key exchange is worth the
+most, and the A grades need it. The certificate keeps its NIST IR 8547 status: P-384 is
+`DISALLOWED_2035`, like every classical key. A leaf key of ECDSA P-384 or RSA 3072 bits or more also
+gets a note that NSA's interim CNSA 1.0 approves it for now; it is classical, not post-quantum.

@@ -254,6 +254,16 @@ export const canTriggerDiscovery = (
   return hasOrganizationScopedPermission(user, PERMISSIONS.certificatesDeploy);
 };
 
+/**
+ * Endpoint TLS checks dispatch probes to the agent, so adding, removing and
+ * checking hosts need `certificate:deploy`, as discovery does.
+ */
+export const canManageEndpointChecks = (
+  user: SsoUser | null | undefined,
+): boolean => {
+  return hasOrganizationScopedPermission(user, PERMISSIONS.certificatesDeploy);
+};
+
 /** Removing a saved discovery configuration requires `certificate:delete`. */
 export const canDeleteDiscoveryConfigs = (
   user: SsoUser | null | undefined,

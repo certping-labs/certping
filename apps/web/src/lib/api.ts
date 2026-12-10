@@ -87,6 +87,10 @@ export const apiRoutes = {
       cbom: "/api/v1/cbom",
       pqcReadiness: "/api/v1/pqc-readiness",
       pqcReadinessCertificates: "/api/v1/pqc-readiness/certificates",
+      pqcReadinessEndpoints: "/api/v1/pqc-readiness/endpoints",
+      pqcReadinessEndpoint: (endpointXref: string) =>
+        `/api/v1/pqc-readiness/endpoints/${encodeURIComponent(endpointXref)}`,
+      pqcReadinessEndpointsCheck: "/api/v1/pqc-readiness/endpoints/check",
       detail: (certificateXref: string) =>
         `/api/v1/certs/${encodeURIComponent(certificateXref)}`,
       txtRecords: (certificateXref: string) =>
