@@ -47,6 +47,7 @@ final class NamedGroupSupport {
             SSLParameters parameters = engine.getSSLParameters();
             parameters.setProtocols(new String[] {"TLSv1.3"});
             parameters.setNamedGroups(new String[] {group});
+            parameters.setEndpointIdentificationAlgorithm("HTTPS");
             engine.setSSLParameters(parameters);
             ByteBuffer out = ByteBuffer.allocate(engine.getSession().getPacketBufferSize());
             engine.wrap(ByteBuffer.allocate(0), out);

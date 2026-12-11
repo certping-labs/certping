@@ -15,7 +15,6 @@ import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLEngine;
 import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLParameters;
-import javax.net.ssl.SSLPeerUnverifiedException;
 import javax.net.ssl.SSLSession;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.TrustManager;
@@ -33,7 +32,7 @@ import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
-import java.security.cert.Certificate;
+import java.security.cert.CertificateException;
 import java.security.cert.TrustAnchor;
 import java.security.cert.X509Certificate;
 import java.time.Clock;
@@ -286,24 +285,36 @@ public class EndpointTlsProber {
         }
     }
 
-    /** One handshake over {@code raw}, which it always closes; the chain is not checked during it. */
+    /**
+     * One handshake over {@code raw}, which it always closes. It stops at the server's certificate: the
+     * version, suite and chain are captured there and the handshake is aborted, so no connection to an
+     * unverified server is ever completed; trust is judged afterwards, so an untrusted chain is still
+     * reported.
+     */
     private static Handshake handshake(Socket raw, String name, int port, long deadline, String[] protocols, List<String> groups) {
         AtomicBoolean expired = new AtomicBoolean();
         ScheduledFuture<?> alarm = closeAt(raw, deadline, expired);
+        CaptureAndAbort capture = new CaptureAndAbort();
         try {
             raw.setSoTimeout(millisLeft(deadline));
-            SSLSocket ssl = (SSLSocket) acceptAnyChain().getSocketFactory().createSocket(raw, name, port, true);
+            SSLContext context = SSLContext.getInstance("TLS");
+            // A fresh context per handshake: its empty session cache rules out resuming an earlier session,
+            // which would skip the certificates and the key exchange being measured.
+            context.init(null, new TrustManager[] {capture}, null);
+            SSLSocket ssl = (SSLSocket) context.getSocketFactory().createSocket(raw, name, port, true);
             SSLParameters parameters = ssl.getSSLParameters();
             parameters.setProtocols(protocols);
             parameters.setNamedGroups(groups.toArray(String[]::new));
-            parameters.setEndpointIdentificationAlgorithm(null);
+            parameters.setEndpointIdentificationAlgorithm("HTTPS");
             String serverName = serverName(name);
             parameters.setServerNames(serverName == null ? List.of() : List.<SNIServerName>of(new SNIHostName(serverName)));
             ssl.setSSLParameters(parameters);
             ssl.startHandshake();
-            SSLSession session = ssl.getSession();
-            return new Handshake(session.getProtocol(), session.getCipherSuite(), x509Chain(session), null, false);
+            return new Handshake(null, null, List.of(), new SSLException("the handshake was not stopped at the certificate"), false);
         } catch (IOException | GeneralSecurityException | RuntimeException e) {
+            if (capture.captured != null) {
+                return capture.captured;
+            }
             return new Handshake(null, null, List.of(), e, expired.get() || e instanceof SocketTimeoutException);
         } finally {
             alarm.cancel(false);
@@ -341,27 +352,6 @@ public class EndpointTlsProber {
         return false;
     }
 
-    private static SSLContext acceptAnyChain() throws GeneralSecurityException {
-        // A fresh context per handshake: its empty session cache rules out resuming an earlier session,
-        // which would skip the certificates and the key exchange being measured.
-        SSLContext context = SSLContext.getInstance("TLS");
-        context.init(null, new TrustManager[] {AcceptAnyChain.INSTANCE}, null);
-        return context;
-    }
-
-    private static List<X509Certificate> x509Chain(SSLSession session) {
-        try {
-            List<X509Certificate> chain = new ArrayList<>();
-            for (Certificate certificate : session.getPeerCertificates()) {
-                if (certificate instanceof X509Certificate x509) {
-                    chain.add(x509);
-                }
-            }
-            return chain;
-        } catch (SSLPeerUnverifiedException e) {
-            return List.of();
-        }
-    }
 
     private static ScheduledFuture<?> closeAt(Socket socket, long deadline, AtomicBoolean expired) {
         return WATCHDOG.schedule(() -> {
@@ -450,32 +440,49 @@ public class EndpointTlsProber {
         return clean.length() > MAX_ERROR_MESSAGE ? clean.substring(0, MAX_ERROR_MESSAGE) : clean;
     }
 
-    /** Records nothing and trusts everything: trust is judged after the handshake, so an untrusted chain is still reported. */
-    private static final class AcceptAnyChain extends X509ExtendedTrustManager {
-        static final AcceptAnyChain INSTANCE = new AcceptAnyChain();
+    /**
+     * Captures the server's version, suite and chain when its certificate arrives, then refuses it, which
+     * ends the handshake there. It never accepts a chain.
+     */
+    private static final class CaptureAndAbort extends X509ExtendedTrustManager {
+        volatile Handshake captured;
 
         @Override
-        public void checkClientTrusted(X509Certificate[] chain, String authType, Socket socket) {
+        public void checkServerTrusted(X509Certificate[] chain, String authType, Socket socket) throws CertificateException {
+            SSLSession session = socket instanceof SSLSocket ssl ? ssl.getHandshakeSession() : null;
+            throw capture(chain, session);
         }
 
         @Override
-        public void checkServerTrusted(X509Certificate[] chain, String authType, Socket socket) {
+        public void checkServerTrusted(X509Certificate[] chain, String authType, SSLEngine engine) throws CertificateException {
+            throw capture(chain, engine == null ? null : engine.getHandshakeSession());
         }
 
         @Override
-        public void checkClientTrusted(X509Certificate[] chain, String authType, SSLEngine engine) {
+        public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+            throw capture(chain, null);
+        }
+
+        private CertificateException capture(X509Certificate[] chain, SSLSession session) {
+            if (session != null && chain != null) {
+                captured = new Handshake(session.getProtocol(), session.getCipherSuite(), List.of(chain), null, false);
+            }
+            return new CertificateException("probe stops at the server certificate");
         }
 
         @Override
-        public void checkServerTrusted(X509Certificate[] chain, String authType, SSLEngine engine) {
+        public void checkClientTrusted(X509Certificate[] chain, String authType, Socket socket) throws CertificateException {
+            throw new CertificateException("the probe is a client");
         }
 
         @Override
-        public void checkClientTrusted(X509Certificate[] chain, String authType) {
+        public void checkClientTrusted(X509Certificate[] chain, String authType, SSLEngine engine) throws CertificateException {
+            throw new CertificateException("the probe is a client");
         }
 
         @Override
-        public void checkServerTrusted(X509Certificate[] chain, String authType) {
+        public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+            throw new CertificateException("the probe is a client");
         }
 
         @Override
