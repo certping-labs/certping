@@ -1331,9 +1331,10 @@ public class CertResponseProcessor {
         }
 
         if ("ENDPOINT_TLS_PROBE".equals(error.getOriginalMessageType())) {
-            // Its targets stop showing as pending when the job's time to live passes.
             log.warn("ENDPOINT_TLS_PROBE failed on the agent: requestId={}, code={}",
                     error.getRequestId(), error.getErrorCode());
+            endpointTlsService.agentFailed(organizationOf(error.getOrganizationId(), verified), error.getRequestId(),
+                    error.getErrorCode());
             return null;
         }
 

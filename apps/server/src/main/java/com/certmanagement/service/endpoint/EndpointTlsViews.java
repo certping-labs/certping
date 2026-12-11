@@ -45,7 +45,7 @@ class EndpointTlsViews {
 
     Endpoint endpoint(EndpointTlsTargetEntity target, EndpointTlsCheckEntity last, OffsetDateTime now) {
         return new Endpoint(target.getEndpointXref(), target.getHost(), target.getPort(), target.getSource(),
-                target.isPending(now), lastCheck(last));
+                target.isPending(now), lastCheck(last), target.getAgentErrorCode());
     }
 
     /** {@code history} is newest first. */

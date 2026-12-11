@@ -278,6 +278,21 @@ class EndpointTlsPostgresTest {
     }
 
     @Test
+    void anAgentErrorEndsPendingAndShowsItsCodeUntilTheNextResult() {
+        Endpoint target = service.add(org, new AddRequest("old-agent.example.com", 443), null);
+        String request = service.checkNow(org, List.of(target.endpointXref())).requestIds().get(0);
+
+        service.agentFailed(org, request, "UNSUPPORTED_MESSAGE_TYPE");
+        Endpoint failed = service.list(org).endpoints().get(0);
+        assertThat(failed.pending()).isFalse();
+        assertThat(failed.agentError()).isEqualTo("UNSUPPORTED_MESSAGE_TYPE");
+
+        String again = service.checkNow(org, List.of(target.endpointXref())).requestIds().get(0);
+        consume(org, response(org, again, target.endpointXref(), "2026-12-10T10:00:05Z"));
+        assertThat(service.list(org).endpoints().get(0).agentError()).isNull();
+    }
+
+    @Test
     void aLateResultOfAnEarlierRequestLeavesTheNewerOnePending() {
         Endpoint target = service.add(org, new AddRequest("late.example.com", 443), null);
         String first = service.checkNow(org, List.of(target.endpointXref())).requestIds().get(0);

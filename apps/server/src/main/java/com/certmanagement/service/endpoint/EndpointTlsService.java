@@ -290,6 +290,18 @@ public class EndpointTlsService {
      *
      * @param verifiedOrganizationId the organization that sent it; the body's claim is used only when null
      */
+    /** The agent could not run the job, for example an agent too old to know it: its targets stop waiting. */
+    @Transactional
+    public void agentFailed(Long organizationId, String requestId, String errorCode) {
+        if (organizationId == null || requestId == null || requestId.isBlank()) {
+            log.warn("Endpoint TLS agent error without an organization or request id: code={}", errorCode);
+            return;
+        }
+        int settled = store.fail(organizationId, requestId, errorCode);
+        log.info("Endpoint TLS request {} failed on the agent ({}): {} targets no longer pending",
+                requestId, errorCode, settled);
+    }
+
     @Transactional
     public void persistProbeResults(JsonNode body, Long verifiedOrganizationId) {
         EndpointTlsProbeResponse response = objectMapper.treeToValue(body, EndpointTlsProbeResponse.class);

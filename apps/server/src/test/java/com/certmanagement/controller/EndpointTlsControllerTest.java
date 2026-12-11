@@ -192,7 +192,7 @@ class EndpointTlsControllerTest {
         void addingReturns201WithTheItem() throws Exception {
             when(service.add(eq(ORG_ID), eq(new AddRequest("intranet.corp", 8443)), eq(5)))
                     .thenReturn(new Endpoint("ept_9a1b2c3d4e5f60718293a4b5", "intranet.corp", 8443, "MANUAL", false,
-                            null));
+                            null, null));
 
             mvc.perform(post("/api/v1/pqc-readiness/endpoints").contentType(MediaType.APPLICATION_JSON)
                             .content("{\"host\":\"intranet.corp\",\"port\":8443}"))

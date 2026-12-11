@@ -68,9 +68,19 @@ class EndpointTlsStore {
     /** Ends the target's pending state if {@code requestId} is the request it waits for. */
     void settle(long targetId, String requestId) {
         jdbc.update("""
-                UPDATE endpoint_tls_target SET pending_until = NULL, pending_request_id = NULL
+                UPDATE endpoint_tls_target SET pending_until = NULL, pending_request_id = NULL, agent_error_code = NULL
                  WHERE id = :id AND pending_request_id = :request
                 """, new MapSqlParameterSource("id", targetId).addValue("request", requestId));
+    }
+
+    /** Ends the pending state of every target waiting for {@code requestId}, which the agent could not run. */
+    int fail(long organizationId, String requestId, String errorCode) {
+        return jdbc.update("""
+                UPDATE endpoint_tls_target SET pending_until = NULL, pending_request_id = NULL, agent_error_code = :code
+                 WHERE organization_id = :org AND pending_request_id = :request
+                """, new MapSqlParameterSource("org", organizationId).addValue("request", requestId)
+                .addValue("code", errorCode == null || errorCode.isBlank() ? "AGENT_ERROR" : errorCode.substring(0,
+                        Math.min(64, errorCode.length()))));
     }
 
     /** Undoes a claim whose job could not be published, so the targets are neither pending nor skipped. */

@@ -18,6 +18,9 @@ CREATE TABLE public.endpoint_tls_target (
     pending_until timestamp with time zone,
     -- The request whose result clears pending_until; a late result of an earlier request leaves it.
     pending_request_id character varying(40),
+    -- Why the agent could not run the last requested check, such as a message type it does not know;
+    -- cleared by the next result.
+    agent_error_code character varying(64),
     CONSTRAINT uq_endpoint_tls_target_xref UNIQUE (endpoint_xref),
     CONSTRAINT uq_endpoint_tls_target_org_host_port UNIQUE (organization_id, host, port),
     CONSTRAINT chk_endpoint_tls_target_xref CHECK (endpoint_xref ~ '^ept_[0-9a-f]{24}$'),

@@ -289,6 +289,8 @@ public final class PqcScore {
                     + "so browsers show an error.", subject).capping(GradeCap.NAME_MISMATCH);
         }
 
+        private static final String PRIVATE = "private";
+
         static Rated chain(Result p) {
             boolean truncated = truncated(p);
             List<Certificate> chain = certificates(p);
@@ -296,8 +298,7 @@ public final class PqcScore {
                     : chain.size() + (chain.size() == 1 ? " certificate" : " certificates");
             String detail = switch (String.valueOf(p.getChainTrust())) {
                 case "TRUSTED" -> null;
-                case "UNKNOWN_ISSUER" -> "The chain does not lead to a trusted root: an "
-                        + "intermediate is missing, or the issuer is private or self-signed.";
+                case "UNKNOWN_ISSUER" -> PRIVATE;
                 case "EXPIRED" -> "A certificate in the chain has expired or is not valid yet.";
                 case "INVALID" -> "Browsers would refuse the chain, for example for a SHA-1 "
                         + "signature or a wrong key usage.";
@@ -314,6 +315,12 @@ public final class PqcScore {
             }
             if (detail.isEmpty()) {
                 return Rated.notTested(CheckId.CERT_CHAIN, "The chain was not judged on its own.");
+            }
+            // An internal host's CA is trusted by its own clients, not by browsers: shown, but not capped.
+            if (detail == PRIVATE) {
+                return Rated.of(CheckId.CERT_CHAIN, CheckStatus.WARN, 0, "The chain does not lead to a publicly "
+                        + "trusted root, so it is from a private CA, or an intermediate is missing. To have the "
+                        + "agent judge it, add the root with CERTPING_EXTRA_CA_CERTS.", value + ", private CA");
             }
             return Rated.of(CheckId.CERT_CHAIN, CheckStatus.FAIL, 0, detail, value)
                     .capping(GradeCap.UNTRUSTED_CHAIN);
@@ -360,6 +367,10 @@ public final class PqcScore {
 
         static Rated caKey(Result p, Instant now) {
             List<Certificate> chain = certificates(p);
+            if (privateCa(p)) {
+                return Rated.of(CheckId.CA_KEY, CheckStatus.INFO, 0, "Browser rules for CA keys do not apply to a "
+                        + "private CA.", null);
+            }
             if (chain.size() < 2) {
                 return Rated.notTested(CheckId.CA_KEY, "No CA certificate was sent, and the chain could not be "
                         + "completed.");
@@ -400,7 +411,7 @@ public final class PqcScore {
             if (now.isBefore(notBefore)) {
                 return Rated.of(CheckId.CERT_LIFETIME, CheckStatus.FAIL, 0, "The certificate is not valid yet.", value);
             }
-            if (lifetimeDays > limit) {
+            if (lifetimeDays > limit && !privateCa(p)) {
                 return Rated.of(CheckId.CERT_LIFETIME, CheckStatus.FAIL, 0, "The certificate is valid for "
                         + lifetimeDays + " days, longer than the " + limit + " days the CA/Browser Forum allowed when "
                         + "it was issued.", value);
@@ -408,6 +419,10 @@ public final class PqcScore {
             if (secondsLeft <= EXPIRY_WARNING_SECONDS) {
                 return Rated.of(CheckId.CERT_LIFETIME, CheckStatus.WARN, 0, "The certificate expires within 14 "
                         + "days, so its renewal looks overdue.", value);
+            }
+            if (privateCa(p)) {
+                return Rated.full(CheckId.CERT_LIFETIME, "The certificate is from a private CA, so the CA/Browser "
+                        + "Forum's lifetime limit does not apply, and it has time left to renew.", value);
             }
             return Rated.full(CheckId.CERT_LIFETIME, "The certificate's " + lifetimeDays
                     + "-day lifetime is within the CA/Browser Forum's " + limit + "-day limit, with time left to "
@@ -455,6 +470,10 @@ public final class PqcScore {
 
         private static List<Certificate> certificates(Result p) {
             return p.getCertificates() == null ? List.of() : p.getCertificates();
+        }
+
+        private static boolean privateCa(Result p) {
+            return "UNKNOWN_ISSUER".equals(String.valueOf(p.getChainTrust()));
         }
 
         private static boolean truncated(Result p) {

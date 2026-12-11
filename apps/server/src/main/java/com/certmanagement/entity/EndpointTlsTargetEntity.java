@@ -59,6 +59,9 @@ public class EndpointTlsTargetEntity {
     @Column(name = "pending_until")
     private OffsetDateTime pendingUntil;
 
+    @Column(name = "agent_error_code", insertable = false, updatable = false)
+    private String agentErrorCode;
+
     public boolean isPending(OffsetDateTime now) {
         return pendingUntil != null && pendingUntil.isAfter(now);
     }

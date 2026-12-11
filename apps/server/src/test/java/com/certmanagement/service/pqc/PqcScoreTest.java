@@ -179,8 +179,8 @@ class PqcScoreTest {
                 arguments("name with an untrusted chain", perfect().chainTrust("UNKNOWN_ISSUER"), CheckId.CERT_NAME,
                         CheckStatus.NOT_TESTED, 0, null),
                 arguments("chain trusted", perfect(), CheckId.CERT_CHAIN, CheckStatus.INFO, 0, "3 certificates"),
-                arguments("intermediate missing", perfect().chainTrust("UNKNOWN_ISSUER").certificates(List.of(LEAF)),
-                        CheckId.CERT_CHAIN, CheckStatus.FAIL, 0, "1 certificate"),
+                arguments("private CA or intermediate missing", perfect().chainTrust("UNKNOWN_ISSUER")
+                        .certificates(List.of(LEAF)), CheckId.CERT_CHAIN, CheckStatus.WARN, 0, "1 certificate, private CA"),
                 arguments("expired chain", perfect().chainTrust("EXPIRED"), CheckId.CERT_CHAIN,
                         CheckStatus.FAIL, 0, "3 certificates"),
                 arguments("chain of a name mismatch", perfect().chainTrust("NAME_MISMATCH"), CheckId.CERT_CHAIN,
@@ -341,8 +341,19 @@ class PqcScoreTest {
     }
 
     @Test
-    void anUntrustedChain_isF_whateverTheScore() {
-        Scored scored = PqcScore.score(perfect().chainTrust("UNKNOWN_ISSUER").build(), NOW);
+    void aPrivateCaChain_isNotCappedNorHeldToBrowserRules() {
+        Scored scored = PqcScore.score(withValidity(Instant.parse("2026-01-01T00:00:00Z"),
+                Instant.parse("2028-01-01T00:00:00Z")).chainTrust("UNKNOWN_ISSUER").build(), NOW);
+
+        assertThat(scored.gradeCap()).isNull();
+        assertThat(scored.grade()).isNotEqualTo(Grade.F);
+        assertThat(scored.checks()).filteredOn(c -> c.id() == CheckId.CERT_LIFETIME)
+                .singleElement().satisfies(c -> assertThat(c.status()).isEqualTo(CheckStatus.PASS));
+    }
+
+    @Test
+    void anExpiredChain_isF_whateverTheScore() {
+        Scored scored = PqcScore.score(perfect().chainTrust("EXPIRED").build(), NOW);
 
         assertThat(scored.grade()).isEqualTo(Grade.F);
         assertThat(scored.gradeCap()).isEqualTo(GradeCap.UNTRUSTED_CHAIN);

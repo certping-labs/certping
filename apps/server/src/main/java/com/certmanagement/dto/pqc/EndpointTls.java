@@ -37,7 +37,9 @@ public final class EndpointTls {
             @Schema(example = "443") int port,
             @Schema(allowableValues = {"MANAGED", "MANUAL"}) String source,
             boolean pending,
-            @Schema(nullable = true) LastCheck lastCheck) {
+            @Schema(nullable = true) LastCheck lastCheck,
+            @Schema(nullable = true, description = "Why the agent could not run the last requested check",
+                    example = "UNSUPPORTED_MESSAGE_TYPE") String agentError) {
     }
 
     /**
