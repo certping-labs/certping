@@ -190,7 +190,7 @@ class EndpointTlsResultMappingTest {
                         shown(completed().pqKeyExchange("NOT_TESTED").tls12(new Handshake("ACCEPTED", null)).build()),
                         null)
                 .map(last -> new com.certmanagement.dto.pqc.EndpointTls.Endpoint("ept_x", "h", 443, "MANUAL",
-                        false, last))
+                        false, last, null))
                 .toList();
 
         Summary summary = EndpointTlsViews.summary(endpoints);
