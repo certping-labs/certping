@@ -38,6 +38,10 @@ public enum MessageType {
     CERT_DISCOVERY,
     CERT_DISCOVERY_RESPONSE,
     CERT_DISCOVERY_COMPLETE,
+    /** Inbound: TLS handshakes with hosts in the customer's network (PQC readiness). */
+    ENDPOINT_TLS_PROBE,
+    /** Outbound: one per ENDPOINT_TLS_PROBE job, with every host's result. */
+    ENDPOINT_TLS_PROBE_RESPONSE,
 
     /** The server asks the agent to pull device identities from the org's MDM (Intune). */
     DEVICE_IDENTITY_SYNC_COMMAND,

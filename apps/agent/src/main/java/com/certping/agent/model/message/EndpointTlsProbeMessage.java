@@ -1,0 +1,36 @@
+// Copyright Seaionl Inc. and CertPing contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.certping.agent.model.message;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.List;
+
+/**
+ * Inbound {@code ENDPOINT_TLS_PROBE} job: TLS handshakes with up to 50 hosts in the customer's network.
+ * The probes only read handshakes, so a redelivered job just probes again and the server keeps the newest
+ * answer for its {@code requestId}.
+ */
+@Data
+@NoArgsConstructor
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class EndpointTlsProbeMessage {
+    private String organizationId;
+    private String orgType;
+    private String requestId;
+    private String correlationId;
+    private String requestedAt;
+    private List<Probe> probes;
+
+    @Data
+    @NoArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Probe {
+        private String endpointXref;
+        private String host;
+        private Integer port;
+    }
+}

@@ -1,0 +1,699 @@
+// Copyright Seaionl Inc. and CertPing contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.certping.agent.tlsprobe;
+
+import com.certping.agent.model.message.EndpointTlsProbeResult;
+import com.certping.agent.model.message.EndpointTlsProbeResult.Acceptance;
+import com.certping.agent.model.message.EndpointTlsProbeResult.FollowUp;
+import com.certping.agent.model.message.EndpointTlsProbeResult.Outcome;
+import lombok.extern.slf4j.Slf4j;
+
+import javax.net.ssl.SNIHostName;
+import javax.net.ssl.SNIServerName;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLEngine;
+import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSession;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.TrustManagerFactory;
+import javax.net.ssl.X509ExtendedTrustManager;
+import javax.net.ssl.X509TrustManager;
+import java.io.EOFException;
+import java.io.IOException;
+import java.net.ConnectException;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.Socket;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
+import java.security.cert.CertificateException;
+import java.security.cert.TrustAnchor;
+import java.security.cert.X509Certificate;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+/**
+ * Opens a few TLS handshakes with one host and reports what they showed. The first is browser-like: TLS 1.2
+ * or 1.3, offering X25519MLKEM768, x25519, secp256r1 and secp384r1, and gives the version, the suite and
+ * the certificates. If it completes, the follow-ups run in parallel at the address it reached, each
+ * with its own budget, and one the server reset is tried again alone afterwards:
+ * X25519MLKEM768 alone over TLS 1.3 (JSSE cannot say which group a handshake used, so this is how the
+ * hybrid is proven), the two other ML-KEM hybrids alone, TLS 1.2 alone, and TLS 1.0 and 1.1 alone. If the
+ * server refuses it, hand-built hellos still ask about TLS 1.2 and the legacy versions, since the refusal
+ * may only mean JSSE does not offer what the server needs. Nothing is sent after a handshake. Safe for
+ * concurrent use.
+ */
+@Slf4j
+public class EndpointTlsProber {
+
+    static final String HYBRID = "X25519MLKEM768";
+    static final List<String> OTHER_HYBRIDS = List.of("SecP256r1MLKEM768", "SecP384r1MLKEM1024");
+    static final List<String> CLASSIC_GROUPS = List.of("x25519", "secp256r1", "secp384r1");
+    /** Includes the FFDHE groups so the JDK still offers its DHE suites. */
+    static final List<String> TLS12_GROUPS = List.of(
+            "x25519", "secp256r1", "secp384r1", "secp521r1", "ffdhe2048", "ffdhe3072", "ffdhe4096");
+    static final int MAX_ERROR_MESSAGE = 300;
+    /** A follow-up with less time left than this is not started. */
+    private static final long MIN_FOLLOW_UP_NANOS = TimeUnit.MILLISECONDS.toNanos(200);
+
+    private static final String[] TLS_12_13 = {"TLSv1.3", "TLSv1.2"};
+    private static final String[] TLS_13 = {"TLSv1.3"};
+    private static final String[] TLS_12 = {"TLSv1.2"};
+
+    private static final Set<InetAddress> METADATA = Set.of(
+            InetAddress.ofLiteral("100.100.100.200"), InetAddress.ofLiteral("fd00:ec2::254"));
+    private static final byte[] NAT64_PREFIX = {0, 0x64, (byte) 0xff, (byte) 0x9b, 0, 0, 0, 0, 0, 0, 0, 0};
+    private static final byte[] LOCAL_NAT64_PREFIX = {0, 0x64, (byte) 0xff, (byte) 0x9b, 0, 1};
+
+    /** Name lookups have no timeout of their own, so each runs here and is waited on only within the budget. */
+    private static final ExecutorService RESOLVERS = Executors.newCachedThreadPool(
+            Thread.ofPlatform().daemon().name("tls-probe-dns-", 0).factory());
+
+    /** Closes a socket at its deadline: a socket read timeout alone lets a server that trickles bytes run on. */
+    private static final ScheduledExecutorService WATCHDOG = Executors.newSingleThreadScheduledExecutor(
+            Thread.ofPlatform().daemon().name("tls-probe-watchdog").factory());
+
+    @FunctionalInterface
+    public interface Resolver {
+        InetAddress[] resolve(String host) throws IOException;
+    }
+
+    @FunctionalInterface
+    public interface Connector {
+        Socket connect(InetSocketAddress address, int timeoutMillis) throws IOException;
+    }
+
+    public record Budgets(Duration firstHandshake, Duration followUp, Duration host) {
+        public static final Budgets DEFAULT = new Budgets(Duration.ofSeconds(6), Duration.ofSeconds(2), Duration.ofSeconds(12));
+    }
+
+    private final Clock clock;
+    private final Resolver resolver;
+    private final Connector connector;
+    private final Predicate<InetAddress> addressPolicy;
+    private final Supplier<ChainInspector.Anchors> trustAnchors;
+    private final Budgets budgets;
+
+    /** Probes over the JVM's resolver, refusing local-only addresses, judging trust against the JVM's default trust store. */
+    public EndpointTlsProber(Clock clock) {
+        this(clock, InetAddress::getAllByName, EndpointTlsProber::connectSocket, EndpointTlsProber::dialable,
+                new JvmTrustAnchors(), Budgets.DEFAULT);
+    }
+
+    EndpointTlsProber(Clock clock, Resolver resolver, Connector connector, Predicate<InetAddress> addressPolicy,
+                      Supplier<ChainInspector.Anchors> trustAnchors, Budgets budgets) {
+        this.clock = clock;
+        this.resolver = resolver;
+        this.connector = connector;
+        this.addressPolicy = addressPolicy;
+        this.trustAnchors = trustAnchors;
+        this.budgets = budgets;
+    }
+
+    public Budgets budgets() {
+        return budgets;
+    }
+
+    /**
+     * Private ranges are dialed: the agent runs in the customer's network to reach internal hosts. Refused
+     * are loopback, the agent's own interface addresses, 0.0.0.0/8, link-local, multicast, the cloud
+     * metadata addresses outside link-local, the NAT64 (64:ff9b::/96) forms of all of these, and the
+     * local-use NAT64 prefix 64:ff9b:1::/48, whose embedded address cannot be read without its length.
+     */
+    static boolean dialable(InetAddress address) {
+        if (address.isLoopbackAddress() || address.isLinkLocalAddress() || address.isAnyLocalAddress()
+                || address.isMulticastAddress() || METADATA.contains(address)) {
+            return false;
+        }
+        if (address instanceof Inet4Address && address.getAddress()[0] == 0) {
+            return false;
+        }
+        byte[] bytes = address.getAddress();
+        if (bytes.length == 16 && startsWith(bytes, LOCAL_NAT64_PREFIX)) {
+            return false;
+        }
+        if (bytes.length == 16 && startsWith(bytes, NAT64_PREFIX)) {
+            try {
+                return dialable(InetAddress.getByAddress(Arrays.copyOfRange(bytes, 12, 16)));
+            } catch (UnknownHostException e) {
+                return false;
+            }
+        }
+        try {
+            return NetworkInterface.getByInetAddress(address) == null;
+        } catch (SocketException e) {
+            return true;
+        }
+    }
+
+    private static boolean startsWith(byte[] bytes, byte[] prefix) {
+        return Arrays.equals(bytes, 0, prefix.length, prefix, 0, prefix.length);
+    }
+
+    /** Never throws: not reaching the server is an outcome. */
+    public EndpointTlsProbeResult probe(String endpointXref, String host, int port) {
+        long hostDeadline = System.nanoTime() + budgets.host().toNanos();
+        Instant checkedAt = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+        EndpointTlsProbeResult.EndpointTlsProbeResultBuilder result = EndpointTlsProbeResult.builder()
+                .endpointXref(endpointXref).host(host).port(port).checkedAt(checkedAt.toString());
+        String name = bareHost(host);
+        if (name == null) {
+            return failed(result, Outcome.NO_ADDRESS, "INVALID_HOST", "The host is empty");
+        }
+        if (port < 1 || port > 65535) {
+            return failed(result, Outcome.NOT_ALLOWED, "INVALID_PORT", "The port is not between 1 and 65535");
+        }
+
+        InetAddress[] addresses;
+        Future<InetAddress[]> lookup = RESOLVERS.submit(() -> resolver.resolve(name));
+        try {
+            addresses = lookup.get(budgets.firstHandshake().toNanos(), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
+            lookup.cancel(true);
+            return failed(result, Outcome.NO_ADDRESS, "RESOLUTION_TIMEOUT", "The name did not resolve in time");
+        } catch (InterruptedException e) {
+            lookup.cancel(true);
+            Thread.currentThread().interrupt();
+            return failed(result, Outcome.NO_ADDRESS, "RESOLUTION_FAILED", "The name lookup was interrupted");
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof UnknownHostException) {
+                return failed(result, Outcome.NO_ADDRESS, "NAME_NOT_RESOLVED", "The name does not resolve");
+            }
+            return failed(result, Outcome.NO_ADDRESS, "RESOLUTION_FAILED", "The name could not be resolved: " + describe(e.getCause()));
+        }
+        if (addresses == null || addresses.length == 0) {
+            return failed(result, Outcome.NO_ADDRESS, "NAME_NOT_RESOLVED", "The name has no address");
+        }
+        List<InetAddress> allowed = new ArrayList<>();
+        for (InetAddress address : addresses) {
+            if (addressPolicy.test(address)) {
+                allowed.add(address);
+            }
+        }
+        if (allowed.isEmpty()) {
+            return failed(result, Outcome.NOT_ALLOWED, "ADDRESS_NOT_ALLOWED",
+                    "Every address of the host is the agent's own, link-local, unspecified, multicast or a cloud metadata address");
+        }
+
+        long firstDeadline = Math.min(System.nanoTime() + budgets.firstHandshake().toNanos(), hostDeadline);
+        Socket raw = null;
+        InetAddress reached = null;
+        IOException connectError = null;
+        for (int i = 0; i < allowed.size() && raw == null; i++) {
+            long left = firstDeadline - System.nanoTime();
+            if (left <= 0) {
+                connectError = new SocketTimeoutException("No connection within the first handshake's budget");
+                break;
+            }
+            // Shares what is left among the addresses not yet tried, so one silent address cannot spend it all.
+            int timeout = (int) Math.max(1, TimeUnit.NANOSECONDS.toMillis(left / (allowed.size() - i)));
+            try {
+                raw = connector.connect(new InetSocketAddress(allowed.get(i), port), timeout);
+                reached = allowed.get(i);
+            } catch (IOException e) {
+                connectError = e;
+            }
+        }
+        if (raw == null) {
+            String code = connectError instanceof SocketTimeoutException ? "CONNECT_TIMEOUT"
+                    : connectError instanceof ConnectException ? "CONNECTION_REFUSED" : "CONNECT_FAILED";
+            return failed(result, Outcome.UNREACHABLE, code, describe(connectError));
+        }
+
+        List<String> firstGroups = new ArrayList<>();
+        if (NamedGroupSupport.offers(HYBRID)) {
+            firstGroups.add(HYBRID);
+        }
+        firstGroups.addAll(CLASSIC_GROUPS);
+        Handshake first = handshake(raw, name, port, firstDeadline, TLS_12_13, firstGroups);
+        InetSocketAddress at = new InetSocketAddress(reached, port);
+        if (!first.completed()) {
+            if (first.timedOut() || !refusedByServer(first.error())) {
+                return failed(result, Outcome.HANDSHAKE_FAILED, first.timedOut() ? "HANDSHAKE_TIMEOUT" : "HANDSHAKE_ERROR",
+                        describe(first.error()));
+            }
+            return refused(result, first, at, name, hostDeadline);
+        }
+
+        String sniName = serverName(name);
+        result.outcome(Outcome.HANDSHAKE_COMPLETED)
+                .tlsVersion(versionName(first.protocol()))
+                .cipherSuite(first.cipherSuite())
+                .certificates(ChainInspector.describe(first.chain()))
+                .chainTruncated(first.chain().size() > ChainInspector.MAX_CHAIN)
+                .chainTrust(ChainInspector.judge(first.chain(), sniName == null ? name : sniName, checkedAt, trustAnchors.get()));
+
+        List<String> otherHybrids = OTHER_HYBRIDS.stream().filter(NamedGroupSupport::offers).toList();
+        List<FollowUp> followUps = inParallel(List.of(
+                () -> NamedGroupSupport.offers(HYBRID)
+                        ? followUp(at, name, hostDeadline, TLS_13, List.of(HYBRID)) : Attempt.NOT_TESTED,
+                () -> otherHybrids.isEmpty()
+                        ? Attempt.NOT_TESTED : followUp(at, name, hostDeadline, TLS_13, otherHybrids),
+                () -> {
+                    Attempt jsse = followUp(at, name, hostDeadline, TLS_12, TLS12_GROUPS);
+                    return jsse.reset() || jsse.followUp().getAcceptance() != Acceptance.REFUSED
+                            ? jsse : rawFollowUp(at, name, hostDeadline, RawTlsHello.Version.TLS_1_2);
+                },
+                () -> rawFollowUp(at, name, hostDeadline, RawTlsHello.Version.LEGACY)));
+        return result.pqKeyExchange(followUps.get(0).getAcceptance()).otherPqGroups(followUps.get(1).getAcceptance())
+                .tls12(followUps.get(2)).legacyTls(followUps.get(3)).build();
+    }
+
+    /** A follow-up's answer, and whether it was a connection reset, which may only mean too many connections at once. */
+    private record Attempt(FollowUp followUp, boolean reset) {
+        static final Attempt NOT_TESTED = new Attempt(new FollowUp(Acceptance.NOT_TESTED, null), false);
+    }
+
+    /**
+     * Runs the checks at once, each with its own budget, so a slow host does not run the last ones out of
+     * time. A check the server reset is run again alone, and that answer stands.
+     */
+    private static List<FollowUp> inParallel(List<Supplier<Attempt>> checks) {
+        List<Future<Attempt>> running = new ArrayList<>();
+        try (ExecutorService tasks = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (Supplier<Attempt> check : checks) {
+                running.add(tasks.submit(check::get));
+            }
+        }
+        List<FollowUp> answers = new ArrayList<>();
+        for (int i = 0; i < checks.size(); i++) {
+            Attempt attempt = running.get(i).resultNow();
+            answers.add((attempt.reset() ? checks.get(i).get() : attempt).followUp());
+        }
+        return answers;
+    }
+
+    /**
+     * The first handshake was refused. The hand-built hellos tell a server that speaks TLS 1.2 only with
+     * suites JSSE disables, or only TLS 1.0 or 1.1, from one that refuses everything.
+     */
+    private EndpointTlsProbeResult refused(EndpointTlsProbeResult.EndpointTlsProbeResultBuilder result, Handshake first,
+                                           InetSocketAddress at, String name, long hostDeadline) {
+        List<FollowUp> followUps = inParallel(List.of(
+                () -> rawFollowUp(at, name, hostDeadline, RawTlsHello.Version.TLS_1_2),
+                () -> rawFollowUp(at, name, hostDeadline, RawTlsHello.Version.LEGACY)));
+        FollowUp tls12 = followUps.get(0);
+        FollowUp legacy = followUps.get(1);
+        result.tls12(tls12).legacyTls(legacy);
+        if (tls12.getAcceptance() == Acceptance.ACCEPTED) {
+            return failed(result, Outcome.HANDSHAKE_FAILED, "CLIENT_SUITES_DISABLED",
+                    "The server accepts TLS 1.2 only with suites this agent's Java runtime disables; it chose "
+                            + tls12.getCipherSuite());
+        }
+        if (legacy.getAcceptance() == Acceptance.ACCEPTED) {
+            return failed(result, Outcome.HANDSHAKE_FAILED, "LEGACY_TLS_ONLY",
+                    "The server accepts only TLS 1.0 or 1.1; it chose " + legacy.getCipherSuite());
+        }
+        return failed(result, Outcome.HANDSHAKE_FAILED, "TLS_REFUSED", describe(first.error()));
+    }
+
+    /** A result for a probe that did not run or did not finish within its job's time. */
+    public EndpointTlsProbeResult notProbed(String endpointXref, String host, int port, String errorCode, String errorMessage) {
+        return failed(EndpointTlsProbeResult.builder()
+                        .endpointXref(endpointXref).host(host).port(port)
+                        .checkedAt(clock.instant().truncatedTo(ChronoUnit.SECONDS).toString()),
+                Outcome.NOT_PROBED, errorCode, errorMessage);
+    }
+
+    private Attempt followUp(InetSocketAddress at, String name, long hostDeadline, String[] protocols, List<String> groups) {
+        long deadline = Math.min(System.nanoTime() + budgets.followUp().toNanos(), hostDeadline);
+        Socket raw = connectForFollowUp(at, deadline);
+        if (raw == null) {
+            return Attempt.NOT_TESTED;
+        }
+        Handshake handshake = handshake(raw, name, at.getPort(), deadline, protocols, groups);
+        if (handshake.completed()) {
+            return new Attempt(new FollowUp(Acceptance.ACCEPTED, handshake.cipherSuite()), false);
+        }
+        if (!handshake.timedOut() && refusedByServer(handshake.error())) {
+            return new Attempt(new FollowUp(Acceptance.REFUSED, null), connectionReset(handshake.error()));
+        }
+        log.debug("TLS follow-up {} to {} not tested: {}", String.join(",", protocols), at, describe(handshake.error()));
+        return Attempt.NOT_TESTED;
+    }
+
+    private Attempt rawFollowUp(InetSocketAddress at, String name, long hostDeadline, RawTlsHello.Version version) {
+        long deadline = Math.min(System.nanoTime() + budgets.followUp().toNanos(), hostDeadline);
+        Socket raw = connectForFollowUp(at, deadline);
+        if (raw == null) {
+            return Attempt.NOT_TESTED;
+        }
+        AtomicBoolean expired = new AtomicBoolean();
+        ScheduledFuture<?> alarm = closeAt(raw, deadline, expired);
+        try {
+            raw.setSoTimeout(millisLeft(deadline));
+            raw.getOutputStream().write(RawTlsHello.clientHello(serverName(name), version));
+            raw.getOutputStream().flush();
+            RawTlsHello.Answer answer = RawTlsHello.read(raw.getInputStream(), version);
+            return new Attempt(new FollowUp(answer.acceptance(), answer.cipherSuite()), false);
+        } catch (IOException e) {
+            boolean refused = !expired.get() && !(e instanceof SocketTimeoutException) && refusedByServer(e);
+            return refused ? new Attempt(new FollowUp(Acceptance.REFUSED, null), connectionReset(e)) : Attempt.NOT_TESTED;
+        } finally {
+            alarm.cancel(false);
+            closeQuietly(raw);
+        }
+    }
+
+    private Socket connectForFollowUp(InetSocketAddress at, long deadline) {
+        long left = deadline - System.nanoTime();
+        if (left < MIN_FOLLOW_UP_NANOS) {
+            return null;
+        }
+        try {
+            return connector.connect(at, (int) TimeUnit.NANOSECONDS.toMillis(left));
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /**
+     * One handshake over {@code raw}, which it always closes. The version, suite and chain are captured
+     * when the server's certificate arrives. A chain the JVM trusts for the name lets the handshake finish,
+     * which proves the server holds the key; any other is refused there, so no connection to an unverified
+     * server is ever completed, and its trust is judged afterwards so it is still reported.
+     */
+    private static Handshake handshake(Socket raw, String name, int port, long deadline, String[] protocols, List<String> groups) {
+        AtomicBoolean expired = new AtomicBoolean();
+        ScheduledFuture<?> alarm = closeAt(raw, deadline, expired);
+        CaptureThenVerify capture = new CaptureThenVerify();
+        try {
+            raw.setSoTimeout(millisLeft(deadline));
+            SSLContext context = SSLContext.getInstance("TLS");
+            // A fresh context per handshake: its empty session cache rules out resuming an earlier session,
+            // which would skip the certificates and the key exchange being measured.
+            context.init(null, new TrustManager[] {capture}, null);
+            SSLSocket ssl = (SSLSocket) context.getSocketFactory().createSocket(raw, name, port, true);
+            SSLParameters parameters = ssl.getSSLParameters();
+            parameters.setProtocols(protocols);
+            parameters.setNamedGroups(groups.toArray(String[]::new));
+            parameters.setEndpointIdentificationAlgorithm("HTTPS");
+            String serverName = serverName(name);
+            parameters.setServerNames(serverName == null ? List.of() : List.<SNIServerName>of(new SNIHostName(serverName)));
+            ssl.setSSLParameters(parameters);
+            ssl.startHandshake();
+            return capture.captured != null ? capture.captured
+                    : new Handshake(null, null, List.of(), new SSLException("the server presented no certificate"), false);
+        } catch (IOException | GeneralSecurityException | RuntimeException e) {
+            // An alert after the server's certificate, such as one asking for a client certificate, comes
+            // after the version and suite were chosen.
+            if (capture.captured != null && (!capture.verified || alertReceived(e))) {
+                return capture.captured;
+            }
+            return new Handshake(null, null, List.of(), e, expired.get() || e instanceof SocketTimeoutException);
+        } finally {
+            alarm.cancel(false);
+            // Closing the TCP socket, not the TLS one, sends no close_notify after the handshake.
+            closeQuietly(raw);
+        }
+    }
+
+    static boolean alertReceived(Throwable error) {
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            if (t instanceof SSLException && t.getMessage() != null && t.getMessage().contains("Received fatal alert")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean connectionReset(Throwable error) {
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            if (t instanceof SocketException && t.getMessage() != null
+                    && (t.getMessage().contains("Connection reset") || t.getMessage().contains("Broken pipe"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private record Handshake(String protocol, String cipherSuite, List<X509Certificate> chain, Exception error, boolean timedOut) {
+        boolean completed() {
+            return protocol != null;
+        }
+    }
+
+    /**
+     * Whether a handshake ended because the server sent an alert, closed the connection, or chose a
+     * protocol version that was not offered. Anything else, such as a reply that is not TLS or a check on
+     * our side, says nothing about what the server accepts.
+     */
+    static boolean refusedByServer(Throwable error) {
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            if (t instanceof EOFException) {
+                return true;
+            }
+            String message = t.getMessage() == null ? "" : t.getMessage();
+            if (t instanceof SSLException && (message.contains("Received fatal alert")
+                    || message.contains("Remote host terminated")
+                    || message.contains("is not accepted by client preferences"))) {
+                return true;
+            }
+            if (t instanceof SocketException && (message.contains("Connection reset") || message.contains("Broken pipe"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    private static ScheduledFuture<?> closeAt(Socket socket, long deadline, AtomicBoolean expired) {
+        return WATCHDOG.schedule(() -> {
+            expired.set(true);
+            closeQuietly(socket);
+        }, Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+    }
+
+    private static int millisLeft(long deadline) {
+        return (int) Math.max(1, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()));
+    }
+
+    private static void closeQuietly(Socket socket) {
+        try {
+            socket.close();
+        } catch (IOException e) {
+            // Nothing more to release.
+        }
+    }
+
+    static Socket connectSocket(InetSocketAddress address, int timeoutMillis) throws IOException {
+        Socket socket = new Socket();
+        try {
+            socket.connect(address, timeoutMillis);
+            return socket;
+        } catch (IOException e) {
+            closeQuietly(socket);
+            throw e;
+        }
+    }
+
+    /** Lower case, without brackets around an IPv6 literal or a trailing dot; null when empty. */
+    static String bareHost(String host) {
+        if (host == null) {
+            return null;
+        }
+        String bare = host.trim().toLowerCase(Locale.ROOT);
+        if (bare.startsWith("[") && bare.endsWith("]")) {
+            bare = bare.substring(1, bare.length() - 1);
+        }
+        if (bare.endsWith(".")) {
+            bare = bare.substring(0, bare.length() - 1);
+        }
+        return bare.isEmpty() ? null : bare;
+    }
+
+    /** The SNI name, or null for an IP literal or a name SNI cannot carry. */
+    private static String serverName(String name) {
+        if (ChainInspector.ipLiteral(name) != null) {
+            return null;
+        }
+        try {
+            return new SNIHostName(name).getAsciiName();
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private static String versionName(String protocol) {
+        return switch (protocol) {
+            case "TLSv1.3" -> "TLS 1.3";
+            case "TLSv1.2" -> "TLS 1.2";
+            case "TLSv1.1" -> "TLS 1.1";
+            case "TLSv1" -> "TLS 1.0";
+            default -> protocol;
+        };
+    }
+
+    private static EndpointTlsProbeResult failed(EndpointTlsProbeResult.EndpointTlsProbeResultBuilder result,
+                                                 Outcome outcome, String errorCode, String errorMessage) {
+        return result.outcome(outcome).errorCode(errorCode).errorMessage(bounded(errorMessage)).build();
+    }
+
+    private static String describe(Throwable error) {
+        if (error == null) {
+            return null;
+        }
+        return error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+    }
+
+    private static String bounded(String message) {
+        if (message == null) {
+            return null;
+        }
+        String clean = message.replaceAll("\\p{Cntrl}", " ").strip();
+        return clean.length() > MAX_ERROR_MESSAGE ? clean.substring(0, MAX_ERROR_MESSAGE) : clean;
+    }
+
+    /**
+     * Captures the server's version, suite and chain when its certificate arrives, then hands the chain to
+     * the JVM's default trust manager, whose refusal ends the handshake there.
+     */
+    private static final class CaptureThenVerify extends X509ExtendedTrustManager {
+        volatile Handshake captured;
+        volatile boolean verified;
+
+        @Override
+        public void checkServerTrusted(X509Certificate[] chain, String authType, Socket socket) throws CertificateException {
+            capture(chain, socket instanceof SSLSocket ssl ? ssl.getHandshakeSession() : null);
+            JvmTrust.MANAGER.checkServerTrusted(chain, authType, socket);
+            verified = true;
+        }
+
+        @Override
+        public void checkServerTrusted(X509Certificate[] chain, String authType, SSLEngine engine) throws CertificateException {
+            capture(chain, engine == null ? null : engine.getHandshakeSession());
+            JvmTrust.MANAGER.checkServerTrusted(chain, authType, engine);
+            verified = true;
+        }
+
+        @Override
+        public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+            throw new CertificateException("a server chain is checked with its connection");
+        }
+
+        private void capture(X509Certificate[] chain, SSLSession session) {
+            if (session != null && chain != null) {
+                captured = new Handshake(session.getProtocol(), session.getCipherSuite(), List.of(chain), null, false);
+            }
+        }
+
+        @Override
+        public void checkClientTrusted(X509Certificate[] chain, String authType, Socket socket) throws CertificateException {
+            throw new CertificateException("the probe is a client");
+        }
+
+        @Override
+        public void checkClientTrusted(X509Certificate[] chain, String authType, SSLEngine engine) throws CertificateException {
+            throw new CertificateException("the probe is a client");
+        }
+
+        @Override
+        public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+            throw new CertificateException("the probe is a client");
+        }
+
+        @Override
+        public X509Certificate[] getAcceptedIssuers() {
+            return new X509Certificate[0];
+        }
+    }
+
+    /** The JVM's default trust manager, loaded once. */
+    private static final class JvmTrust {
+        static final X509ExtendedTrustManager MANAGER = load();
+
+        private static X509ExtendedTrustManager load() {
+            try {
+                TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+                factory.init((KeyStore) null);
+                for (TrustManager manager : factory.getTrustManagers()) {
+                    if (manager instanceof X509ExtendedTrustManager x509) {
+                        return x509;
+                    }
+                }
+                throw new IllegalStateException("The JVM has no X.509 trust manager");
+            } catch (GeneralSecurityException e) {
+                throw new IllegalStateException("The JVM trust store could not be read", e);
+            }
+        }
+    }
+
+    /** The JDK's own roots and the JVM default trust store's, loaded once. */
+    static final class JvmTrustAnchors implements Supplier<ChainInspector.Anchors> {
+        private volatile ChainInspector.Anchors anchors;
+
+        @Override
+        public ChainInspector.Anchors get() {
+            ChainInspector.Anchors loaded = anchors;
+            if (loaded == null) {
+                loaded = new ChainInspector.Anchors(builtIn(), effective());
+                anchors = loaded;
+            }
+            return loaded;
+        }
+
+        private static Set<TrustAnchor> builtIn() {
+            Set<TrustAnchor> loaded = new HashSet<>();
+            try {
+                KeyStore store = KeyStore.getInstance(
+                        Path.of(System.getProperty("java.home"), "lib", "security", "cacerts").toFile(), (char[]) null);
+                for (String alias : Collections.list(store.aliases())) {
+                    if (store.getCertificate(alias) instanceof X509Certificate root) {
+                        loaded.add(new TrustAnchor(root, null));
+                    }
+                }
+            } catch (GeneralSecurityException | IOException e) {
+                log.warn("The JDK's own trust store could not be read; trusted endpoint chains will show PRIVATE_CA: {}",
+                        e.getMessage());
+            }
+            return Set.copyOf(loaded);
+        }
+
+        private static Set<TrustAnchor> effective() {
+            Set<TrustAnchor> loaded = new HashSet<>();
+            try {
+                TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+                factory.init((KeyStore) null);
+                for (TrustManager manager : factory.getTrustManagers()) {
+                    if (manager instanceof X509TrustManager x509) {
+                        for (X509Certificate issuer : x509.getAcceptedIssuers()) {
+                            loaded.add(new TrustAnchor(issuer, null));
+                        }
+                    }
+                }
+            } catch (GeneralSecurityException e) {
+                log.warn("The JVM trust store could not be read; endpoint chains will show UNKNOWN_ISSUER: {}", e.getMessage());
+            }
+            return Set.copyOf(loaded);
+        }
+    }
+}
