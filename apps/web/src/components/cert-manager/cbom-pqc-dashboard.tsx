@@ -10,6 +10,7 @@ import { WarningIcon, ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   cbomPqcDashboardKeys,
   usePqcReadinessCertificates,
@@ -23,6 +24,7 @@ import {
   INVENTORY_PAGE_SIZES,
 } from "./pqc-dashboard/certificate-inventory";
 import { DashboardDataAlert } from "./pqc-dashboard/dashboard-data-alert";
+import { EndpointReadiness } from "./pqc-dashboard/endpoint-readiness";
 import { buildAlgorithmGroups } from "./pqc-dashboard/pqc-dashboard-model";
 import { PqcSummaryCards } from "./pqc-dashboard/pqc-summary-cards";
 import { ReadinessSidebar } from "./pqc-dashboard/readiness-sidebar";
@@ -101,52 +103,63 @@ export function CbomPqcDashboard() {
         }
       />
 
-      <DashboardDataAlert
-        isPqcReadinessError={pqcQuery.isError || inventoryQuery.isError}
-      />
+      <Tabs defaultValue="certificates">
+        <TabsList variant="underline" aria-label="PQC readiness views">
+          <TabsTrigger value="certificates">Certificates</TabsTrigger>
+          <TabsTrigger value="endpoints">Endpoints</TabsTrigger>
+        </TabsList>
+        <TabsContent value="certificates" className="space-y-5">
+          <DashboardDataAlert
+            isPqcReadinessError={pqcQuery.isError || inventoryQuery.isError}
+          />
 
-      <PqcSummaryCards
-        summary={pqcQuery.data?.summary}
-        isLoading={pqcQuery.isLoading}
-      />
-
-      <section className="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0 space-y-4">
-          <AlgorithmTimeline
-            groups={algorithmGroups}
+          <PqcSummaryCards
+            summary={pqcQuery.data?.summary}
             isLoading={pqcQuery.isLoading}
           />
 
-          {(pqcQuery.data?.summary.disallowed2035 ?? 0) > 0 ? (
-            <MigrationAlert
-              count={pqcQuery.data?.summary.disallowed2035 ?? 0}
-              onReview={() => reviewStatus("DISALLOWED_2035")}
-            />
-          ) : null}
+          <section className="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="min-w-0 space-y-4">
+              <AlgorithmTimeline
+                groups={algorithmGroups}
+                isLoading={pqcQuery.isLoading}
+              />
 
-          <CbomExport
-            totalCertificates={pqcQuery.data?.summary.totalCertificates}
-            isLoading={pqcQuery.isLoading}
+              {(pqcQuery.data?.summary.disallowed2035 ?? 0) > 0 ? (
+                <MigrationAlert
+                  count={pqcQuery.data?.summary.disallowed2035 ?? 0}
+                  onReview={() => reviewStatus("DISALLOWED_2035")}
+                />
+              ) : null}
+
+              <CbomExport
+                totalCertificates={pqcQuery.data?.summary.totalCertificates}
+                isLoading={pqcQuery.isLoading}
+              />
+            </div>
+            <ReadinessSidebar summary={pqcQuery.data?.summary} />
+          </section>
+
+          <TopActionsCard
+            summary={pqcQuery.data?.summary}
+            onReviewStatus={reviewStatus}
           />
-        </div>
-        <ReadinessSidebar summary={pqcQuery.data?.summary} />
-      </section>
 
-      <TopActionsCard
-        summary={pqcQuery.data?.summary}
-        onReviewStatus={reviewStatus}
-      />
-
-      <CertificateInventory
-        page={inventoryQuery.data}
-        pageSize={inventoryPageSize}
-        filter={inventoryFilter}
-        isLoading={inventoryQuery.isPending}
-        isFetching={inventoryQuery.isFetching}
-        onFilterChange={changeInventoryFilter}
-        onPageChange={setInventoryPage}
-        onPageSizeChange={changeInventoryPageSize}
-      />
+          <CertificateInventory
+            page={inventoryQuery.data}
+            pageSize={inventoryPageSize}
+            filter={inventoryFilter}
+            isLoading={inventoryQuery.isPending}
+            isFetching={inventoryQuery.isFetching}
+            onFilterChange={changeInventoryFilter}
+            onPageChange={setInventoryPage}
+            onPageSizeChange={changeInventoryPageSize}
+          />
+        </TabsContent>
+        <TabsContent value="endpoints">
+          <EndpointReadiness />
+        </TabsContent>
+      </Tabs>
     </main>
   );
 }

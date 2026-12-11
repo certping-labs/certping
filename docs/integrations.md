@@ -126,7 +126,8 @@ Discovery is read-only. It is started from **Certificate Discovery** in the side
 | Azure Key Vault | Certificates in one vault | Service principal or workload identity, with `tenantId` and the vault URI | Beta (mocks) |
 
 These four are the only discovery sources. Discovery reads certificate stores; it does not
-connect to endpoints to read the certificate they serve, and endpoint probing is on the roadmap.
+connect to endpoints to add the certificate they serve to the inventory. The PQC readiness
+[endpoint TLS checks](architecture.md#endpoint-tls-checks) connect to hosts, but only to rate their TLS.
 Discovery of Azure Application Gateway, Azure Front Door, Azure tenant-wide and Google Cloud is
 not supported, and the server refuses such a request. These services are still deployment targets
 above.
@@ -176,6 +177,7 @@ These are not integrations, but their test status is listed here so all of it is
 | First admin sign-in, forced password change, `certping-admin` password recovery | End to end |
 | Audit log with export, local sign-in with TOTP, one OpenID Connect provider | Unit and integration tests; also tested by hand from the UI in the lab (November 2026), with Dex as the OpenID Connect provider |
 | PQC readiness report and CycloneDX CBOM export. It classifies algorithms; it does not issue post-quantum certificates | Unit tests; also tested by hand from the UI in the lab (November 2026) |
+| PQC readiness endpoint TLS checks (TLS 1.3 only, X25519MLKEM768, certificate key, `pqc-score-v1`) | Unit and integration tests against local TLS servers; live against cloudflare.com (accepts X25519MLKEM768) and github.com (refuses it) on the agent's Java 25 runtime (December 2026) |
 
 ## Machine identity (experimental)
 
