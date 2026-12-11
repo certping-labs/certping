@@ -27,6 +27,7 @@ import com.certmanagement.messaging.model.CertManualValidateCommand;
 import com.certmanagement.messaging.model.CertRenewalCommand;
 import com.certmanagement.messaging.model.CertOwnSecretDeleteCommand;
 import com.certmanagement.messaging.model.CertRevocationCommand;
+import com.certmanagement.messaging.model.EndpointTlsProbeCommand;
 import com.certmanagement.util.MdcIds;
 import com.certmanagement.util.OtelSpanContext;
 import com.certmanagement.messaging.model.AgentDeepHealthCheckCommand;
@@ -282,6 +283,15 @@ public class CertAgentPublisher {
                 transportProperties.getDiscoveryCommandTtl());
         log.info("Published CERT_DISCOVERY: organizationId={}, targetType={}, requestId={}",
                 command.getOrganizationId(), command.getTargetType(), command.getRequestId());
+    }
+
+    /** Publishes a probe job; one nobody picked up within {@code timeToLive} expires rather than running late. */
+    public void publishEndpointTlsProbe(EndpointTlsProbeCommand command, Duration timeToLive) {
+        sendToInbound(command, "ENDPOINT_TLS_PROBE",
+                command.getOrganizationId(), command.getOrgType(), command.getRequestId(), command.getRequestId(),
+                timeToLive);
+        log.info("Published ENDPOINT_TLS_PROBE: organizationId={}, requestId={}, probes={}",
+                command.getOrganizationId(), command.getRequestId(), command.getProbes().size());
     }
 
     public void publishDeviceIdentitySyncCommand(DeviceIdentitySyncCommand command) {

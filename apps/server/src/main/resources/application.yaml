@@ -197,6 +197,16 @@ certping:
       max-explicit-devices: ${CERTPING_IOT_DEVICE_SYNC_MAX_EXPLICIT_DEVICES:500}
       max-all-devices: ${CERTPING_IOT_DEVICE_SYNC_MAX_ALL_DEVICES:5000}
       cooldown: ${CERTPING_IOT_DEVICE_SYNC_COOLDOWN:15m}
+  # Endpoint TLS readiness (PQC readiness, Endpoints): the agent probes each host's TLS and the server scores it
+  # (pqc-score-v1). Once a day, daily-cron (UTC) syncs the MANAGED hosts from the current managed certificates
+  # (port 443, wildcards skipped) and queues a probe of every host not queued in the last 12 hours. enabled=false
+  # stops that daily run only. probe-ttl: a probe job no agent picks up in this time expires, and its hosts stop
+  # showing as pending. The run is also the job endpoint-tls-daily-recheck (certping.jobs.endpoint-tls-daily-recheck.enabled)
+  # and follows the PQC_READINESS feature flag per organization.
+  endpoint-tls:
+    enabled:    ${CERTPING_ENDPOINT_TLS_ENABLED:true}
+    daily-cron: "${CERTPING_ENDPOINT_TLS_DAILY_CRON:0 30 3 * * *}"
+    probe-ttl:  ${CERTPING_ENDPOINT_TLS_PROBE_TTL:30m}
   # In-process scheduler.
   # Cron expressions and enable flags are env-var overridable so they can be tuned
   # per installation without rebuilding the app.

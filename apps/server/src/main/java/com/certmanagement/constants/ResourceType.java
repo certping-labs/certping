@@ -27,6 +27,7 @@ public enum ResourceType {
     // them; these name what an audit_events row is about.
     AGENT(""),
     DISCOVERY(""),
+    ENDPOINT(""),
     IOT_DEVICE(""),
     IOT_SOURCE(""),
     IOT_CERTIFICATE(""),

@@ -64,6 +64,10 @@ public class SchedulerJobs {
     @Scheduled(cron = "${certping.jobs.trigger-iot-fleet-health-check.cron:0 20 * * * *}", zone = "UTC")
     public void triggerIotFleetHealthCheck() { safeRun("trigger-iot-fleet-health-check"); }
 
+    @RegisteredJob("endpoint-tls-daily-recheck")
+    @Scheduled(cron = "${certping.endpoint-tls.daily-cron:0 30 3 * * *}", zone = "UTC")
+    public void endpointTlsDailyRecheck() { safeRun("endpoint-tls-daily-recheck"); }
+
     @RegisteredJob("expiry-cleanup")
     @Scheduled(cron = "${certping.jobs.expiry-cleanup.cron}", zone = "UTC")
     public void expiryCleanup() { safeRun("expiry-cleanup"); }
