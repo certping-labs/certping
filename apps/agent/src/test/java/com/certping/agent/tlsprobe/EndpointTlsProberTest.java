@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
+import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
@@ -25,6 +26,8 @@ import java.security.cert.TrustAnchor;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
@@ -360,5 +363,59 @@ class EndpointTlsProberTest {
                 // The client went away.
             }
         });
+    }
+
+    @Test
+    void aLookupThatTakesTooLongHasNoAddress() {
+        EndpointTlsProber prober = new EndpointTlsProber(Clock.systemUTC(), host -> {
+            LockSupport.parkNanos(Duration.ofSeconds(3).toNanos());
+            return new InetAddress[] {InetAddress.getLoopbackAddress()};
+        }, EndpointTlsProber::connectSocket, address -> true, Set::of,
+                new EndpointTlsProber.Budgets(Duration.ofMillis(200), Duration.ofMillis(200), Duration.ofSeconds(2)));
+
+        EndpointTlsProbeResult result = prober.probe("ept_1", "slow.example.com", 443);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.NO_ADDRESS);
+        assertThat(result.getErrorCode()).isEqualTo("RESOLUTION_TIMEOUT");
+    }
+
+    @Test
+    void aLookupThatFailsHasNoAddress() {
+        EndpointTlsProber prober = new EndpointTlsProber(Clock.systemUTC(), host -> {
+            throw new IOException("resolver down");
+        }, EndpointTlsProber::connectSocket, address -> true, Set::of, EndpointTlsProber.Budgets.DEFAULT);
+
+        EndpointTlsProbeResult result = prober.probe("ept_1", "example.com", 443);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.NO_ADDRESS);
+        assertThat(result.getErrorCode()).isEqualTo("RESOLUTION_FAILED");
+        assertThat(result.getErrorMessage()).contains("resolver down");
+    }
+
+    @Test
+    void aHostTheJobNeverReachedIsNotProbed() {
+        EndpointTlsProbeResult result = prober(Set.of()).notProbed("ept_1", "example.com", 443, "PROBE_TIMEOUT", "late");
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.NOT_PROBED);
+        assertThat(result.getCheckedAt()).isNotBlank();
+    }
+
+    @Test
+    void aLeafForClientsOnlyIsInvalid() throws Exception {
+        var leaf = TestTls.clientAuthLeaf(ca, "client.example.com");
+
+        assertThat(ChainInspector.judge(List.of(leaf, ca.chain()[0]), "client.example.com", Instant.now(),
+                Set.of(new TrustAnchor(ca.chain()[0], null)))).isEqualTo(ChainTrust.INVALID);
+    }
+
+    @Test
+    void theAgentsOwnAddressesAreNotDialed() throws Exception {
+        InetAddress own = Collections.list(NetworkInterface.getNetworkInterfaces()).stream()
+                .flatMap(i -> Collections.list(i.getInetAddresses()).stream())
+                .filter(a -> !a.isLoopbackAddress() && !a.isLinkLocalAddress())
+                .findFirst().orElse(null);
+        assumeTrue(own != null, "no non-loopback interface address");
+
+        assertThat(EndpointTlsProber.dialable(own)).isFalse();
     }
 }
