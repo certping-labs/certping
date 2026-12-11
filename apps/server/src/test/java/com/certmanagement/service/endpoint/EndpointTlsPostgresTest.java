@@ -34,6 +34,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -47,8 +48,10 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 /**
@@ -258,6 +261,12 @@ class EndpointTlsPostgresTest {
     @Test
     void aTargetIsPendingFromCheckNowUntilItsResultArrives() {
         Endpoint target = service.add(org, new AddRequest("example.com", 443), null);
+        // The audit recorder needs a transaction of its caller's (propagation MANDATORY).
+        doAnswer(invocation -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                    .as("audited inside a transaction").isTrue();
+            return null;
+        }).when(audit).checkStarted(anyLong(), anyString(), anyInt());
 
         var queued = service.checkNow(org, List.of(target.endpointXref()));
         assertThat(queued.queued()).isEqualTo(1);

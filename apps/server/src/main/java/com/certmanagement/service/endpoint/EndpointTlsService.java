@@ -223,8 +223,9 @@ public class EndpointTlsService {
         if (published.isEmpty() && !jobs.isEmpty()) {
             throw new ServiceUnavailableException("The check could not be started. Please try again.");
         }
-        for (Job job : published) {
-            audit.checkStarted(organizationId, job.command().getRequestId(), job.targetIds().size());
+        if (!published.isEmpty()) {
+            transactionTemplate.executeWithoutResult(status -> published.forEach(job ->
+                    audit.checkStarted(organizationId, job.command().getRequestId(), job.targetIds().size())));
         }
         return new CheckResponse(published.stream().map(j -> j.command().getRequestId()).toList(),
                 published.stream().mapToInt(j -> j.targetIds().size()).sum());
