@@ -377,7 +377,7 @@ export function EndpointReadiness() {
         isLoading={listQuery.isPending}
         searchBy="host"
         searchPlaceholder="Search hosts"
-        emptyTableMsg="No endpoints yet. Domains of managed certificates are added automatically, and you can add any host by hand."
+        emptyTableMsg="No endpoints yet. Domains of managed certificates are added at the daily check or with Check all now, and you can add any host by hand."
         showColumnVisibility={false}
         getRowId={(row) => row.endpointXref}
         denseRows
