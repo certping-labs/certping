@@ -8,6 +8,7 @@ import {
   keyExchangeKind,
   keyLabel,
   tlsLabel,
+  endpointLabel,
   validateEndpointInput,
 } from "./endpoint-format";
 import {
@@ -73,6 +74,15 @@ describe("endpoint format", () => {
   it("names known checks and humanizes unknown ones", () => {
     expect(checkName("PQ_KEY_EXCHANGE")).toBe("Post-quantum key exchange");
     expect(checkName("NEW_CHECK")).toBe("New check");
+  });
+
+  it("brackets an IPv6 host in its label", () => {
+    expect(endpointLabel({ host: "fd00::1", port: 8443 })).toBe(
+      "[fd00::1]:8443",
+    );
+    expect(endpointLabel({ host: "example.com", port: 443 })).toBe(
+      "example.com:443",
+    );
   });
 
   describe("validateEndpointInput", () => {

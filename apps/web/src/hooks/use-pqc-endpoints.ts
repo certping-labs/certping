@@ -6,6 +6,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { endpointLabel } from "@/components/cert-manager/pqc-dashboard/endpoint-format";
 import { canManageEndpointChecks } from "@/lib/authz";
 import { getApiErrorCode, getApiErrorMessage } from "@/lib/backend/common";
 import {
@@ -77,7 +78,7 @@ export function useAddPqcEndpoint() {
       return addPqcEndpoint(input);
     },
     onSuccess: (endpoint) => {
-      toast.success(`Added ${endpoint.host}:${endpoint.port}`);
+      toast.success(`Added ${endpointLabel(endpoint)}`);
       void queryClient.invalidateQueries({ queryKey: pqcEndpointKeys.all });
     },
   });

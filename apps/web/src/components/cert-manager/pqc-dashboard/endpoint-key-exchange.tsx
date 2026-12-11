@@ -31,5 +31,8 @@ export function KeyExchangeValue({
       </Badge>
     );
   }
+  if (check?.outcome !== "HANDSHAKE_COMPLETED") {
+    return <span className="text-sm text-muted-foreground">-</span>;
+  }
   return <span className="text-sm text-muted-foreground">Not tested</span>;
 }

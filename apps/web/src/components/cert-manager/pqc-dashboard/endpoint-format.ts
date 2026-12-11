@@ -127,6 +127,17 @@ export function cnsaNote(
     : null;
 }
 
+/** host:port, with an IPv6 host in brackets. */
+export function endpointLabel(endpoint: {
+  host: string;
+  port: number;
+}): string {
+  const host = endpoint.host.includes(":")
+    ? `[${endpoint.host}]`
+    : endpoint.host;
+  return `${host}:${endpoint.port}`;
+}
+
 const MAX_HOST_LENGTH = 253;
 /** Catches what is plainly not a host; the server decides the rest, internationalized names included. */
 const HOST_CHARACTERS = /^[^\s/?#@\\[\]:]+$/u;

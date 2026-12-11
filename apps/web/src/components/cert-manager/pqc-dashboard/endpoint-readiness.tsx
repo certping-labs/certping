@@ -48,6 +48,7 @@ import {
   cnsaNote,
   keyLabel,
   tlsLabel,
+  endpointLabel,
 } from "./endpoint-format";
 import { KeyExchangeValue } from "./endpoint-key-exchange";
 import { PQC_STATUS_COPY } from "./pqc-status";
@@ -55,8 +56,7 @@ import { SummaryCard } from "./pqc-summary-cards";
 
 const EMPTY_ENDPOINTS: PqcEndpoint[] = [];
 
-const endpointName = (endpoint: PqcEndpoint) =>
-  `${endpoint.host}:${endpoint.port}`;
+const endpointName = endpointLabel;
 
 export function EndpointReadiness() {
   const canView = useAuthStore((state) => canViewCertificates(state.user));
@@ -377,7 +377,7 @@ export function EndpointReadiness() {
         isLoading={listQuery.isPending}
         searchBy="host"
         searchPlaceholder="Search hosts"
-        emptyTableMsg="No endpoints yet. Domains of managed certificates are added at the daily check, and you can add any host by hand."
+        emptyTableMsg="No endpoints yet. Domains of managed certificates are added automatically, and you can add any host by hand."
         showColumnVisibility={false}
         getRowId={(row) => row.endpointXref}
         denseRows
