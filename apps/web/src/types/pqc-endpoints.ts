@@ -13,7 +13,12 @@ export type EndpointOutcome =
   | "HANDSHAKE_FAILED";
 
 export type EndpointChainTrust =
-  "TRUSTED" | "UNKNOWN_ISSUER" | "EXPIRED" | "NAME_MISMATCH" | "INVALID";
+  | "TRUSTED"
+  | "PRIVATE_CA"
+  | "UNKNOWN_ISSUER"
+  | "EXPIRED"
+  | "NAME_MISMATCH"
+  | "INVALID";
 
 export type EndpointCheckStatus =
   "PASS" | "WARN" | "FAIL" | "INFO" | "NOT_TESTED";

@@ -64,7 +64,8 @@ const GRADE_CAP_REASON: Readonly<Record<string, string>> = {
   LEGACY_ALGORITHMS: "it still uses MD5, SHA-1 or an RSA key under 2048 bits",
   NAME_MISMATCH: "the certificate is for another name",
   NO_PQ_KEY_EXCHANGE: "no post-quantum key exchange yet",
-  UNTRUSTED_CHAIN: "the certificate chain has expired or is invalid",
+  UNTRUSTED_CHAIN:
+    "the certificate chain leads to no trusted root, or has expired or is invalid",
 };
 
 export function gradeCapText(

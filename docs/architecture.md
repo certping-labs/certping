@@ -658,20 +658,26 @@ ClientHellos, so a server that needs suites Java disables, or speaks only TLS 1.
 as such.
 
 A follow-up counts as refused only when the server refused it (an alert or a closed connection);
-no answer in 2 seconds, or a Java runtime without the group, is **Not tested**. A chain the agent's
+no answer in 2 seconds, or a Java runtime without the group, is **Not tested**. A follow-up the
+server resets is tried again alone once the others finish, since a load balancer may reset extra
+connections from one source. A chain the agent's
 trust store accepts lets the handshake finish, which proves the server holds the key; any other chain
 ends the handshake at the certificate and is judged afterwards, so it is still reported. A server
-that then asks for a client certificate the agent does not have has still completed its side.
+that then sends an alert, for example to ask for a client certificate the agent does not have, has
+still chosen its version and suite.
 
-The agent trusts the JVM's public roots and any added with `CERTPING_EXTRA_CA_CERTS`. A chain that
-leads to neither is shown as a **private CA**: a warning on the chain check, without the F cap and
-without the CA/Browser Forum lifetime and CA key rules, which apply to public certificates only. An
-expired, wrongly named or otherwise invalid chain still caps the grade at F. If the agent cannot run
+A chain that leads to a root the JDK ships is trusted. One that leads only to a root added to the
+agent ([extra CA certificates](agents.md#networking): `extraCaCerts` in Helm, `CERTPING_EXTRA_CA_CERTS` in
+Compose and the all-in-one) is a **private CA**: a warning on the chain check, without the F cap and
+without the CA/Browser Forum lifetime and CA key rules. A chain to no known root (self-signed, a
+missing intermediate, or a private CA whose root was not added), or one that is expired, wrongly
+named or otherwise invalid, caps the grade at F. If the agent cannot run
 a check at all, for example an agent too old to know it, the host stops showing **Checking** and
 shows the agent's error code until its next result.
 
 Each result is scored with `pqc-score-v1`, the method of the certping.com post-quantum check: 14
-checks, a score from 0 to 100 and a grade from A+ to F. The X25519MLKEM768 key exchange is worth the
+checks, a score from 0 to 100 and a grade from A+ to F. The one difference is the private CA state
+above, which the hosted check, seeing only public hosts, does not have. The X25519MLKEM768 key exchange is worth the
 most, and the A grades need it. The certificate keeps its NIST IR 8547 status: P-384 is
 `DISALLOWED_2035`, and smaller classical keys such as RSA 2048 are already `DEPRECATED_2030`. A leaf key of ECDSA P-384 or RSA 3072 bits or more also
 gets a note that NSA's interim CNSA 1.0 approves it for now; it is classical, not post-quantum.

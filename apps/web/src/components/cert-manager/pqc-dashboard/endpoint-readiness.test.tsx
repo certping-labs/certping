@@ -14,6 +14,8 @@ import {
   CNSA_NOTE,
   endpointList,
   hybridDetail,
+  hybridEndpoint,
+  pendingEndpoint,
 } from "@/test/fixtures/pqc-endpoints";
 import { EndpointReadiness } from "./endpoint-readiness";
 
@@ -292,6 +294,41 @@ describe("EndpointReadiness", () => {
     await waitFor(() => expect(mockCheck).toHaveBeenLastCalledWith(undefined));
     expect(toast.success).toHaveBeenLastCalledWith("Check queued for 6 hosts");
     await waitFor(() => expect(mockList.mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it("announces finished checks and explains agent errors", async () => {
+    const user = userEvent.setup();
+    mockList.mockResolvedValueOnce({ endpoints: [pendingEndpoint] });
+    mockList.mockResolvedValue({
+      endpoints: [
+        {
+          ...pendingEndpoint,
+          pending: false,
+          agentError: "UNKNOWN_MESSAGE_TYPE",
+        },
+        { ...hybridEndpoint, agentError: "AGENT_ERROR" },
+      ],
+    });
+    mockCheck.mockResolvedValue({ requestIds: ["etp_1"], queued: 1 });
+    renderView();
+
+    expect(await screen.findByText("Checking 1 host")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Check all now/ }));
+
+    expect(await screen.findByText("Checks finished")).toHaveAttribute(
+      "role",
+      "status",
+    );
+    expect(
+      rowFor("queued.example.com:9443").getByText(
+        "Update the agent: this version can't run endpoint checks",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      rowFor("www.example.com:443").getByText(
+        "The agent could not run the last check (AGENT_ERROR)",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("says what to do when no agent can run the check", async () => {

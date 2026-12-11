@@ -73,6 +73,12 @@ export function EndpointReadiness() {
   const endpoints = listQuery.data?.endpoints ?? EMPTY_ENDPOINTS;
   const summary = listQuery.data?.summary;
   const pendingCount = endpoints.filter((endpoint) => endpoint.pending).length;
+  const [prevPendingCount, setPrevPendingCount] = useState(pendingCount);
+  const [checksFinished, setChecksFinished] = useState(false);
+  if (pendingCount !== prevPendingCount) {
+    setPrevPendingCount(pendingCount);
+    setChecksFinished(prevPendingCount > 0 && pendingCount === 0);
+  }
   // Until the list is fetched again, when an agent may have connected since.
   const noAgent =
     getApiErrorCode(checkEndpoints.error) === NO_AGENT_ERROR_CODE &&
@@ -193,7 +199,7 @@ export function EndpointReadiness() {
                 </p>
               ) : agentError ? (
                 <p className="text-xs text-destructive">
-                  The agent could not run the last check ({agentError})
+                  {agentErrorText(agentError)}
                 </p>
               ) : null}
             </div>
@@ -335,7 +341,9 @@ export function EndpointReadiness() {
       <p role="status" className="sr-only">
         {pendingCount > 0
           ? `Checking ${pendingCount} ${pendingCount === 1 ? "host" : "hosts"}`
-          : ""}
+          : checksFinished
+            ? "Checks finished"
+            : ""}
       </p>
 
       <div
@@ -447,4 +455,10 @@ export function EndpointReadiness() {
       </AlertDialog>
     </section>
   );
+}
+
+function agentErrorText(code: string): string {
+  return code === "UNKNOWN_MESSAGE_TYPE"
+    ? "Update the agent: this version can't run endpoint checks"
+    : `The agent could not run the last check (${code})`;
 }
