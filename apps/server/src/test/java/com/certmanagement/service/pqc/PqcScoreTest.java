@@ -396,6 +396,24 @@ class PqcScoreTest {
         assertThat(scored.gradeCap()).isEqualTo(cap);
     }
 
+    @ParameterizedTest
+    @CsvSource({"PRIVATE_CA, INFO", "UNKNOWN_ISSUER, FAIL"})
+    void aP256CaKeyAfterChromesDate_isHeldToBrowserRulesOnlyOffAPrivateCa(String trust, CheckStatus status) {
+        Instant checked = Instant.parse("2027-04-01T00:00:00Z");
+        Result probed = withLeaf(withChain(LEAF, cert("E", "ECDSA", 256, "P-256", "SHA384withECDSA"), ROOT),
+                c -> c.toBuilder().notBefore(checked.minus(DAY).toString())
+                        .notAfter(checked.plus(DAY.multipliedBy(60)).toString()).build()).chainTrust(trust).build();
+
+        Scored scored = PqcScore.score(probed, checked);
+
+        assertThat(check(scored, CheckId.CA_KEY).status()).isEqualTo(status);
+        if (status == CheckStatus.FAIL) {
+            assertThat(scored.grade()).isEqualTo(Grade.F);
+        } else {
+            assertThat(scored.gradeCap()).isNull();
+        }
+    }
+
     @Test
     void aClassicalButOtherwisePerfectServer_is70_C() {
         Scored scored = PqcScore.score(perfect().pqKeyExchange("REFUSED").otherPqGroups("REFUSED").build(), NOW);
