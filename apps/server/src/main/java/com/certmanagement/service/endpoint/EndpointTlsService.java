@@ -284,12 +284,6 @@ public class EndpointTlsService {
 
     // ── Results ────────────────────────────────────────────────────────
 
-    /**
-     * Stores an ENDPOINT_TLS_PROBE_RESPONSE. Each result must name a target of the authenticated organization;
-     * a result already stored for its request (a redelivery) and one with an unknown outcome are skipped.
-     *
-     * @param verifiedOrganizationId the organization that sent it; the body's claim is used only when null
-     */
     /** The agent could not run the job, for example an agent too old to know it: its targets stop waiting. */
     @Transactional
     public void agentFailed(Long organizationId, String requestId, String errorCode) {
@@ -302,6 +296,12 @@ public class EndpointTlsService {
                 requestId, errorCode, settled);
     }
 
+    /**
+     * Stores an ENDPOINT_TLS_PROBE_RESPONSE. Each result must name a target of the authenticated organization;
+     * a result already stored for its request (a redelivery) and one with an unknown outcome are skipped.
+     *
+     * @param verifiedOrganizationId the organization that sent it; the body's claim is used only when null
+     */
     @Transactional
     public void persistProbeResults(JsonNode body, Long verifiedOrganizationId) {
         EndpointTlsProbeResponse response = objectMapper.treeToValue(body, EndpointTlsProbeResponse.class);

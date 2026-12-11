@@ -32,6 +32,10 @@ import java.util.stream.Collectors;
  * exchange is what a separate TLS 1.3 handshake offering only X25519MLKEM768 showed ({@code pqKeyExchange}), and
  * the other hybrids are one answer for both ({@code otherPqGroups}). Certificates come leaf first as the server
  * sent them, with one {@code chainTrust} for name and chain.
+ *
+ * <p>One grading difference: a chain the agent reports as {@code PRIVATE_CA} (it reaches only a root the operator
+ * added) is warned about but not capped, and the browser rules for CA keys and lifetimes are not applied. The
+ * hosted check sees only public hosts, so it has no such state.
  */
 public final class PqcScore {
 
@@ -275,7 +279,7 @@ public final class PqcScore {
             List<Certificate> chain = certificates(p);
             String subject = chain.isEmpty() ? null : chain.get(0).getSubject();
             Boolean matches = switch (String.valueOf(p.getChainTrust())) {
-                case "TRUSTED" -> true;
+                case "TRUSTED", "PRIVATE_CA" -> true;
                 case "NAME_MISMATCH" -> false;
                 default -> null;
             };
@@ -289,16 +293,22 @@ public final class PqcScore {
                     + "so browsers show an error.", subject).capping(GradeCap.NAME_MISMATCH);
         }
 
-        private static final String PRIVATE = "private";
-
         static Rated chain(Result p) {
             boolean truncated = truncated(p);
             List<Certificate> chain = certificates(p);
             String value = chain.isEmpty() ? null
                     : chain.size() + (chain.size() == 1 ? " certificate" : " certificates");
+            // Trusted by the operator's own clients, not by browsers: shown, but not capped.
+            if (privateCa(p)) {
+                return Rated.of(CheckId.CERT_CHAIN, CheckStatus.WARN, 0, "The chain leads to a root added to the "
+                        + "agent, not one browsers trust, so it is from a private CA. Browser rules for CA keys and "
+                        + "lifetimes are not applied.", value == null ? "private CA" : value + ", private CA");
+            }
             String detail = switch (String.valueOf(p.getChainTrust())) {
                 case "TRUSTED" -> null;
-                case "UNKNOWN_ISSUER" -> PRIVATE;
+                case "UNKNOWN_ISSUER" -> "The chain does not lead to a trusted root: an intermediate is missing, "
+                        + "or the issuer is self-signed or private. If this is your private CA, add its root to the "
+                        + "agent to grade it as one.";
                 case "EXPIRED" -> "A certificate in the chain has expired or is not valid yet.";
                 case "INVALID" -> "Browsers would refuse the chain, for example for a SHA-1 "
                         + "signature or a wrong key usage.";
@@ -315,12 +325,6 @@ public final class PqcScore {
             }
             if (detail.isEmpty()) {
                 return Rated.notTested(CheckId.CERT_CHAIN, "The chain was not judged on its own.");
-            }
-            // An internal host's CA is trusted by its own clients, not by browsers: shown, but not capped.
-            if (detail == PRIVATE) {
-                return Rated.of(CheckId.CERT_CHAIN, CheckStatus.WARN, 0, "The chain does not lead to a publicly "
-                        + "trusted root, so it is from a private CA, or an intermediate is missing. To have the "
-                        + "agent judge it, add the root with CERTPING_EXTRA_CA_CERTS.", value + ", private CA");
             }
             return Rated.of(CheckId.CERT_CHAIN, CheckStatus.FAIL, 0, detail, value)
                     .capping(GradeCap.UNTRUSTED_CHAIN);
@@ -473,7 +477,7 @@ public final class PqcScore {
         }
 
         private static boolean privateCa(Result p) {
-            return "UNKNOWN_ISSUER".equals(String.valueOf(p.getChainTrust()));
+            return "PRIVATE_CA".equals(String.valueOf(p.getChainTrust()));
         }
 
         private static boolean truncated(Result p) {

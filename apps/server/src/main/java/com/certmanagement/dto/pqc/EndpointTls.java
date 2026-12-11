@@ -39,7 +39,7 @@ public final class EndpointTls {
             boolean pending,
             @Schema(nullable = true) LastCheck lastCheck,
             @Schema(nullable = true, description = "Why the agent could not run the last requested check",
-                    example = "UNSUPPORTED_MESSAGE_TYPE") String agentError) {
+                    example = "UNKNOWN_MESSAGE_TYPE") String agentError) {
     }
 
     /**

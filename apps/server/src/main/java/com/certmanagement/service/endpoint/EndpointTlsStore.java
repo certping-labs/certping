@@ -29,7 +29,7 @@ class EndpointTlsStore {
             """;
 
     private static final String CLAIM = """
-            UPDATE endpoint_tls_target t SET queued_at = :now, pending_until = :until
+            UPDATE endpoint_tls_target t SET queued_at = :now, pending_until = :until, agent_error_code = NULL
              WHERE t.id IN (SELECT id FROM endpoint_tls_target
                              WHERE organization_id = :org AND %s
                              ORDER BY id FOR UPDATE SKIP LOCKED)
