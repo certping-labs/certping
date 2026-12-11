@@ -15,6 +15,8 @@ import com.certping.agent.tlsprobe.TestTls.TlsServer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLHandshakeException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
@@ -238,6 +240,9 @@ class EndpointTlsProberTest {
         assertThat(EndpointTlsProber.dialable(InetAddress.getByName("fe80::1"))).isFalse();
         assertThat(EndpointTlsProber.dialable(InetAddress.getByName("0.0.0.0"))).isFalse();
         assertThat(EndpointTlsProber.dialable(InetAddress.getByName("224.0.0.1"))).isFalse();
+        assertThat(EndpointTlsProber.dialable(InetAddress.getByName("64:ff9b::a9fe:a9fe"))).isFalse();
+        assertThat(EndpointTlsProber.dialable(InetAddress.getByName("64:ff9b::7f00:1"))).isFalse();
+        assertThat(EndpointTlsProber.dialable(InetAddress.getByName("64:ff9b::a01:203"))).isTrue();
         assertThat(EndpointTlsProber.dialable(InetAddress.getByName("0.1.2.3"))).isFalse();
         assertThat(EndpointTlsProber.dialable(InetAddress.getByName("100.100.100.200"))).isFalse();
         assertThat(EndpointTlsProber.dialable(InetAddress.getByName("fd00:ec2::254"))).isFalse();
@@ -417,5 +422,15 @@ class EndpointTlsProberTest {
         assumeTrue(own != null, "no non-loopback interface address");
 
         assertThat(EndpointTlsProber.dialable(own)).isFalse();
+    }
+
+    @Test
+    void aServerAskingForAClientCertificateIsToldFromARefusal() {
+        assertThat(EndpointTlsProber.clientCertificateRequired(
+                new SSLHandshakeException("Received fatal alert: certificate_required"))).isTrue();
+        assertThat(EndpointTlsProber.clientCertificateRequired(new IOException("wrapped",
+                new SSLException("Received fatal alert: bad_certificate")))).isTrue();
+        assertThat(EndpointTlsProber.clientCertificateRequired(
+                new SSLHandshakeException("Received fatal alert: handshake_failure"))).isFalse();
     }
 }

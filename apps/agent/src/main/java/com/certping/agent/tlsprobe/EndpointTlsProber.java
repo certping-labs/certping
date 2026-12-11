@@ -42,6 +42,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -87,6 +88,7 @@ public class EndpointTlsProber {
 
     private static final Set<InetAddress> METADATA = Set.of(
             InetAddress.ofLiteral("100.100.100.200"), InetAddress.ofLiteral("fd00:ec2::254"));
+    private static final byte[] NAT64_PREFIX = {0, 0x64, (byte) 0xff, (byte) 0x9b, 0, 0, 0, 0, 0, 0, 0, 0};
 
     /** Name lookups have no timeout of their own, so each runs here and is waited on only within the budget. */
     private static final ExecutorService RESOLVERS = Executors.newCachedThreadPool(
@@ -139,8 +141,8 @@ public class EndpointTlsProber {
 
     /**
      * Private ranges are dialed: the agent runs in the customer's network to reach internal hosts. Refused
-     * are loopback, the agent's own interface addresses, 0.0.0.0/8, link-local, multicast, and the cloud
-     * metadata addresses outside link-local.
+     * are loopback, the agent's own interface addresses, 0.0.0.0/8, link-local, multicast, the cloud
+     * metadata addresses outside link-local, and the NAT64 (64:ff9b::/96) forms of all of these.
      */
     static boolean dialable(InetAddress address) {
         if (address.isLoopbackAddress() || address.isLinkLocalAddress() || address.isAnyLocalAddress()
@@ -150,11 +152,23 @@ public class EndpointTlsProber {
         if (address instanceof Inet4Address && address.getAddress()[0] == 0) {
             return false;
         }
+        byte[] bytes = address.getAddress();
+        if (bytes.length == 16 && startsWith(bytes, NAT64_PREFIX)) {
+            try {
+                return dialable(InetAddress.getByAddress(Arrays.copyOfRange(bytes, 12, 16)));
+            } catch (UnknownHostException e) {
+                return false;
+            }
+        }
         try {
             return NetworkInterface.getByInetAddress(address) == null;
         } catch (SocketException e) {
             return true;
         }
+    }
+
+    private static boolean startsWith(byte[] bytes, byte[] prefix) {
+        return Arrays.equals(bytes, 0, prefix.length, prefix, 0, prefix.length);
     }
 
     /** Never throws: not reaching the server is an outcome. */
@@ -250,20 +264,28 @@ public class EndpointTlsProber {
                 .chainTruncated(first.chain().size() > ChainInspector.MAX_CHAIN)
                 .chainTrust(ChainInspector.judge(first.chain(), sniName == null ? name : sniName, checkedAt, trustAnchors.get()));
 
-        result.pqKeyExchange(NamedGroupSupport.offers(HYBRID)
-                ? followUp(at, name, hostDeadline, TLS_13, List.of(HYBRID)).getAcceptance()
-                : Acceptance.NOT_TESTED);
+        // In parallel, each with its own budget, so a slow host does not run the last ones out of time.
         List<String> otherHybrids = OTHER_HYBRIDS.stream().filter(NamedGroupSupport::offers).toList();
-        result.otherPqGroups(otherHybrids.isEmpty()
-                ? Acceptance.NOT_TESTED
-                : followUp(at, name, hostDeadline, TLS_13, otherHybrids).getAcceptance());
-        FollowUp tls12 = followUp(at, name, hostDeadline, TLS_12, TLS12_GROUPS);
-        if (tls12.getAcceptance() == Acceptance.REFUSED) {
-            tls12 = rawFollowUp(at, name, hostDeadline, RawTlsHello.Version.TLS_1_2);
+        Future<Acceptance> pq;
+        Future<Acceptance> otherPq;
+        Future<FollowUp> tls12;
+        Future<FollowUp> legacy;
+        try (ExecutorService tasks = Executors.newVirtualThreadPerTaskExecutor()) {
+            pq = tasks.submit(() -> NamedGroupSupport.offers(HYBRID)
+                    ? followUp(at, name, hostDeadline, TLS_13, List.of(HYBRID)).getAcceptance()
+                    : Acceptance.NOT_TESTED);
+            otherPq = tasks.submit(() -> otherHybrids.isEmpty()
+                    ? Acceptance.NOT_TESTED
+                    : followUp(at, name, hostDeadline, TLS_13, otherHybrids).getAcceptance());
+            tls12 = tasks.submit(() -> {
+                FollowUp jsse = followUp(at, name, hostDeadline, TLS_12, TLS12_GROUPS);
+                return jsse.getAcceptance() == Acceptance.REFUSED
+                        ? rawFollowUp(at, name, hostDeadline, RawTlsHello.Version.TLS_1_2) : jsse;
+            });
+            legacy = tasks.submit(() -> rawFollowUp(at, name, hostDeadline, RawTlsHello.Version.LEGACY));
         }
-        result.tls12(tls12);
-        result.legacyTls(rawFollowUp(at, name, hostDeadline, RawTlsHello.Version.LEGACY));
-        return result.build();
+        return result.pqKeyExchange(pq.resultNow()).otherPqGroups(otherPq.resultNow())
+                .tls12(tls12.resultNow()).legacyTls(legacy.resultNow()).build();
     }
 
     /**
@@ -272,8 +294,14 @@ public class EndpointTlsProber {
      */
     private EndpointTlsProbeResult refused(EndpointTlsProbeResult.EndpointTlsProbeResultBuilder result, Handshake first,
                                            InetSocketAddress at, String name, long hostDeadline) {
-        FollowUp tls12 = rawFollowUp(at, name, hostDeadline, RawTlsHello.Version.TLS_1_2);
-        FollowUp legacy = rawFollowUp(at, name, hostDeadline, RawTlsHello.Version.LEGACY);
+        Future<FollowUp> raw12;
+        Future<FollowUp> rawLegacy;
+        try (ExecutorService tasks = Executors.newVirtualThreadPerTaskExecutor()) {
+            raw12 = tasks.submit(() -> rawFollowUp(at, name, hostDeadline, RawTlsHello.Version.TLS_1_2));
+            rawLegacy = tasks.submit(() -> rawFollowUp(at, name, hostDeadline, RawTlsHello.Version.LEGACY));
+        }
+        FollowUp tls12 = raw12.resultNow();
+        FollowUp legacy = rawLegacy.resultNow();
         result.tls12(tls12).legacyTls(legacy);
         if (tls12.getAcceptance() == Acceptance.ACCEPTED) {
             return failed(result, Outcome.HANDSHAKE_FAILED, "CLIENT_SUITES_DISABLED",
@@ -375,7 +403,8 @@ public class EndpointTlsProber {
             return capture.captured != null ? capture.captured
                     : new Handshake(null, null, List.of(), new SSLException("the server presented no certificate"), false);
         } catch (IOException | GeneralSecurityException | RuntimeException e) {
-            if (capture.captured != null && !capture.verified) {
+            // A server that then asks for a client certificate still completed its side of the handshake.
+            if (capture.captured != null && (!capture.verified || clientCertificateRequired(e))) {
                 return capture.captured;
             }
             return new Handshake(null, null, List.of(), e, expired.get() || e instanceof SocketTimeoutException);
@@ -384,6 +413,17 @@ public class EndpointTlsProber {
             // Closing the TCP socket, not the TLS one, sends no close_notify after the handshake.
             closeQuietly(raw);
         }
+    }
+
+    static boolean clientCertificateRequired(Throwable error) {
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            String message = t.getMessage() == null ? "" : t.getMessage();
+            if (t instanceof SSLException && (message.contains("Received fatal alert: bad_certificate")
+                    || message.contains("Received fatal alert: certificate_required"))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private record Handshake(String protocol, String cipherSuite, List<X509Certificate> chain, Exception error, boolean timedOut) {
