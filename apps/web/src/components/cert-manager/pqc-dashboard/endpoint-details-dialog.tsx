@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from "react";
+import { CircleNotchIcon } from "@phosphor-icons/react";
 
 import { Badge } from "@/components/ui/badge";
 import {
@@ -57,7 +58,11 @@ export function EndpointDetailsDialog({
           </DialogDescription>
         </DialogHeader>
         {detailQuery.isPending ? (
-          <div className="space-y-3" aria-label="Loading endpoint details">
+          <div
+            role="status"
+            className="space-y-3"
+            aria-label="Loading endpoint details"
+          >
             <Skeleton className="h-6 w-40" />
             <Skeleton className="h-40 w-full" />
           </div>
@@ -94,12 +99,19 @@ function EndpointDetailBody({ endpoint }: { endpoint: PqcEndpointDetail }) {
 
   return (
     <div className="space-y-5">
+      {endpoint.pending ? (
+        <p
+          role="status"
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground"
+        >
+          <CircleNotchIcon aria-hidden="true" className="size-4 animate-spin" />
+          A new check is running. These are the last results.
+        </p>
+      ) : null}
       {check.grade ? (
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <p
-            className="text-3xl font-semibold"
-            aria-label={`Grade ${check.grade}`}
-          >
+          <p className="text-3xl font-semibold">
+            <span className="sr-only">Grade </span>
             {check.grade}
           </p>
           {check.score != null ? (
@@ -120,6 +132,11 @@ function EndpointDetailBody({ endpoint }: { endpoint: PqcEndpointDetail }) {
         >
           {OUTCOME_LABEL[check.outcome]}. The last check could not complete a
           TLS handshake.
+          {check.errorMessage ? (
+            <span className="mt-1 block text-muted-foreground">
+              {check.errorMessage}
+            </span>
+          ) : null}
         </p>
       ) : null}
 

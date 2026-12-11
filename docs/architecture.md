@@ -628,16 +628,16 @@ decrypted later.
 
 #### Endpoint TLS checks
 
-The **Endpoints** tab shows, for each host, what a post-quantum readiness claim such as "TLS 1.3
-only, X25519MLKEM768 key exchange, P-384 certificate" rests on. Its hosts are the domains of the
+The **Endpoints** tab shows, for each host, what its TLS offers, such as "TLS 1.3 only,
+X25519MLKEM768 key exchange, P-384 certificate". Its hosts are the domains of the
 certificates CertPing manages (added and removed by themselves, port 443, wildcards skipped) and
 any `host:port` you add, internal hosts included. Every host is checked once a day
 (`CERTPING_ENDPOINT_TLS_DAILY_CRON`) and on **Check now**; the last 30 results are kept.
 
 An agent of the organization makes the connections, so it reaches the hosts it can reach and
-private addresses are allowed; it refuses loopback, link-local (cloud metadata), unspecified and
-multicast addresses. For each host it makes up to five short TLS handshakes to the address it
-reached first, within 12 seconds:
+private addresses are allowed; it refuses loopback, its own addresses, link-local and other cloud
+metadata addresses, 0.0.0.0/8 and multicast. For each host it makes up to five short TLS handshakes
+to the address it reached first, within 12 seconds:
 
 1. **Browser-like:** TLS 1.2 or 1.3, offering X25519MLKEM768, x25519, secp256r1 and secp384r1. It
    gives the version, the cipher suite and the certificate chain.
@@ -646,14 +646,20 @@ reached first, within 12 seconds:
 3. **Other hybrids:** TLS 1.3 offering only SecP256r1MLKEM768 and SecP384r1MLKEM1024.
 4. **TLS 1.2 only**, and 5. **TLS 1.0 and 1.1 only**: whether the server still accepts them. TLS 1.0
    and 1.1 are tested with a ClientHello of the agent's own, read up to the server's reply, so the
-   agent's other connections keep the JDK's protocol limits.
+   agent's other connections keep the JDK's protocol limits. TLS 1.2 falls back to the same kind of
+   ClientHello when Java's own is refused, since Java no longer offers RSA key exchange.
+
+If the browser-like handshake is refused, the agent still sends its own TLS 1.2 and TLS 1.0/1.1
+ClientHellos, so a server that needs suites Java disables, or speaks only TLS 1.0 or 1.1, is named
+as such.
 
 A follow-up counts as refused only when the server refused it (an alert or a closed connection);
-no answer in 2 seconds, or a Java runtime without the group, is **Not tested**. The chain is judged
-afterwards against the agent's trust store, so an untrusted certificate is still reported.
+no answer in 2 seconds, or a Java runtime without the group, is **Not tested**. A chain the agent's
+trust store accepts lets the handshake finish, which proves the server holds the key; any other chain
+ends the handshake at the certificate and is judged afterwards, so it is still reported.
 
 Each result is scored with `pqc-score-v1`, the method of the certping.com post-quantum check: 14
 checks, a score from 0 to 100 and a grade from A+ to F. The X25519MLKEM768 key exchange is worth the
 most, and the A grades need it. The certificate keeps its NIST IR 8547 status: P-384 is
-`DISALLOWED_2035`, like every classical key. A leaf key of ECDSA P-384 or RSA 3072 bits or more also
+`DISALLOWED_2035`, and smaller classical keys such as RSA 2048 are already `DEPRECATED_2030`. A leaf key of ECDSA P-384 or RSA 3072 bits or more also
 gets a note that NSA's interim CNSA 1.0 approves it for now; it is classical, not post-quantum.

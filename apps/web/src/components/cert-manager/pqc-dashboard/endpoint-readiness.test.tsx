@@ -55,7 +55,7 @@ function signInWith(permissions: string[]) {
   });
 }
 
-function apiError(status: number, code: string) {
+function apiError(status: number, code: string, message = code) {
   return new AxiosError(
     "Request failed",
     "ERR_BAD_REQUEST",
@@ -66,7 +66,7 @@ function apiError(status: number, code: string) {
       statusText: "",
       headers: {},
       config: { headers: new AxiosHeaders() },
-      data: { status, error: { code, message: code } },
+      data: { status, error: { code, message } },
     },
   );
 }
@@ -382,19 +382,26 @@ describe("EndpointReadiness", () => {
 
     it.each([
       ["ENDPOINT_EXISTS", 409, "This host and port are already in the list."],
-      [
-        "INVALID_ENDPOINT",
-        400,
-        "The server did not accept this host or port. Check the spelling.",
-      ],
+      ["INVALID_ENDPOINT", 400, "The port must be from 1 to 65535."],
     ])("shows %s from the server", async (code, status, message) => {
-      mockAdd.mockRejectedValue(apiError(status, code));
+      mockAdd.mockRejectedValue(apiError(status, code, message));
       const { user, dialog } = await openDialog();
 
       await user.type(dialog.getByLabelText("Host"), "www.example.com");
       await user.click(dialog.getByRole("button", { name: "Add host" }));
 
       expect(await dialog.findByText(message)).toBeInTheDocument();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+
+    it("stays open while the host is being added", async () => {
+      mockAdd.mockReturnValue(new Promise(() => {}));
+      const { user, dialog } = await openDialog();
+
+      await user.type(dialog.getByLabelText("Host"), "www.example.com");
+      await user.click(dialog.getByRole("button", { name: "Add host" }));
+      await user.keyboard("{Escape}");
+
       expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
 
@@ -466,6 +473,8 @@ describe("EndpointReadiness", () => {
         lastCheck: {
           ...endpointList.endpoints[1].lastCheck,
           outcome: "HANDSHAKE_FAILED",
+          errorCode: "LEGACY_TLS_ONLY",
+          errorMessage: "The server accepts only TLS 1.0 or 1.1",
         },
         checks: [],
         certificates: [],
@@ -486,6 +495,9 @@ describe("EndpointReadiness", () => {
       ).toBeInTheDocument();
       expect(dialog.getByRole("status")).toHaveTextContent(
         "TLS handshake failed",
+      );
+      expect(dialog.getByRole("status")).toHaveTextContent(
+        "The server accepts only TLS 1.0 or 1.1",
       );
     });
 

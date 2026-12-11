@@ -41,6 +41,8 @@ export interface EndpointLastCheck {
   grade: string | null;
   gradeCap: string | null;
   method: string | null;
+  errorCode?: string | null;
+  errorMessage?: string | null;
 }
 
 export interface PqcEndpoint {

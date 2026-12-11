@@ -27,11 +27,8 @@ interface AddEndpointDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-const SERVER_ERRORS: Record<string, EndpointInputErrors> = {
-  ENDPOINT_EXISTS: { host: "This host and port are already in the list." },
-  INVALID_ENDPOINT: {
-    host: "The server did not accept this host or port. Check the spelling.",
-  },
+const ENDPOINT_EXISTS: EndpointInputErrors = {
+  host: "This host and port are already in the list.",
 };
 
 export function AddEndpointDialog({
@@ -45,6 +42,7 @@ export function AddEndpointDialog({
   const [formError, setFormError] = useState<string | null>(null);
 
   const changeOpen = (next: boolean) => {
+    if (!next && addEndpoint.isPending) return;
     if (!next) {
       setHost("");
       setPort("443");
@@ -67,9 +65,16 @@ export function AddEndpointDialog({
     addEndpoint.mutate(result.value, {
       onSuccess: () => changeOpen(false),
       onError: (error) => {
-        const known = SERVER_ERRORS[getApiErrorCode(error) ?? ""];
-        if (known) {
-          setErrors(known);
+        const code = getApiErrorCode(error);
+        if (code === "ENDPOINT_EXISTS") {
+          setErrors(ENDPOINT_EXISTS);
+        } else if (code === "INVALID_ENDPOINT") {
+          setErrors({
+            host: getApiErrorMessage(
+              error,
+              "The server did not accept this host or port.",
+            ),
+          });
         } else {
           setFormError(getApiErrorMessage(error, "Could not add the host."));
         }

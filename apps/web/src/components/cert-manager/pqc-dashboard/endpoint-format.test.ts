@@ -64,6 +64,9 @@ describe("endpoint format", () => {
     expect(gradeCapText("B", "SOMETHING_NEW")).toBe(
       "Capped at B: one failed check limits the grade.",
     );
+    expect(gradeCapText("A", "CHAIN_TRUNCATED")).toBe(
+      "Capped at A: the server does not send the full chain.",
+    );
     expect(gradeCapText("A", null)).toBeNull();
   });
 
@@ -78,6 +81,9 @@ describe("endpoint format", () => {
       ["10.0.0.5", "8443", { host: "10.0.0.5", port: 8443 }],
       ["[2001:db8::1]", "443", { host: "2001:db8::1", port: 443 }],
       ["intranet", "65535", { host: "intranet", port: 65535 }],
+      ["bücher.example", "", { host: "bücher.example", port: 443 }],
+      ["app.example.com:8443", "443", { host: "app.example.com", port: 8443 }],
+      ["[::1]:8443", "", { host: "::1", port: 8443 }],
     ])("accepts %s:%s", (host, port, expected) => {
       expect(validateEndpointInput(host, port)).toEqual({ value: expected });
     });
@@ -101,15 +107,16 @@ describe("endpoint format", () => {
       ],
       ["a".repeat(254), "443", "The host name is too long."],
       ["bad host", "443", "This is not a valid host name or IP address."],
-      [
-        "-bad.example.com",
-        "443",
-        "This is not a valid host name or IP address.",
-      ],
-      ["1:2", "443", "This is not a valid host name or IP address."],
+      ["fe80:zz::1", "443", "This is not a valid host name or IP address."],
     ])("rejects host %s", (host, port, message) => {
       expect(validateEndpointInput(host, port)).toEqual({
         errors: { host: message },
+      });
+    });
+
+    it("rejects a port in the host that differs from the port field", () => {
+      expect(validateEndpointInput("app.example.com:8443", "9443")).toEqual({
+        errors: { port: "The host says port 8443. Use one port." },
       });
     });
 

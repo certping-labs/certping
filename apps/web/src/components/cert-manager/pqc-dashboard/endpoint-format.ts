@@ -50,7 +50,6 @@ const CHECK_NAME: Readonly<Record<string, string>> = {
   LEGACY_ALGORITHMS: "No outdated algorithms",
   CERT_SIGNATURE: "Signature",
   CERT_LIFETIME: "Validity",
-  CHAIN_TRUNCATED: "Full chain sent",
 };
 
 export function checkName(id: string): string {
@@ -61,6 +60,7 @@ export function checkName(id: string): string {
 
 const GRADE_CAP_REASON: Readonly<Record<string, string>> = {
   CA_KEY_DISTRUSTED: "browsers no longer trust the issuer key",
+  CHAIN_TRUNCATED: "the server does not send the full chain",
   LEGACY_ALGORITHMS: "it still uses MD5, SHA-1 or an RSA key under 2048 bits",
   NAME_MISMATCH: "the certificate is for another name",
   NO_PQ_KEY_EXCHANGE: "no post-quantum key exchange yet",
@@ -128,9 +128,10 @@ export function cnsaNote(
 }
 
 const MAX_HOST_LENGTH = 253;
-const DNS_NAME =
-  /^(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?)(?:\.[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?)*\.?$/i;
+/** Catches what is plainly not a host; the server decides the rest, internationalized names included. */
+const HOST_CHARACTERS = /^[^\s/?#@\\[\]:]+$/u;
 const IPV6 = /^[0-9a-f:.]+$/i;
+const WITH_PORT = /^(?:\[([^\]]+)\]|([^:]+)):(\d+)$/;
 
 export interface EndpointInputErrors {
   host?: string;
@@ -142,13 +143,23 @@ export interface ValidEndpointInput {
   port: number;
 }
 
-/** Mirrors the server rules closely enough to catch typos; the server has the final say. */
+/** Splits a typed host:port and catches typos; the server has the final say. */
 export function validateEndpointInput(
   rawHost: string,
   rawPort: string,
 ): { errors: EndpointInputErrors } | { value: ValidEndpointInput } {
   const errors: EndpointInputErrors = {};
   let host = rawHost.trim().toLowerCase();
+  let portText = rawPort.trim();
+  const withPort = WITH_PORT.exec(host);
+  if (withPort) {
+    host = withPort[1] ?? withPort[2];
+    if (portText === "" || portText === "443" || portText === withPort[3]) {
+      portText = withPort[3];
+    } else {
+      errors.port = `The host says port ${withPort[3]}. Use one port.`;
+    }
+  }
   if (host.startsWith("[") && host.endsWith("]")) host = host.slice(1, -1);
 
   if (!host) {
@@ -162,18 +173,18 @@ export function validateEndpointInput(
   } else if (
     host.includes(":")
       ? !IPV6.test(host) || host.split(":").length < 3
-      : !DNS_NAME.test(host)
+      : !HOST_CHARACTERS.test(host)
   ) {
     errors.host = "This is not a valid host name or IP address.";
   }
 
-  const portText = rawPort.trim();
   const port = portText === "" ? 443 : Number(portText);
   if (
-    !/^\d*$/.test(portText) ||
-    !Number.isInteger(port) ||
-    port < 1 ||
-    port > 65535
+    !errors.port &&
+    (!/^\d*$/.test(portText) ||
+      !Number.isInteger(port) ||
+      port < 1 ||
+      port > 65535)
   ) {
     errors.port = "Enter a port from 1 to 65535.";
   }

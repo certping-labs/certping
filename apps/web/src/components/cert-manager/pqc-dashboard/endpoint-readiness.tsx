@@ -72,7 +72,10 @@ export function EndpointReadiness() {
 
   const endpoints = listQuery.data?.endpoints ?? EMPTY_ENDPOINTS;
   const summary = listQuery.data?.summary;
-  const noAgent = getApiErrorCode(checkEndpoints.error) === NO_AGENT_ERROR_CODE;
+  // Until the list is fetched again, when an agent may have connected since.
+  const noAgent =
+    getApiErrorCode(checkEndpoints.error) === NO_AGENT_ERROR_CODE &&
+    checkEndpoints.submittedAt >= listQuery.dataUpdatedAt;
   const runCheck = checkEndpoints.mutate;
   const checkingXrefs = checkEndpoints.isPending
     ? (checkEndpoints.variables ?? null)
@@ -197,7 +200,7 @@ export function EndpointReadiness() {
       },
       {
         id: "actions",
-        header: "",
+        header: () => <span className="sr-only">Actions</span>,
         cell: ({ row }) => {
           const endpoint = row.original;
           const name = endpointName(endpoint);
