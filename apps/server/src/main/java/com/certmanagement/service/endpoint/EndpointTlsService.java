@@ -96,10 +96,8 @@ public class EndpointTlsService {
 
     // ── Reads ──────────────────────────────────────────────────────────
 
-    /** Syncs the managed targets first, so a newly managed host shows without waiting for the daily run. */
-    @Transactional
+    @Transactional(readOnly = true)
     public EndpointList list(Long organizationId) {
-        syncManaged(organizationId);
         OffsetDateTime now = now();
         Map<Long, EndpointTlsCheckEntity> latest = checks.findLatestPerTarget(organizationId).stream()
                 .collect(Collectors.toMap(EndpointTlsCheckEntity::getTargetId, Function.identity()));
