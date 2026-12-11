@@ -86,11 +86,21 @@ final class ChainInspector {
     }
 
     /**
+     * The JDK's own roots, and those plus the roots the operator added (CERTPING_EXTRA_CA_CERTS): a chain
+     * that reaches only the added ones is from a private CA.
+     */
+    record Anchors(Set<TrustAnchor> builtIn, Set<TrustAnchor> effective) {
+        static Anchors only(Set<TrustAnchor> anchors) {
+            return new Anchors(anchors, anchors);
+        }
+    }
+
+    /**
      * The leaf's trust for {@code host} at {@code now}. The name is judged first, then the leaf's validity,
      * then a path from the presented certificates to an anchor; revocation is not checked and no missing
      * intermediate is fetched, since that would dial a URL the server chose.
      */
-    static ChainTrust judge(List<X509Certificate> chain, String host, Instant now, Set<TrustAnchor> anchors) {
+    static ChainTrust judge(List<X509Certificate> chain, String host, Instant now, Anchors trust) {
         if (chain.isEmpty()) {
             return ChainTrust.INVALID;
         }
@@ -104,12 +114,16 @@ final class ChainInspector {
         if (!forServerAuth(leaf)) {
             return ChainTrust.INVALID;
         }
+        Set<TrustAnchor> anchors = trust.effective();
         if (anchors.isEmpty()) {
             return ChainTrust.UNKNOWN_ISSUER;
         }
         try {
-            if (buildsAt(chain, Date.from(now), anchors)) {
+            if (!trust.builtIn().isEmpty() && buildsAt(chain, Date.from(now), trust.builtIn())) {
                 return ChainTrust.TRUSTED;
+            }
+            if (buildsAt(chain, Date.from(now), anchors)) {
+                return ChainTrust.PRIVATE_CA;
             }
             // A path the builder finds once a lapsed intermediate was still valid is an expiry, not an unknown issuer.
             for (X509Certificate certificate : chain.subList(1, chain.size())) {

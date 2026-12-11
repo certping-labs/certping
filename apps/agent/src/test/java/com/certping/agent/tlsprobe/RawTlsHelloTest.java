@@ -135,7 +135,7 @@ class RawTlsHelloTest {
              })) {
             EndpointTlsProbeResult result = new EndpointTlsProber(Clock.systemUTC(),
                     host -> new InetAddress[] {InetAddress.getLoopbackAddress()}, EndpointTlsProber::connectSocket,
-                    address -> true, Set::of, EndpointTlsProber.Budgets.DEFAULT)
+                    address -> true, () -> ChainInspector.Anchors.only(Set.of()), EndpointTlsProber.Budgets.DEFAULT)
                     .probe("ept_1", "localhost", front.port());
 
             assertThat(result.getOutcome()).isEqualTo(EndpointTlsProbeResult.Outcome.HANDSHAKE_COMPLETED);

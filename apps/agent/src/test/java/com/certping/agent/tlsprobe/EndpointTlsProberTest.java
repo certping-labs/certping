@@ -22,9 +22,11 @@ import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.ServerSocket;
+import java.net.SocketException;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.security.cert.TrustAnchor;
+import java.security.cert.X509Certificate;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -33,6 +35,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.IntPredicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
@@ -56,7 +59,8 @@ class EndpointTlsProberTest {
     /** Resolves every name to loopback and lets the tests dial it. */
     private static EndpointTlsProber prober(Set<TrustAnchor> anchors) {
         return new EndpointTlsProber(Clock.systemUTC(), host -> new InetAddress[] {InetAddress.getLoopbackAddress()},
-                EndpointTlsProber::connectSocket, address -> true, () -> anchors, EndpointTlsProber.Budgets.DEFAULT);
+                EndpointTlsProber::connectSocket, address -> true, () -> ChainInspector.Anchors.only(anchors),
+                EndpointTlsProber.Budgets.DEFAULT);
     }
 
     private static EndpointTlsProber trustingTheTestCa() {
@@ -199,7 +203,8 @@ class EndpointTlsProberTest {
         try (TlsServer server = new TlsServer(TestTls.leaf(ca, "127.0.0.1"), TLS_12_13)) {
             EndpointTlsProber prober = new EndpointTlsProber(Clock.systemUTC(), InetAddress::getAllByName,
                     EndpointTlsProber::connectSocket, address -> true,
-                    () -> Set.of(new TrustAnchor(ca.chain()[0], null)), EndpointTlsProber.Budgets.DEFAULT);
+                    () -> ChainInspector.Anchors.only(Set.of(new TrustAnchor(ca.chain()[0], null))),
+                    EndpointTlsProber.Budgets.DEFAULT);
 
             assertThat(prober.probe("ept_1", "127.0.0.1", server.port()).getChainTrust()).isEqualTo(ChainTrust.TRUSTED);
         }
@@ -243,6 +248,7 @@ class EndpointTlsProberTest {
         assertThat(EndpointTlsProber.dialable(InetAddress.getByName("64:ff9b::a9fe:a9fe"))).isFalse();
         assertThat(EndpointTlsProber.dialable(InetAddress.getByName("64:ff9b::7f00:1"))).isFalse();
         assertThat(EndpointTlsProber.dialable(InetAddress.getByName("64:ff9b::a01:203"))).isTrue();
+        assertThat(EndpointTlsProber.dialable(InetAddress.getByName("64:ff9b:1::a01:203"))).isFalse();
         assertThat(EndpointTlsProber.dialable(InetAddress.getByName("0.1.2.3"))).isFalse();
         assertThat(EndpointTlsProber.dialable(InetAddress.getByName("100.100.100.200"))).isFalse();
         assertThat(EndpointTlsProber.dialable(InetAddress.getByName("fd00:ec2::254"))).isFalse();
@@ -265,7 +271,7 @@ class EndpointTlsProberTest {
     void aNameThatDoesNotResolveHasNoAddress() {
         EndpointTlsProber prober = new EndpointTlsProber(Clock.systemUTC(), host -> {
             throw new UnknownHostException(host);
-        }, EndpointTlsProber::connectSocket, address -> true, Set::of, EndpointTlsProber.Budgets.DEFAULT);
+        }, EndpointTlsProber::connectSocket, address -> true, () -> ChainInspector.Anchors.only(Set.of()), EndpointTlsProber.Budgets.DEFAULT);
 
         EndpointTlsProbeResult result = prober.probe("ept_1", "nowhere.invalid", 443);
 
@@ -296,7 +302,7 @@ class EndpointTlsProberTest {
         try (RawServer server = new RawServer(socket -> LockSupport.parkNanos(Duration.ofSeconds(5).toNanos()))) {
             EndpointTlsProber prober = new EndpointTlsProber(Clock.systemUTC(),
                     host -> new InetAddress[] {InetAddress.getLoopbackAddress()}, EndpointTlsProber::connectSocket,
-                    address -> true, Set::of,
+                    address -> true, () -> ChainInspector.Anchors.only(Set.of()),
                     new EndpointTlsProber.Budgets(Duration.ofMillis(500), Duration.ofMillis(300), Duration.ofSeconds(2)));
             long started = System.nanoTime();
 
@@ -344,10 +350,16 @@ class EndpointTlsProberTest {
 
     /**
      * Sends a handshake_failure alert to every hello except one whose version field is {@code version},
-     * which gets a ServerHello for it. JSSE's own hellos say TLS 1.2 there, so the TLS 1.2 case answers
-     * only the second connection, the hand-built TLS 1.2 hello.
+     * which gets a ServerHello for it. JSSE's own hellos say TLS 1.2 there, so the TLS 1.2 case skips the
+     * first connection, JSSE's.
      */
     private static RawServer answering(AtomicInteger connections, int version, int suite)
+            throws IOException {
+        return answering(connections, version, suite, n -> false);
+    }
+
+    /** As above, but resets the connections {@code reset} picks, after reading their hello. */
+    private static RawServer answering(AtomicInteger connections, int version, int suite, IntPredicate reset)
             throws IOException {
         return new RawServer(socket -> {
             try {
@@ -355,10 +367,15 @@ class EndpointTlsProberTest {
                 InputStream in = socket.getInputStream();
                 byte[] header = in.readNBytes(5);
                 byte[] body = in.readNBytes(((header[3] & 0xFF) << 8) | (header[4] & 0xFF));
+                if (reset.test(n)) {
+                    socket.setSoLinger(true, 0);
+                    socket.close();
+                    return;
+                }
                 int offered = body.length > 6 ? ((body[4] & 0xFF) << 8) | (body[5] & 0xFF) : 0;
                 boolean answer = offered == version || (version <= 0x0302 && offered == 0x0302);
                 if (version == 0x0303) {
-                    answer = n == 2;
+                    answer = n >= 2 && offered == 0x0303;
                 }
                 socket.getOutputStream().write(answer ? RawTlsHelloTest.serverHello(version, suite)
                         : new byte[] {0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x28});
@@ -375,7 +392,7 @@ class EndpointTlsProberTest {
         EndpointTlsProber prober = new EndpointTlsProber(Clock.systemUTC(), host -> {
             LockSupport.parkNanos(Duration.ofSeconds(3).toNanos());
             return new InetAddress[] {InetAddress.getLoopbackAddress()};
-        }, EndpointTlsProber::connectSocket, address -> true, Set::of,
+        }, EndpointTlsProber::connectSocket, address -> true, () -> ChainInspector.Anchors.only(Set.of()),
                 new EndpointTlsProber.Budgets(Duration.ofMillis(200), Duration.ofMillis(200), Duration.ofSeconds(2)));
 
         EndpointTlsProbeResult result = prober.probe("ept_1", "slow.example.com", 443);
@@ -388,7 +405,7 @@ class EndpointTlsProberTest {
     void aLookupThatFailsHasNoAddress() {
         EndpointTlsProber prober = new EndpointTlsProber(Clock.systemUTC(), host -> {
             throw new IOException("resolver down");
-        }, EndpointTlsProber::connectSocket, address -> true, Set::of, EndpointTlsProber.Budgets.DEFAULT);
+        }, EndpointTlsProber::connectSocket, address -> true, () -> ChainInspector.Anchors.only(Set.of()), EndpointTlsProber.Budgets.DEFAULT);
 
         EndpointTlsProbeResult result = prober.probe("ept_1", "example.com", 443);
 
@@ -410,7 +427,56 @@ class EndpointTlsProberTest {
         var leaf = TestTls.clientAuthLeaf(ca, "client.example.com");
 
         assertThat(ChainInspector.judge(List.of(leaf, ca.chain()[0]), "client.example.com", Instant.now(),
-                Set.of(new TrustAnchor(ca.chain()[0], null)))).isEqualTo(ChainTrust.INVALID);
+                ChainInspector.Anchors.only(Set.of(new TrustAnchor(ca.chain()[0], null))))).isEqualTo(ChainTrust.INVALID);
+    }
+
+    @Test
+    void aChainReachingOnlyAnAddedRootIsAPrivateCa() throws Exception {
+        List<X509Certificate> chain = List.of(localhost.chain());
+        Set<TrustAnchor> added = Set.of(new TrustAnchor(ca.chain()[0], null));
+        Identity publicRoot = TestTls.ca("Public Root");
+
+        assertThat(ChainInspector.judge(chain, "localhost", Instant.now(),
+                new ChainInspector.Anchors(Set.of(new TrustAnchor(publicRoot.chain()[0], null)), added)))
+                .isEqualTo(ChainTrust.PRIVATE_CA);
+        assertThat(ChainInspector.judge(chain, "localhost", Instant.now(), ChainInspector.Anchors.only(added)))
+                .isEqualTo(ChainTrust.TRUSTED);
+        assertThat(ChainInspector.judge(chain, "localhost", Instant.now(),
+                ChainInspector.Anchors.only(Set.of(new TrustAnchor(publicRoot.chain()[0], null)))))
+                .isEqualTo(ChainTrust.UNKNOWN_ISSUER);
+    }
+
+    @Test
+    void theJdksOwnRootsAreReadApartFromTheEffectiveStore() {
+        ChainInspector.Anchors anchors = new EndpointTlsProber.JvmTrustAnchors().get();
+
+        assertThat(anchors.builtIn()).isNotEmpty();
+        assertThat(anchors.effective()).extracting(TrustAnchor::getTrustedCert)
+                .containsAll(anchors.builtIn().stream().map(TrustAnchor::getTrustedCert).toList());
+    }
+
+    @Test
+    void aTls12ServerRequiringAClientCertificateStillShowsItsHandshake() throws Exception {
+        try (TlsServer server = new TlsServer(localhost, TLS_12, true)) {
+            EndpointTlsProbeResult result = trustingTheTestCa().probe("ept_1", "localhost", server.port());
+
+            assertThat(result.getOutcome()).isEqualTo(Outcome.HANDSHAKE_COMPLETED);
+            assertThat(result.getTlsVersion()).isEqualTo("TLS 1.2");
+            assertThat(result.getTls12().getAcceptance()).isEqualTo(Acceptance.ACCEPTED);
+        }
+    }
+
+    @Test
+    void aFollowUpTheServerResetIsTriedAgainAlone() throws Exception {
+        AtomicInteger connections = new AtomicInteger();
+        try (RawServer server = answering(connections, 0x0301, 0x002F, n -> n == 2 || n == 3)) {
+            EndpointTlsProbeResult result = prober(Set.of()).probe("ept_1", "localhost", server.port());
+
+            assertThat(result.getErrorCode()).isEqualTo("LEGACY_TLS_ONLY");
+            assertThat(result.getTls12().getAcceptance()).isEqualTo(Acceptance.REFUSED);
+            assertThat(result.getLegacyTls().getAcceptance()).isEqualTo(Acceptance.ACCEPTED);
+            assertThat(connections).hasValue(5);
+        }
     }
 
     @Test
@@ -425,12 +491,13 @@ class EndpointTlsProberTest {
     }
 
     @Test
-    void aServerAskingForAClientCertificateIsToldFromARefusal() {
-        assertThat(EndpointTlsProber.clientCertificateRequired(
-                new SSLHandshakeException("Received fatal alert: certificate_required"))).isTrue();
-        assertThat(EndpointTlsProber.clientCertificateRequired(new IOException("wrapped",
-                new SSLException("Received fatal alert: bad_certificate")))).isTrue();
-        assertThat(EndpointTlsProber.clientCertificateRequired(
-                new SSLHandshakeException("Received fatal alert: handshake_failure"))).isFalse();
+    void anAlertIsToldFromAReset() {
+        assertThat(EndpointTlsProber.alertReceived(new IOException("wrapped",
+                new SSLException("Received fatal alert: handshake_failure")))).isTrue();
+        assertThat(EndpointTlsProber.alertReceived(new SocketException("Connection reset"))).isFalse();
+        assertThat(EndpointTlsProber.connectionReset(new SSLException("closed", new SocketException("Connection reset"))))
+                .isTrue();
+        assertThat(EndpointTlsProber.connectionReset(new SSLHandshakeException("Received fatal alert: handshake_failure")))
+                .isFalse();
     }
 }

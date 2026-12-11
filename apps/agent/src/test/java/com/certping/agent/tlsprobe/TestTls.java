@@ -112,6 +112,10 @@ final class TestTls {
         private final SSLServerSocket socket;
 
         TlsServer(Identity identity, String[] protocols, String... groups) throws Exception {
+            this(identity, protocols, false, groups);
+        }
+
+        TlsServer(Identity identity, String[] protocols, boolean needClientAuth, String... groups) throws Exception {
             KeyStore store = KeyStore.getInstance("PKCS12");
             store.load(null, null);
             store.setKeyEntry("server", identity.keys().getPrivate(), PASSWORD, identity.chain());
@@ -124,6 +128,7 @@ final class TestTls {
                     .createServerSocket(0, 50, InetAddress.getLoopbackAddress());
             SSLParameters parameters = socket.getSSLParameters();
             parameters.setProtocols(protocols);
+            parameters.setNeedClientAuth(needClientAuth);
             if (groups.length > 0) {
                 parameters.setNamedGroups(groups);
             }

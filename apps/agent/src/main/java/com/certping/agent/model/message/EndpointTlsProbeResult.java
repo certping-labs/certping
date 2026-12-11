@@ -44,7 +44,8 @@ public class EndpointTlsProbeResult {
     /** Only a server's alert or close is {@code REFUSED}; anything that leaves its answer unknown is {@code NOT_TESTED}. */
     public enum Acceptance { ACCEPTED, REFUSED, NOT_TESTED }
 
-    public enum ChainTrust { TRUSTED, UNKNOWN_ISSUER, EXPIRED, NAME_MISMATCH, INVALID }
+    /** {@code PRIVATE_CA}: the chain reaches only a root the operator added, not one the JDK ships. */
+    public enum ChainTrust { TRUSTED, PRIVATE_CA, UNKNOWN_ISSUER, EXPIRED, NAME_MISMATCH, INVALID }
 
     public enum KeyAlgorithm { RSA, ECDSA, ED25519, ED448, OTHER }
 
