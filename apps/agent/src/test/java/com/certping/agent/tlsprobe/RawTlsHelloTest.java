@@ -22,11 +22,11 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class LegacyTlsHelloTest {
+class RawTlsHelloTest {
 
     @Test
     void theClientHelloIsAWellFormedRecord() {
-        byte[] hello = LegacyTlsHello.clientHello("intranet.corp");
+        byte[] hello = RawTlsHello.clientHello("intranet.corp", RawTlsHello.Version.LEGACY);
 
         assertThat(hello[0]).isEqualTo((byte) 0x16);
         assertThat(((hello[3] & 0xFF) << 8 | (hello[4] & 0xFF))).isEqualTo(hello.length - 5);
@@ -38,7 +38,7 @@ class LegacyTlsHelloTest {
 
     @Test
     void aServerHelloForTls11IsAccepted() throws IOException {
-        LegacyTlsHello.Answer answer = LegacyTlsHello.read(stream(serverHello(0x0302, 0xC013)));
+        RawTlsHello.Answer answer = RawTlsHello.read(stream(serverHello(0x0302, 0xC013)), RawTlsHello.Version.LEGACY);
 
         assertThat(answer.acceptance()).isEqualTo(Acceptance.ACCEPTED);
         assertThat(answer.cipherSuite()).isEqualTo("TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA");
@@ -54,7 +54,7 @@ class LegacyTlsHelloTest {
         split.writeBytes(header(22, body.length - 10));
         split.write(body, 10, body.length - 10);
 
-        LegacyTlsHello.Answer answer = LegacyTlsHello.read(new ByteArrayInputStream(split.toByteArray()));
+        RawTlsHello.Answer answer = RawTlsHello.read(new ByteArrayInputStream(split.toByteArray()), RawTlsHello.Version.LEGACY);
 
         assertThat(answer.acceptance()).isEqualTo(Acceptance.ACCEPTED);
         assertThat(answer.cipherSuite()).isEqualTo("TLS_RSA_WITH_AES_128_CBC_SHA");
@@ -62,22 +62,48 @@ class LegacyTlsHelloTest {
 
     @Test
     void aServerHelloForTls12IsARefusal() throws IOException {
-        assertThat(LegacyTlsHello.read(stream(serverHello(0x0303, 0xC02F))).acceptance()).isEqualTo(Acceptance.REFUSED);
+        assertThat(RawTlsHello.read(stream(serverHello(0x0303, 0xC02F)), RawTlsHello.Version.LEGACY).acceptance()).isEqualTo(Acceptance.REFUSED);
+    }
+
+    @Test
+    void aTls12HelloIsAcceptedOnlyForATls12ServerHello() throws IOException {
+        byte[] hello = RawTlsHello.clientHello("intranet.corp", RawTlsHello.Version.TLS_1_2);
+        assertThat(hello[9]).isEqualTo((byte) 0x03);
+        assertThat(hello[10]).isEqualTo((byte) 0x03);
+
+        RawTlsHello.Answer answer = RawTlsHello.read(stream(serverHello(0x0303, 0x009C)), RawTlsHello.Version.TLS_1_2);
+        assertThat(answer.acceptance()).isEqualTo(Acceptance.ACCEPTED);
+        assertThat(answer.cipherSuite()).isEqualTo("TLS_RSA_WITH_AES_128_GCM_SHA256");
+        assertThat(RawTlsHello.read(stream(serverHello(0x0302, 0x002F)), RawTlsHello.Version.TLS_1_2).acceptance())
+                .isEqualTo(Acceptance.REFUSED);
+    }
+
+    @Test
+    void aWarningBeforeTheServerHelloIsSkipped() throws IOException {
+        ByteArrayOutputStream reply = new ByteArrayOutputStream();
+        reply.writeBytes(new byte[] {0x15, 0x03, 0x01, 0x00, 0x02, 0x01, 0x70});
+        reply.writeBytes(serverHello(0x0302, 0xC013));
+
+        assertThat(RawTlsHello.read(stream(reply.toByteArray()), RawTlsHello.Version.LEGACY).acceptance())
+                .isEqualTo(Acceptance.ACCEPTED);
+        byte[] closeNotify = {0x15, 0x03, 0x01, 0x00, 0x02, 0x01, 0x00};
+        assertThat(RawTlsHello.read(stream(closeNotify), RawTlsHello.Version.LEGACY).acceptance())
+                .isEqualTo(Acceptance.REFUSED);
     }
 
     @Test
     void anAlertOrACloseIsARefusal() throws IOException {
         byte[] alert = {0x15, 0x03, 0x01, 0x00, 0x02, 0x02, 0x46};
 
-        assertThat(LegacyTlsHello.read(stream(alert)).acceptance()).isEqualTo(Acceptance.REFUSED);
-        assertThat(LegacyTlsHello.read(stream(new byte[0])).acceptance()).isEqualTo(Acceptance.REFUSED);
+        assertThat(RawTlsHello.read(stream(alert), RawTlsHello.Version.LEGACY).acceptance()).isEqualTo(Acceptance.REFUSED);
+        assertThat(RawTlsHello.read(stream(new byte[0]), RawTlsHello.Version.LEGACY).acceptance()).isEqualTo(Acceptance.REFUSED);
     }
 
     @Test
     void aReplyThatIsNotTlsIsNotTested() throws IOException {
         byte[] http = "HTTP/1.1 400 Bad Request\r\n\r\n".getBytes(StandardCharsets.US_ASCII);
 
-        assertThat(LegacyTlsHello.read(stream(http)).acceptance()).isEqualTo(Acceptance.NOT_TESTED);
+        assertThat(RawTlsHello.read(stream(http), RawTlsHello.Version.LEGACY).acceptance()).isEqualTo(Acceptance.NOT_TESTED);
     }
 
     @Test

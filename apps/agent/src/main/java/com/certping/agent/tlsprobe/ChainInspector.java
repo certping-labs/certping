@@ -17,6 +17,7 @@ import java.security.cert.CertPathBuilder;
 import java.security.cert.CertPathBuilderException;
 import java.security.cert.CertStore;
 import java.security.cert.CertificateException;
+import java.security.cert.CertificateParsingException;
 import java.security.cert.CollectionCertStoreParameters;
 import java.security.cert.PKIXBuilderParameters;
 import java.security.cert.TrustAnchor;
@@ -99,6 +100,9 @@ final class ChainInspector {
         }
         if (!validAt(leaf, now)) {
             return ChainTrust.EXPIRED;
+        }
+        if (!forServerAuth(leaf)) {
+            return ChainTrust.INVALID;
         }
         if (anchors.isEmpty()) {
             return ChainTrust.UNKNOWN_ISSUER;
@@ -189,6 +193,16 @@ final class ChainInspector {
 
     private static String stripDot(String name) {
         return name.endsWith(".") ? name.substring(0, name.length() - 1) : name;
+    }
+
+    /** No extended key usage, or one naming serverAuth or any purpose. */
+    private static boolean forServerAuth(X509Certificate leaf) {
+        try {
+            List<String> usages = leaf.getExtendedKeyUsage();
+            return usages == null || usages.contains("1.3.6.1.5.5.7.3.1") || usages.contains("2.5.29.37.0");
+        } catch (CertificateParsingException e) {
+            return false;
+        }
     }
 
     private static boolean validAt(X509Certificate certificate, Instant now) {

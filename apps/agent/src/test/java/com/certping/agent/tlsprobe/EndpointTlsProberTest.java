@@ -15,6 +15,8 @@ import com.certping.agent.tlsprobe.TestTls.TlsServer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.UnknownHostException;
@@ -24,6 +26,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -232,6 +235,9 @@ class EndpointTlsProberTest {
         assertThat(EndpointTlsProber.dialable(InetAddress.getByName("fe80::1"))).isFalse();
         assertThat(EndpointTlsProber.dialable(InetAddress.getByName("0.0.0.0"))).isFalse();
         assertThat(EndpointTlsProber.dialable(InetAddress.getByName("224.0.0.1"))).isFalse();
+        assertThat(EndpointTlsProber.dialable(InetAddress.getByName("0.1.2.3"))).isFalse();
+        assertThat(EndpointTlsProber.dialable(InetAddress.getByName("100.100.100.200"))).isFalse();
+        assertThat(EndpointTlsProber.dialable(InetAddress.getByName("fd00:ec2::254"))).isFalse();
     }
 
     @Test
@@ -300,5 +306,59 @@ class EndpointTlsProberTest {
 
         assertThat(result.getOutcome()).isEqualTo(Outcome.NOT_ALLOWED);
         assertThat(result.getErrorCode()).isEqualTo("INVALID_PORT");
+    }
+
+    @Test
+    void aServerOnlyRefusingWhatJsseOffersIsToldApartByTheRawHellos() throws Exception {
+        AtomicInteger connections = new AtomicInteger();
+        try (RawServer server = answering(connections, 0x0303, 0x009C)) {
+            EndpointTlsProbeResult result = prober(Set.of()).probe("ept_1", "localhost", server.port());
+
+            assertThat(result.getOutcome()).isEqualTo(Outcome.HANDSHAKE_FAILED);
+            assertThat(result.getErrorCode()).isEqualTo("CLIENT_SUITES_DISABLED");
+            assertThat(result.getTls12().getAcceptance()).isEqualTo(Acceptance.ACCEPTED);
+            assertThat(result.getTls12().getCipherSuite()).isEqualTo("TLS_RSA_WITH_AES_128_GCM_SHA256");
+        }
+    }
+
+    @Test
+    void aLegacyOnlyServerIsReportedAsSuch() throws Exception {
+        AtomicInteger connections = new AtomicInteger();
+        try (RawServer server = answering(connections, 0x0301, 0x002F)) {
+            EndpointTlsProbeResult result = prober(Set.of()).probe("ept_1", "localhost", server.port());
+
+            assertThat(result.getOutcome()).isEqualTo(Outcome.HANDSHAKE_FAILED);
+            assertThat(result.getErrorCode()).isEqualTo("LEGACY_TLS_ONLY");
+            assertThat(result.getTls12().getAcceptance()).isEqualTo(Acceptance.REFUSED);
+            assertThat(result.getLegacyTls().getAcceptance()).isEqualTo(Acceptance.ACCEPTED);
+        }
+    }
+
+    /**
+     * Sends a handshake_failure alert to every hello except one whose version field is {@code version},
+     * which gets a ServerHello for it. JSSE's own hellos say TLS 1.2 there, so the TLS 1.2 case answers
+     * only the second connection, the hand-built TLS 1.2 hello.
+     */
+    private static RawServer answering(AtomicInteger connections, int version, int suite)
+            throws IOException {
+        return new RawServer(socket -> {
+            try {
+                int n = connections.incrementAndGet();
+                InputStream in = socket.getInputStream();
+                byte[] header = in.readNBytes(5);
+                byte[] body = in.readNBytes(((header[3] & 0xFF) << 8) | (header[4] & 0xFF));
+                int offered = body.length > 6 ? ((body[4] & 0xFF) << 8) | (body[5] & 0xFF) : 0;
+                boolean answer = offered == version || (version <= 0x0302 && offered == 0x0302);
+                if (version == 0x0303) {
+                    answer = n == 2;
+                }
+                socket.getOutputStream().write(answer ? RawTlsHelloTest.serverHello(version, suite)
+                        : new byte[] {0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x28});
+                socket.getOutputStream().flush();
+                in.read();
+            } catch (IOException e) {
+                // The client went away.
+            }
+        });
     }
 }

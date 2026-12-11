@@ -14,17 +14,52 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Asks a server whether it accepts TLS 1.0 or 1.1 with a hand-built ClientHello and reads only its first
- * answer. JSSE cannot do this: jdk.tls.disabledAlgorithms disables both versions for every socket of the
- * JVM, and changing that Security property would weaken the agent's other connections. A ServerHello
- * choosing TLS 1.1 or older is acceptance; nothing is sent after it.
+ * Asks a server whether it accepts a TLS version with a hand-built ClientHello and reads only its first
+ * answer. JSSE cannot do this for TLS 1.0 and 1.1, nor for TLS 1.2 with RSA key exchange, static ECDH or
+ * 3DES: jdk.tls.disabledAlgorithms disables them for every socket of the JVM, and changing that Security
+ * property would weaken the agent's other connections. Nothing is sent after the ServerHello.
  */
-final class LegacyTlsHello {
+final class RawTlsHello {
 
-    /** Every TLS 1.0 and 1.1 suite browsers ever offered, insecure ones included, so the server chooses. */
+    enum Version {
+        /** Offers TLS 1.0 and 1.1; a ServerHello choosing either is acceptance. */
+        LEGACY(0x0302),
+        /** Offers TLS 1.2 only; a ServerHello choosing it is acceptance. */
+        TLS_1_2(0x0303);
+
+        final int wire;
+
+        Version(int wire) {
+            this.wire = wire;
+        }
+
+        boolean accepts(int chosen) {
+            return this == LEGACY ? chosen <= LEGACY.wire : chosen == wire;
+        }
+    }
+
+    /** Every suite browsers ever offered for these versions, insecure ones included, so the server chooses. */
     static final Map<Integer, String> SUITES = new LinkedHashMap<>();
+    private static final Map<Integer, String> TLS_12_SUITES = new LinkedHashMap<>();
 
     static {
+        TLS_12_SUITES.put(0xC02C, "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384");
+        TLS_12_SUITES.put(0xC02B, "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256");
+        TLS_12_SUITES.put(0xC030, "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384");
+        TLS_12_SUITES.put(0xC02F, "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256");
+        TLS_12_SUITES.put(0xCCA9, "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256");
+        TLS_12_SUITES.put(0xCCA8, "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256");
+        TLS_12_SUITES.put(0x009F, "TLS_DHE_RSA_WITH_AES_256_GCM_SHA384");
+        TLS_12_SUITES.put(0x009E, "TLS_DHE_RSA_WITH_AES_128_GCM_SHA256");
+        TLS_12_SUITES.put(0xC024, "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384");
+        TLS_12_SUITES.put(0xC023, "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256");
+        TLS_12_SUITES.put(0xC028, "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384");
+        TLS_12_SUITES.put(0xC027, "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256");
+        TLS_12_SUITES.put(0x009D, "TLS_RSA_WITH_AES_256_GCM_SHA384");
+        TLS_12_SUITES.put(0x009C, "TLS_RSA_WITH_AES_128_GCM_SHA256");
+        TLS_12_SUITES.put(0x003D, "TLS_RSA_WITH_AES_256_CBC_SHA256");
+        TLS_12_SUITES.put(0x003C, "TLS_RSA_WITH_AES_128_CBC_SHA256");
+
         SUITES.put(0xC00A, "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA");
         SUITES.put(0xC009, "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA");
         SUITES.put(0xC014, "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA");
@@ -39,10 +74,13 @@ final class LegacyTlsHello {
         SUITES.put(0xC011, "TLS_ECDHE_RSA_WITH_RC4_128_SHA");
         SUITES.put(0x0005, "TLS_RSA_WITH_RC4_128_SHA");
         SUITES.put(0x0004, "TLS_RSA_WITH_RC4_128_MD5");
+        TLS_12_SUITES.putAll(SUITES);
     }
 
+    /** ECDSA, RSA-PSS and RSA PKCS#1 with SHA-256/384/512, then SHA-1. */
+    private static final int[] SIGNATURE_SCHEMES = {
+            0x0403, 0x0503, 0x0603, 0x0804, 0x0805, 0x0806, 0x0401, 0x0501, 0x0601, 0x0203, 0x0201};
     private static final int TLS_1_0 = 0x0301;
-    private static final int TLS_1_1 = 0x0302;
     private static final int MAX_RECORD = 16384 + 2048;
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -52,19 +90,20 @@ final class LegacyTlsHello {
         static final Answer NOT_TLS = new Answer(Acceptance.NOT_TESTED, null);
     }
 
-    private LegacyTlsHello() {
+    private RawTlsHello() {
     }
 
-    /** A TLS record carrying a ClientHello for TLS 1.0 to 1.1; {@code serverName} is null for an IP host. */
-    static byte[] clientHello(String serverName) {
+    /** A TLS record carrying a ClientHello for {@code version}; {@code serverName} is null for an IP host. */
+    static byte[] clientHello(String serverName, Version version) {
+        Map<Integer, String> suites = suites(version);
         ByteArrayOutputStream body = new ByteArrayOutputStream();
-        u16(body, TLS_1_1);
+        u16(body, version.wire);
         byte[] random = new byte[32];
         RANDOM.nextBytes(random);
         body.writeBytes(random);
         body.write(0); // no session id
-        u16(body, (SUITES.size() + 1) * 2);
-        SUITES.keySet().forEach(suite -> u16(body, suite));
+        u16(body, (suites.size() + 1) * 2);
+        suites.keySet().forEach(suite -> u16(body, suite));
         u16(body, 0x00FF); // TLS_EMPTY_RENEGOTIATION_INFO_SCSV
         body.write(1);
         body.write(0); // null compression
@@ -89,6 +128,14 @@ final class LegacyTlsHello {
         u16(extensions, 2);
         extensions.write(1);
         extensions.write(0);
+        if (version == Version.TLS_1_2) {
+            u16(extensions, 0x000D); // signature_algorithms
+            u16(extensions, SIGNATURE_SCHEMES.length * 2 + 2);
+            u16(extensions, SIGNATURE_SCHEMES.length * 2);
+            for (int scheme : SIGNATURE_SCHEMES) {
+                u16(extensions, scheme);
+            }
+        }
         u16(body, extensions.size());
         body.writeBytes(extensions.toByteArray());
 
@@ -104,10 +151,10 @@ final class LegacyTlsHello {
     }
 
     /**
-     * Reads records until the ServerHello's version and suite, an alert or the end of the stream. A server
-     * answering with TLS 1.2 or newer did not take the legacy versions offered, so that is a refusal too.
+     * Reads records until the ServerHello's version and suite, a fatal alert or the end of the stream. A
+     * server choosing a version {@code version} does not cover did not take it, so that is a refusal too.
      */
-    static Answer read(InputStream in) throws IOException {
+    static Answer read(InputStream in, Version version) throws IOException {
         ByteArrayOutputStream handshake = new ByteArrayOutputStream();
         while (true) {
             byte[] header = in.readNBytes(5);
@@ -124,13 +171,18 @@ final class LegacyTlsHello {
                 return Answer.REFUSED;
             }
             if (type == 21) {
+                // A warning other than close_notify, such as unrecognized_name, comes before the ServerHello.
+                boolean warning = fragment.length == 2 && fragment[0] == 1 && fragment[1] != 0;
+                if (warning) {
+                    continue;
+                }
                 return Answer.REFUSED;
             }
             if (type != 22) {
                 return Answer.NOT_TLS;
             }
             handshake.writeBytes(fragment);
-            Answer answer = serverHello(handshake.toByteArray());
+            Answer answer = serverHello(handshake.toByteArray(), version);
             if (answer != null) {
                 return answer;
             }
@@ -138,7 +190,7 @@ final class LegacyTlsHello {
     }
 
     /** The answer a ServerHello gives, or null while more bytes are needed. */
-    private static Answer serverHello(byte[] bytes) {
+    private static Answer serverHello(byte[] bytes, Version version) {
         if (bytes.length < 1) {
             return null;
         }
@@ -153,12 +205,16 @@ final class LegacyTlsHello {
         if (bytes.length < suiteAt + 2) {
             return null;
         }
-        int version = ((bytes[4] & 0xFF) << 8) | (bytes[5] & 0xFF);
-        if (version > TLS_1_1) {
+        int chosen = ((bytes[4] & 0xFF) << 8) | (bytes[5] & 0xFF);
+        if (!version.accepts(chosen)) {
             return Answer.REFUSED;
         }
         int suite = ((bytes[suiteAt] & 0xFF) << 8) | (bytes[suiteAt + 1] & 0xFF);
-        return new Answer(Acceptance.ACCEPTED, SUITES.getOrDefault(suite, String.format("0x%04X", suite)));
+        return new Answer(Acceptance.ACCEPTED, suites(version).getOrDefault(suite, String.format("0x%04X", suite)));
+    }
+
+    private static Map<Integer, String> suites(Version version) {
+        return version == Version.LEGACY ? SUITES : TLS_12_SUITES;
     }
 
     private static void u16(ByteArrayOutputStream out, int value) {

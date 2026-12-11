@@ -78,7 +78,7 @@ class EndpointTlsProbeProcessorTest {
         ArgumentCaptor<EndpointTlsProbeResponse> sent = ArgumentCaptor.forClass(EndpointTlsProbeResponse.class);
         verify(sender).sendEndpointTlsProbeResponse(sent.capture());
         assertThat(sent.getValue().getResults()).singleElement().satisfies(result -> {
-            assertThat(result.getOutcome()).isEqualTo(EndpointTlsProbeResult.Outcome.UNREACHABLE);
+            assertThat(result.getOutcome()).isEqualTo(EndpointTlsProbeResult.Outcome.NOT_PROBED);
             assertThat(result.getErrorCode()).isEqualTo("PROBE_TIMEOUT");
         });
     }

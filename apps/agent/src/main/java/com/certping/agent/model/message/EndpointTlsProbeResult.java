@@ -10,8 +10,9 @@ import java.util.List;
 
 /**
  * What the TLS handshakes with one host showed. Every field after {@code outcome} is null unless the
- * outcome is {@link Outcome#HANDSHAKE_COMPLETED}; otherwise {@code errorCode} and {@code errorMessage}
- * say why.
+ * outcome is {@link Outcome#HANDSHAKE_COMPLETED}, except {@code tls12} and {@code legacyTls}, which a
+ * refused {@link Outcome#HANDSHAKE_FAILED} also carries; otherwise {@code errorCode} and
+ * {@code errorMessage} say why.
  */
 @Value
 @Builder
@@ -37,7 +38,8 @@ public class EndpointTlsProbeResult {
     String errorCode;
     String errorMessage;
 
-    public enum Outcome { HANDSHAKE_COMPLETED, NO_ADDRESS, NOT_ALLOWED, UNREACHABLE, HANDSHAKE_FAILED }
+    /** {@code NOT_PROBED}: the job ran out of time before this host's probe finished. */
+    public enum Outcome { HANDSHAKE_COMPLETED, NO_ADDRESS, NOT_ALLOWED, UNREACHABLE, HANDSHAKE_FAILED, NOT_PROBED }
 
     /** Only a server's alert or close is {@code REFUSED}; anything that leaves its answer unknown is {@code NOT_TESTED}. */
     public enum Acceptance { ACCEPTED, REFUSED, NOT_TESTED }
