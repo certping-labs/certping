@@ -26,8 +26,9 @@ export function KeyExchangeValue({
   }
   if (kind === "classical") {
     return (
-      <Badge variant="warning" includeDot title={CLASSICAL_HELP}>
-        Classical
+      <Badge variant="warning" includeDot>
+        <span>Classical</span>
+        <span className="sr-only">. {CLASSICAL_HELP}</span>
       </Badge>
     );
   }

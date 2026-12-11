@@ -72,6 +72,7 @@ export function EndpointReadiness() {
 
   const endpoints = listQuery.data?.endpoints ?? EMPTY_ENDPOINTS;
   const summary = listQuery.data?.summary;
+  const pendingCount = endpoints.filter((endpoint) => endpoint.pending).length;
   // Until the list is fetched again, when an agent may have connected since.
   const noAgent =
     getApiErrorCode(checkEndpoints.error) === NO_AGENT_ERROR_CODE &&
@@ -174,7 +175,7 @@ export function EndpointReadiness() {
         id: "lastChecked",
         header: "Last checked",
         cell: ({ row }) => {
-          const { lastCheck, pending } = row.original;
+          const { lastCheck, pending, agentError } = row.original;
           return (
             <div className="text-sm whitespace-nowrap">
               <p>
@@ -183,15 +184,16 @@ export function EndpointReadiness() {
                   : "Never checked"}
               </p>
               {pending ? (
-                <p
-                  role="status"
-                  className="inline-flex items-center gap-1 text-xs text-muted-foreground"
-                >
+                <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                   <CircleNotchIcon
                     aria-hidden="true"
                     className="size-3.5 animate-spin"
                   />
                   Checking
+                </p>
+              ) : agentError ? (
+                <p className="text-xs text-destructive">
+                  The agent could not run the last check ({agentError})
                 </p>
               ) : null}
             </div>
@@ -329,6 +331,12 @@ export function EndpointReadiness() {
           </AlertDescription>
         </Alert>
       ) : null}
+
+      <p role="status" className="sr-only">
+        {pendingCount > 0
+          ? `Checking ${pendingCount} ${pendingCount === 1 ? "host" : "hosts"}`
+          : ""}
+      </p>
 
       <div
         aria-label="Endpoint summary"

@@ -632,12 +632,16 @@ The **Endpoints** tab shows, for each host, what its TLS offers, such as "TLS 1.
 X25519MLKEM768 key exchange, P-384 certificate". Its hosts are the domains of the
 certificates CertPing manages (added and removed by themselves, port 443, wildcards skipped) and
 any `host:port` you add, internal hosts included. Every host is checked once a day
-(`CERTPING_ENDPOINT_TLS_DAILY_CRON`) and on **Check now**; the last 30 results are kept.
+(`CERTPING_ENDPOINT_TLS_DAILY_CRON`) and on **Check now**; the last 30 results are kept. The daily
+run probes every managed certificate's domain without being asked, so an agent with no route to a
+host shows it as **Unreachable**.
 
 An agent of the organization makes the connections, so it reaches the hosts it can reach and
 private addresses are allowed; it refuses loopback, its own addresses, link-local and other cloud
-metadata addresses, 0.0.0.0/8 and multicast. For each host it makes up to five short TLS handshakes
-to the address it reached first, within 12 seconds:
+metadata addresses, 0.0.0.0/8, multicast, and the NAT64 (`64:ff9b::/96`) forms of these. Because
+the results say whether a port answered, a member who can add hosts can learn which ports the agent
+reaches, as with discovery. For each host it makes up to five short TLS handshakes to the address it
+reached first, within 12 seconds; the follow-ups (2 to 5) run in parallel:
 
 1. **Browser-like:** TLS 1.2 or 1.3, offering X25519MLKEM768, x25519, secp256r1 and secp384r1. It
    gives the version, the cipher suite and the certificate chain.
@@ -656,7 +660,15 @@ as such.
 A follow-up counts as refused only when the server refused it (an alert or a closed connection);
 no answer in 2 seconds, or a Java runtime without the group, is **Not tested**. A chain the agent's
 trust store accepts lets the handshake finish, which proves the server holds the key; any other chain
-ends the handshake at the certificate and is judged afterwards, so it is still reported.
+ends the handshake at the certificate and is judged afterwards, so it is still reported. A server
+that then asks for a client certificate the agent does not have has still completed its side.
+
+The agent trusts the JVM's public roots and any added with `CERTPING_EXTRA_CA_CERTS`. A chain that
+leads to neither is shown as a **private CA**: a warning on the chain check, without the F cap and
+without the CA/Browser Forum lifetime and CA key rules, which apply to public certificates only. An
+expired, wrongly named or otherwise invalid chain still caps the grade at F. If the agent cannot run
+a check at all, for example an agent too old to know it, the host stops showing **Checking** and
+shows the agent's error code until its next result.
 
 Each result is scored with `pqc-score-v1`, the method of the certping.com post-quantum check: 14
 checks, a score from 0 to 100 and a grade from A+ to F. The X25519MLKEM768 key exchange is worth the

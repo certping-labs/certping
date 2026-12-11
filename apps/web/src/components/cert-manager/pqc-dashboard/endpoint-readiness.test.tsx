@@ -116,10 +116,10 @@ describe("EndpointReadiness", () => {
     const classical = rowFor("legacy.example.com:8443");
     expect(classical.getByText("Manual")).toBeInTheDocument();
     expect(classical.getByText("1.2")).toBeInTheDocument();
-    expect(classical.getByText("Classical")).toHaveAttribute(
-      "title",
-      expect.stringMatching(/decrypted later by a quantum computer/),
-    );
+    expect(classical.getByText("Classical")).toBeInTheDocument();
+    expect(
+      classical.getByText(/decrypted later by a quantum computer/),
+    ).toHaveClass("sr-only");
     expect(classical.getByText("RSA 2048")).toBeInTheDocument();
     expect(classical.queryByText(CNSA_NOTE)).not.toBeInTheDocument();
 
@@ -131,7 +131,12 @@ describe("EndpointReadiness", () => {
     expect(never.getByText("Never checked")).toBeInTheDocument();
 
     const pending = rowFor("queued.example.com:9443");
-    expect(pending.getByRole("status")).toHaveTextContent("Checking");
+    expect(pending.getByText("Checking")).toBeInTheDocument();
+    expect(pending.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByText("Checking 1 host")).toHaveAttribute(
+      "role",
+      "status",
+    );
     expect(
       pending.getByRole("button", {
         name: "Check queued.example.com:9443 now",
@@ -142,7 +147,9 @@ describe("EndpointReadiness", () => {
       rowFor("down.example.com:443").getByText("Unreachable"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/did not accept X25519MLKEM768/),
+      screen.getByText(/^Classical: the server did not accept/, {
+        selector: "p",
+      }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/post-quantum ready/i)).not.toBeInTheDocument();
   });

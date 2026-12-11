@@ -52,6 +52,8 @@ export interface PqcEndpoint {
   source: EndpointSource;
   pending: boolean;
   lastCheck: EndpointLastCheck | null;
+  /** Why the agent could not run the last requested check. */
+  agentError?: string | null;
 }
 
 export interface PqcEndpointSummary {
