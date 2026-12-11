@@ -66,6 +66,11 @@ public class EndpointTlsService {
     public static final int HISTORY = 30;
     /** The daily recheck skips a target queued this recently, by Check now or by another replica's run. */
     static final Duration DAILY_SKIP_RECENT = Duration.ofHours(12);
+    static final int MAX_MANUAL = 1000;
+    static final int MAX_CHECK_XREFS = 1000;
+    static final Duration CLOCK_SKEW = Duration.ofMinutes(5);
+    /** The agent ran out of time before probing the host: no check is stored and the target stops pending. */
+    static final String NOT_PROBED = "NOT_PROBED";
     static final Set<String> OUTCOMES = Set.of(EndpointTlsViews.COMPLETED, "NO_ADDRESS", "NOT_ALLOWED",
             "UNREACHABLE", "HANDSHAKE_FAILED");
 
@@ -91,8 +96,10 @@ public class EndpointTlsService {
 
     // ── Reads ──────────────────────────────────────────────────────────
 
-    @Transactional(readOnly = true)
+    /** Syncs the managed targets first, so a newly managed host shows without waiting for the daily run. */
+    @Transactional
     public EndpointList list(Long organizationId) {
+        syncManaged(organizationId);
         OffsetDateTime now = now();
         Map<Long, EndpointTlsCheckEntity> latest = checks.findLatestPerTarget(organizationId).stream()
                 .collect(Collectors.toMap(EndpointTlsCheckEntity::getTargetId, Function.identity()));
@@ -117,6 +124,10 @@ public class EndpointTlsService {
         }
         String host = EndpointHosts.normalize(request.host());
         int port = EndpointHosts.port(request.port());
+        if (targets.countByOrganizationIdAndSource(organizationId, EndpointTlsTargetEntity.SOURCE_MANUAL) >= MAX_MANUAL) {
+            throw EndpointTlsException.invalid("This organization has " + MAX_MANUAL
+                    + " endpoints added by hand, the most allowed. Remove one to add another.");
+        }
         if (targets.existsByOrganizationIdAndHostAndPort(organizationId, host, port)) {
             throw EndpointTlsException.exists();
         }
@@ -192,6 +203,11 @@ public class EndpointTlsService {
         if (!agentTokens.hasValidToken(organizationId)) {
             throw EndpointTlsException.noAgent();
         }
+        if (endpointXrefs != null && (endpointXrefs.size() > MAX_CHECK_XREFS
+                || endpointXrefs.stream().anyMatch(x -> x == null || x.isBlank()))) {
+            throw EndpointTlsException.invalid("Name at most " + MAX_CHECK_XREFS + " endpoints, none of them empty.");
+        }
+        transactionTemplate.executeWithoutResult(status -> syncManaged(organizationId));
         List<String> wanted = endpointXrefs == null || endpointXrefs.isEmpty() ? null
                 : List.copyOf(new LinkedHashSet<>(endpointXrefs));
         if (wanted != null && targets.findAllByOrganizationIdAndEndpointXrefIn(organizationId, wanted).size()
@@ -200,17 +216,15 @@ public class EndpointTlsService {
         }
         List<Job> jobs = transactionTemplate.execute(status -> {
             OffsetDateTime now = now();
-            List<Job> claimed = jobs(organizationId, store.claimNotPending(organizationId, wanted, now,
+            return jobs(organizationId, store.claimNotPending(organizationId, wanted, now,
                     now.plus(properties.getProbeTtl())));
-            int queued = claimed.stream().mapToInt(j -> j.targetIds().size()).sum();
-            if (queued > 0) {
-                audit.checkStarted(organizationId, claimed.get(0).command().getRequestId(), queued);
-            }
-            return claimed;
         });
         List<Job> published = publish(jobs);
         if (published.isEmpty() && !jobs.isEmpty()) {
             throw new ServiceUnavailableException("The check could not be started. Please try again.");
+        }
+        for (Job job : published) {
+            audit.checkStarted(organizationId, job.command().getRequestId(), job.targetIds().size());
         }
         return new CheckResponse(published.stream().map(j -> j.command().getRequestId()).toList(),
                 published.stream().mapToInt(j -> j.targetIds().size()).sum());
@@ -248,6 +262,7 @@ public class EndpointTlsService {
                     .requestedAt(requestedAt)
                     .probes(batch.stream().map(c -> new Probe(c.endpointXref(), c.host(), c.port())).toList())
                     .build(), batch.stream().map(EndpointTlsStore.Claimed::id).toList()));
+            store.markRequest(jobs.getLast().targetIds(), jobs.getLast().command().getRequestId());
         }
         return jobs;
     }
@@ -313,6 +328,10 @@ public class EndpointTlsService {
                     + "(deleted, or another organization's): skipped", result.getEndpointXref(), organizationId);
             return false;
         }
+        if (NOT_PROBED.equals(result.getOutcome())) {
+            store.settle(target.getId(), requestId);
+            return false;
+        }
         if (!OUTCOMES.contains(result.getOutcome())) {
             log.warn("ENDPOINT_TLS_PROBE_RESPONSE outcome={} unknown for endpointXref={}: skipped",
                     result.getOutcome(), result.getEndpointXref());
@@ -323,8 +342,7 @@ public class EndpointTlsService {
         }
         checks.save(toCheck(target, organizationId, requestId, result, raw));
         store.trimHistory(target.getId(), HISTORY);
-        target.setPendingUntil(null);
-        targets.save(target);
+        store.settle(target.getId(), requestId);
         return true;
     }
 
@@ -360,15 +378,18 @@ public class EndpointTlsService {
         return PqcScore.REFUSED.equals(pqKeyExchange) ? Boolean.FALSE : null;
     }
 
+    /** The agent's time, unless it is missing, unreadable or ahead of the arrival by more than {@link #CLOCK_SKEW}. */
     private OffsetDateTime checkedAt(String value) {
+        OffsetDateTime now = now();
         if (value != null) {
             try {
-                return OffsetDateTime.parse(value).withOffsetSameInstant(ZoneOffset.UTC);
+                OffsetDateTime reported = OffsetDateTime.parse(value).withOffsetSameInstant(ZoneOffset.UTC);
+                return reported.isAfter(now.plus(CLOCK_SKEW)) ? now : reported;
             } catch (DateTimeParseException ignored) {
                 // The arrival time stands in.
             }
         }
-        return now();
+        return now;
     }
 
     private EndpointTlsTargetEntity find(Long organizationId, String endpointXref) {

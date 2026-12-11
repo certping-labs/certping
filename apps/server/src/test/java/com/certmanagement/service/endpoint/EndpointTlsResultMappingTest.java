@@ -77,6 +77,24 @@ class EndpointTlsResultMappingTest {
     }
 
     @Test
+    void aCheckTimeAheadOfTheArrivalIsReplacedByTheArrival() {
+        EndpointTlsCheckEntity check = stored(completed().checkedAt("2030-01-01T00:00:00Z").build());
+
+        assertThat(check.getCheckedAt().toInstant()).isEqualTo(NOW);
+    }
+
+    @Test
+    void aRefusedHandshakeShowsTheAgentsReason() {
+        LastCheck shown = shown(Result.builder().endpointXref(target.getEndpointXref())
+                .checkedAt("2026-12-10T10:00:03Z").outcome("HANDSHAKE_FAILED").errorCode("LEGACY_TLS_ONLY")
+                .errorMessage("The server accepts only TLS 1.0 or 1.1; it chose TLS_RSA_WITH_AES_128_CBC_SHA").build());
+
+        assertThat(shown.errorCode()).isEqualTo("LEGACY_TLS_ONLY");
+        assertThat(shown.errorMessage()).startsWith("The server accepts only TLS 1.0 or 1.1");
+        assertThat(shown(completed().build()).errorCode()).isNull();
+    }
+
+    @Test
     void anUnfinishedHandshakeIsStoredUnscored() {
         EndpointTlsCheckEntity check = stored(Result.builder().endpointXref(target.getEndpointXref())
                 .checkedAt("not a time").outcome("UNREACHABLE").errorCode("TIMEOUT").build());

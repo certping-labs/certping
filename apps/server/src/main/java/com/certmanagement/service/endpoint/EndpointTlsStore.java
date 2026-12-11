@@ -59,11 +59,27 @@ class EndpointTlsStore {
                 params(organizationId, now, until).addValue("queuedBefore", queuedBefore));
     }
 
+    /** Names the request whose result will settle the claimed targets. */
+    void markRequest(Collection<Long> targetIds, String requestId) {
+        jdbc.update("UPDATE endpoint_tls_target SET pending_request_id = :request WHERE id IN (:ids)",
+                new MapSqlParameterSource("ids", targetIds).addValue("request", requestId));
+    }
+
+    /** Ends the target's pending state if {@code requestId} is the request it waits for. */
+    void settle(long targetId, String requestId) {
+        jdbc.update("""
+                UPDATE endpoint_tls_target SET pending_until = NULL, pending_request_id = NULL
+                 WHERE id = :id AND pending_request_id = :request
+                """, new MapSqlParameterSource("id", targetId).addValue("request", requestId));
+    }
+
     /** Undoes a claim whose job could not be published, so the targets are neither pending nor skipped. */
     void release(Collection<Long> targetIds) {
         if (!targetIds.isEmpty()) {
-            jdbc.update("UPDATE endpoint_tls_target SET queued_at = NULL, pending_until = NULL WHERE id IN (:ids)",
-                    new MapSqlParameterSource("ids", targetIds));
+            jdbc.update("""
+                    UPDATE endpoint_tls_target SET queued_at = NULL, pending_until = NULL, pending_request_id = NULL
+                     WHERE id IN (:ids)
+                    """, new MapSqlParameterSource("ids", targetIds));
         }
     }
 
@@ -108,7 +124,7 @@ class EndpointTlsStore {
                 DELETE FROM endpoint_tls_check
                  WHERE target_id = :target
                    AND id NOT IN (SELECT id FROM endpoint_tls_check WHERE target_id = :target
-                                   ORDER BY checked_at DESC, id DESC LIMIT :keep)
+                                   ORDER BY id DESC LIMIT :keep)
                 """, new MapSqlParameterSource("target", targetId).addValue("keep", keep));
     }
 

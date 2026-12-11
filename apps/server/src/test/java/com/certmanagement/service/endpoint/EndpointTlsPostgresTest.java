@@ -269,6 +269,36 @@ class EndpointTlsPostgresTest {
     }
 
     @Test
+    void aLateResultOfAnEarlierRequestLeavesTheNewerOnePending() {
+        Endpoint target = service.add(org, new AddRequest("late.example.com", 443), null);
+        String first = service.checkNow(org, List.of(target.endpointXref())).requestIds().get(0);
+        jdbc.update("UPDATE endpoint_tls_target SET pending_until = now() - interval '1 minute' WHERE endpoint_xref = ?",
+                target.endpointXref());
+        String second = service.checkNow(org, List.of(target.endpointXref())).requestIds().get(0);
+
+        consume(org, response(org, first, target.endpointXref(), "2026-12-10T10:00:03Z"));
+        assertThat(service.list(org).endpoints().get(0).pending()).as("still waiting for the second").isTrue();
+
+        consume(org, response(org, second, target.endpointXref(), "2026-12-10T10:00:04Z"));
+        assertThat(service.list(org).endpoints().get(0).pending()).isFalse();
+    }
+
+    @Test
+    void aHostTheAgentDidNotProbeStopsPendingWithoutACheck() {
+        Endpoint target = service.add(org, new AddRequest("skipped.example.com", 443), null);
+        String request = service.checkNow(org, List.of(target.endpointXref())).requestIds().get(0);
+
+        consume(org, """
+                {"organizationId":"%d","requestId":"%s","results":[{"endpointXref":"%s","host":"skipped.example.com",
+                 "port":443,"checkedAt":"2026-12-10T10:00:03Z","outcome":"NOT_PROBED","errorCode":"PROBE_TIMEOUT"}]}
+                """.formatted(org, request, target.endpointXref()));
+
+        Endpoint shown = service.list(org).endpoints().get(0);
+        assertThat(shown.pending()).isFalse();
+        assertThat(shown.lastCheck()).isNull();
+    }
+
+    @Test
     void anotherOrganizationsTargetIsNeitherReadNorWritten() {
         Endpoint theirs = service.add(org, new AddRequest("example.com", 443), null);
         long other = organization();

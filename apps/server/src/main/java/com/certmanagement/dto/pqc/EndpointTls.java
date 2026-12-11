@@ -59,7 +59,11 @@ public final class EndpointTls {
             @Schema(example = "95", nullable = true) Integer score,
             @Schema(example = "A+", nullable = true) String grade,
             @Schema(nullable = true) String gradeCap,
-            @Schema(example = "pqc-score-v1", nullable = true) String method) {
+            @Schema(example = "pqc-score-v1", nullable = true) String method,
+            @Schema(example = "LEGACY_TLS_ONLY", nullable = true, description = "Why the check did not complete")
+            String errorCode,
+            @Schema(nullable = true, description = "The agent's explanation when the check did not complete")
+            String errorMessage) {
     }
 
     /**

@@ -80,7 +80,7 @@ class EndpointTlsViews {
                 check.getTlsVersion(), tls13Only(result),
                 pq ? PqcScore.HYBRID : null, completed ? check.getPostQuantumKeyExchange() : null,
                 completed ? leaf(result) : null, check.getScore(), check.getGrade(), check.getGradeCap(),
-                check.getMethod());
+                check.getMethod(), completed ? null : result.getErrorCode(), completed ? null : result.getErrorMessage());
     }
 
     /**

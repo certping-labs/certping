@@ -8,6 +8,8 @@ import com.certmanagement.exception.EndpointTlsException;
 import java.net.IDN;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -65,7 +67,7 @@ final class EndpointHosts {
             return Optional.empty();
         }
         if (host.contains(":")) {
-            return IPV6_SHAPE.matcher(host).matches() && literal(host, true) ? Optional.of(host) : Optional.empty();
+            return IPV6_SHAPE.matcher(host).matches() && literal(host, true) ? Optional.of(canonicalIpv6(host)) : Optional.empty();
         }
         if (IPV4_SHAPE.matcher(host).matches()) {
             return IPV4.matcher(host).matches() && literal(host, false) ? Optional.of(host) : Optional.empty();
@@ -89,6 +91,33 @@ final class EndpointHosts {
             }
         }
         return Optional.of(ascii);
+    }
+
+    /** RFC 5952 form, so one address is stored one way; an IPv4-mapped address becomes its IPv4 form. */
+    static String canonicalIpv6(String host) {
+        InetAddress address = Inet6Address.ofLiteral(host);
+        if (!(address instanceof Inet6Address)) {
+            return address.getHostAddress();
+        }
+        String[] groups = address.getHostAddress().split(":");
+        int bestStart = -1;
+        int bestLength = 1;
+        for (int i = 0; i < groups.length; i++) {
+            int j = i;
+            while (j < groups.length && groups[j].equals("0")) {
+                j++;
+            }
+            if (j - i > bestLength) {
+                bestStart = i;
+                bestLength = j - i;
+            }
+            i = Math.max(i, j);
+        }
+        if (bestStart < 0) {
+            return String.join(":", groups);
+        }
+        return String.join(":", Arrays.copyOfRange(groups, 0, bestStart)) + "::"
+                + String.join(":", Arrays.copyOfRange(groups, bestStart + bestLength, groups.length));
     }
 
     private static boolean literal(String host, boolean ipv6) {

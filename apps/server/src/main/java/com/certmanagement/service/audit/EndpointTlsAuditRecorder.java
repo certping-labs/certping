@@ -31,7 +31,7 @@ public class EndpointTlsAuditRecorder {
         recorder.record(AuditEvents.success(AuditEventType.ENDPOINT_TLS_TARGET_DELETED, target(target)));
     }
 
-    /** {@code queued} probes were queued under the first job's request id. */
+    /** One published job of {@code queued} probes. */
     public void checkStarted(Long organizationId, String requestId, int queued) {
         recorder.record(AuditEvents.success(AuditEventType.ENDPOINT_TLS_CHECK_STARTED, AuditSubject.builder()
                 .organizationId(organizationId)

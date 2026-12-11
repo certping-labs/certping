@@ -22,4 +22,6 @@ public interface EndpointTlsTargetRepository extends JpaRepository<EndpointTlsTa
     Optional<EndpointTlsTargetEntity> findByEndpointXrefAndOrganizationId(String endpointXref, Long organizationId);
 
     boolean existsByOrganizationIdAndHostAndPort(Long organizationId, String host, int port);
+
+    long countByOrganizationIdAndSource(Long organizationId, String source);
 }

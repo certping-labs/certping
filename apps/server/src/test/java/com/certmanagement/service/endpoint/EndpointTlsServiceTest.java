@@ -205,7 +205,44 @@ class EndpointTlsServiceTest {
         });
         assertThat(response.queued()).isEqualTo(120);
         assertThat(response.requestIds()).hasSize(3);
-        verify(audit).checkStarted(ORG, response.requestIds().get(0), 120);
+        verify(audit).checkStarted(ORG, response.requestIds().get(0), 50);
+        verify(audit).checkStarted(ORG, response.requestIds().get(1), 50);
+        verify(audit).checkStarted(ORG, response.requestIds().get(2), 20);
+        verify(store).markRequest(IntStream.range(100, 120).mapToObj(i -> (long) i).toList(),
+                response.requestIds().get(2));
+    }
+
+    @Test
+    void aCheckNamingAnEmptyOrTooManyEndpointsIsRefused() {
+        List<String> withNull = new java.util.ArrayList<>(List.of("ept_a"));
+        withNull.add(null);
+
+        for (List<String> xrefs : List.of(withNull, List.of(" "),
+                IntStream.range(0, 1001).mapToObj(i -> "ept_" + i).toList())) {
+            assertThatThrownBy(() -> service.checkNow(ORG, xrefs)).isInstanceOfSatisfying(EndpointTlsException.class,
+                    e -> assertThat(e.getCode()).isEqualTo("INVALID_ENDPOINT"));
+        }
+        verifyNoInteractions(publisher);
+    }
+
+    @Test
+    void addingBeyondTheManualLimitIsRefused() {
+        when(targets.countByOrganizationIdAndSource(ORG, "MANUAL")).thenReturn(1000L);
+
+        assertThatThrownBy(() -> service.add(ORG, new AddRequest("one-more.example.com", 443), 1))
+                .isInstanceOfSatisfying(EndpointTlsException.class,
+                        e -> assertThat(e.getCode()).isEqualTo("INVALID_ENDPOINT"));
+        verify(targets, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void checkNowSyncsTheManagedTargetsFirst() {
+        when(store.managedDomains(ORG)).thenReturn(List.of("new.example.com"));
+        when(store.claimNotPending(eq(ORG), isNull(), any(), any())).thenReturn(List.of());
+
+        service.checkNow(ORG, null);
+
+        verify(store).insertManaged(eq(ORG), anyString(), eq("new.example.com"), any());
     }
 
     @Test
