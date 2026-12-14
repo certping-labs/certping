@@ -13,7 +13,7 @@ and credentials are in [Concepts](#concepts).
 | --- | --- | --- | --- |
 | Web | `apps/web` | The screens. No data of its own | 3000 (internal) |
 | Server | `apps/server` | API, sign-in, certificate records, scheduler, job queue, agent gateway, audit log, PQC readiness | 8080 (internal), gRPC 50051 (internal) |
-| Agent | `apps/agent` | CA and ACME orders, DNS challenges, deployments, discovery scans. Generates and stores private keys | Nothing |
+| Agent | `apps/agent` | CA and ACME orders, DNS challenges, deployments, discovery scans, endpoint TLS checks. Generates and stores private keys | Nothing |
 | Notifier | `apps/notifier` | Email delivery, with retries. Slack, Teams, PagerDuty and ServiceNow are called by the server | Nothing |
 | PostgreSQL | | All data, including the job queue | 5432 (internal) |
 | Valkey (Redis compatible) | | Signed-out tokens and short caches. Password required. CertPing keeps working if it is down | 6379 (internal) |
@@ -655,7 +655,7 @@ deep):
 | HNDL risk | When |
 | --- | --- |
 | `HIGH` | A matching host has no hybrid post-quantum key exchange (it refused X25519MLKEM768 or has no TLS 1.3), or its TLS 1.2 handshake used RSA key transport and the certificate is RSA (key usage allowing key encipherment, or not recorded) |
-| `LOW` | Every checked matching host negotiates a hybrid ML-KEM key exchange |
+| `LOW` | Every checked matching host accepts X25519MLKEM768 over TLS 1.3 |
 | `UNKNOWN` | No matching host has a completed check, or whether it accepts the hybrid was not tested. IoT device certificates are always `UNKNOWN`: the device's TLS stack chooses the key exchange and no endpoint check covers it |
 
 The advice for `HIGH` is to enable hybrid ML-KEM key exchange (FIPS 203) on the server, which needs
