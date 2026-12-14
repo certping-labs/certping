@@ -37,7 +37,7 @@ CREATE TABLE public.crypto_policy_violation (
     -- The evaluation that last found it; one that does not is the asset complying again.
     last_seen_at timestamp with time zone NOT NULL,
     CONSTRAINT uq_crypto_policy_violation UNIQUE (rule_id, asset_type, asset_ref),
-    CONSTRAINT chk_crypto_policy_violation_asset CHECK (asset_type IN ('CERTIFICATE', 'DISCOVERED', 'ENDPOINT'))
+    CONSTRAINT chk_crypto_policy_violation_asset CHECK (asset_type IN ('CERTIFICATE', 'DISCOVERED', 'IOT', 'ENDPOINT'))
 );
 
 CREATE INDEX idx_crypto_policy_violation_org ON public.crypto_policy_violation (organization_id, asset_name, id);

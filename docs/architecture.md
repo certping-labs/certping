@@ -761,7 +761,8 @@ gets a note that NSA's interim CNSA 1.0 approves it for now; it is classical, no
 #### Crypto policy
 
 The **Policy** tab holds rules an organization sets over the same certificates the readiness
-report counts (current managed certificates and unmanaged discovered ones) and over the last check
+report counts (current managed certificates, unmanaged discovered ones and IoT device
+certificates) and over the last check
 of each endpoint. A rule is one of:
 
 | Rule | Over | Fails when |

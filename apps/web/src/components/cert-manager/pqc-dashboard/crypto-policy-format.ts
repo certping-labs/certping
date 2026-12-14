@@ -106,6 +106,7 @@ export const CHOICE_LABEL: Record<string, string> = {
 export const ASSET_TYPE_LABEL: Record<CryptoPolicyAssetType, string> = {
   CERTIFICATE: "Managed certificate",
   DISCOVERED: "Discovered certificate",
+  IOT: "IoT device certificate",
   ENDPOINT: "Endpoint",
 };
 

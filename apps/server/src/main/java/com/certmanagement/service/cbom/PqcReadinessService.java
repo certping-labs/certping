@@ -338,16 +338,6 @@ public class PqcReadinessService {
                 + Objects.toString(key.curve(), "");
     }
 
-    /** What the classifier reads from a managed row. */
-    public static CertificateAlgorithms algorithms(PqcAlgorithmColumns row) {
-        return managed(row).algorithms();
-    }
-
-    /** What the classifier reads from a discovered row. */
-    public static CertificateAlgorithms algorithms(PqcDiscoveredAlgorithmColumns row) {
-        return discovered(row).algorithms();
-    }
-
     /** Mirrors {@link CertificateRepository#PQC_ALGORITHM_KEY}. */
     public static String algorithmKey(PqcAlgorithmColumns row) {
         return String.join("|", Objects.toString(row.getPublicKeyAlgorithm(), ""),
@@ -368,7 +358,7 @@ public class PqcReadinessService {
     }
 
     /** Mirrors {@link IotDeviceCertificateRepository#PQC_IOT_KEY}. */
-    private static String iotKey(PqcIotAlgorithmColumns row) {
+    public static String iotKey(PqcIotAlgorithmColumns row) {
         return String.join("|", Objects.toString(row.getPublicKeyAlgorithm(), ""),
                 row.getKeySize() == null ? "" : row.getKeySize().toString(),
                 Objects.toString(row.getPublicKeyCurve(), ""), Objects.toString(row.getSignatureAlgorithm(), ""),

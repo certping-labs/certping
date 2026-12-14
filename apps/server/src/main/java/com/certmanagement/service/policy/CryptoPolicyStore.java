@@ -24,6 +24,7 @@ class CryptoPolicyStore {
 
     static final String CERTIFICATE = "CERTIFICATE";
     static final String DISCOVERED = "DISCOVERED";
+    static final String IOT = "IOT";
     static final String ENDPOINT = "ENDPOINT";
 
     /** Arbitrary, fixed: the first key of the evaluation's advisory lock, the organization the second. */

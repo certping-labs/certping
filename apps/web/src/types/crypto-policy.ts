@@ -51,7 +51,8 @@ export interface UpdateCryptoPolicyRuleInput {
   severity?: AlertSeverity;
 }
 
-export type CryptoPolicyAssetType = "CERTIFICATE" | "DISCOVERED" | "ENDPOINT";
+export type CryptoPolicyAssetType =
+  "CERTIFICATE" | "DISCOVERED" | "IOT" | "ENDPOINT";
 
 export interface CryptoPolicyViolation {
   ruleXref: string;

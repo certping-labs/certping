@@ -127,34 +127,36 @@ class CryptoPolicyPostgresTest {
     }
 
     @Test
-    void certificateRule_flagsManagedAndDiscovered_alertsOnce_andClearsWhenFixed() {
+    void certificateRule_flagsManagedDiscoveredAndIot_alertsOnce_andClearsWhenFixed() {
         String weak = managedCert("weak.example.com", "RSA", 2048);
         managedCert("strong.example.com", "RSA", 4096);
         managedCert("ec.example.com", "EC", 256);
         discoveredCert("arn:aws:acm:cert/1", "legacy.example.com", "RSA_2048");
+        iotCert("device-rsa", 2048);
 
         Rule rule = service.add(org, new CreateRequest(CryptoPolicyRuleKind.CERT_MIN_KEY_SIZE,
                 CryptoPolicyParams.minKeySize("RSA", 3072), AlertSeverity.CRITICAL), 7);
         EvaluationResult first = evaluator.evaluate(org);
 
-        assertThat(first).isEqualTo(new EvaluationResult(true, 2, 2));
+        assertThat(first).isEqualTo(new EvaluationResult(true, 3, 3));
         assertThat(violations(null)).extracting(Violation::assetType, Violation::assetName, Violation::detail)
-                .containsExactly(tuple("DISCOVERED", "legacy.example.com", "RSA 2048-bit key"),
+                .containsExactly(tuple("IOT", "device-rsa", "RSA 2048-bit key"), tuple("DISCOVERED", "legacy.example.com", "RSA 2048-bit key"),
                         tuple("CERTIFICATE", "weak.example.com", "RSA 2048-bit key"));
         assertThat(alerts()).singleElement().satisfies(alert -> {
             assertThat(alert.type()).isEqualTo("CRYPTO_POLICY_VIOLATION");
             assertThat(alert.severity()).isEqualTo("CRITICAL");
-            assertThat(alert.message()).isEqualTo("Crypto policy \"RSA keys of at least 3072 bits\": 2 new "
-                    + "violations: weak.example.com, legacy.example.com.");
+            assertThat(alert.message()).isEqualTo("Crypto policy \"RSA keys of at least 3072 bits\": 3 new "
+                    + "violations: weak.example.com, legacy.example.com, device-rsa.");
         });
-        assertThat(service.list(org).rules()).singleElement().extracting(Rule::violations).isEqualTo(2L);
+        assertThat(service.list(org).rules()).singleElement().extracting(Rule::violations).isEqualTo(3L);
 
-        assertThat(evaluator.evaluate(org)).isEqualTo(new EvaluationResult(true, 0, 2));
+        assertThat(evaluator.evaluate(org)).isEqualTo(new EvaluationResult(true, 0, 3));
         assertThat(alerts()).hasSize(1);
 
         jdbc.update("UPDATE certificates SET key_size = 3072 WHERE certificate_xref = ?", weak);
-        assertThat(evaluator.evaluate(org)).isEqualTo(new EvaluationResult(true, 0, 1));
-        assertThat(violations(rule.ruleXref())).extracting(Violation::assetName).containsExactly("legacy.example.com");
+        assertThat(evaluator.evaluate(org)).isEqualTo(new EvaluationResult(true, 0, 2));
+        assertThat(violations(rule.ruleXref())).extracting(Violation::assetName)
+                .containsExactly("device-rsa", "legacy.example.com");
 
         jdbc.update("UPDATE certificates SET key_size = 2048 WHERE certificate_xref = ?", weak);
         assertThat(evaluator.evaluate(org).newViolations()).isEqualTo(1);
@@ -310,6 +312,26 @@ class CryptoPolicyPostgresTest {
         jdbc.update("INSERT INTO discovered_cert (organization_id, request_id, target_type, resource_id, domain, "
                 + "key_algorithm, signature_algorithm, inventory_status) VALUES (?, 'req', 'AWS_ACM', ?, ?, ?, "
                 + "'SHA256WITHRSA', 'PRESENT')", org, resourceId, domain, keyAlgorithm);
+    }
+
+    private void iotCert(String commonName, int keySize) {
+        long source = jdbc.queryForObject("INSERT INTO iot_device_source (source_xref, organization_id, provider, "
+                + "source_category, connection_profile_ref, display_name, first_advertised_at, last_advertised_at) "
+                + "VALUES ('src_' || md5(random()::text), ?, 'INTUNE', 'ENDPOINT_MANAGEMENT', 'profile', 'Intune', "
+                + "now(), now()) RETURNING id", Long.class, org);
+        long enrollment = jdbc.queryForObject("INSERT INTO iot_certificate_enrollment (enrollment_xref, "
+                + "organization_id, device_source_id, endpoint_id, transaction_id, profile_resolution_status, "
+                + "enrollment_type, device_match_status, status, requested_at) VALUES ('enr_' || md5(random()::text), "
+                + "?, ?, 'endpoint', md5(random()::text), 'NOT_FOUND', 'INITIAL', 'NOT_ASSERTED', 'ISSUED', now()) "
+                + "RETURNING id", Long.class, org, source);
+        jdbc.update("INSERT INTO iot_device_certificate (certificate_xref, enrollment_id, organization_id, "
+                + "device_source_id, ca_provider, issuer_dn, serial_number, subject_dn, common_name, fingerprint_sha1, "
+                + "fingerprint_sha256, valid_from, valid_to, signature_algorithm, public_key_algorithm, key_size, "
+                + "is_ca, status, renewal_state, issued_at) VALUES ('iotc_' || md5(random()::text), ?, ?, ?, 'INTUNE', "
+                + "'CN=Device CA', md5(random()::text), ?, ?, substr(md5(random()::text) || md5(random()::text), 1, "
+                + "40), md5(random()::text) || md5(random()::text), now(), now() + interval '365 days', "
+                + "'SHA256withRSA', 'RSA', ?, false, 'ISSUED', 'NONE', now())", enrollment, org, source,
+                "CN=" + commonName, commonName, keySize);
     }
 
     private long endpoint(String host) {

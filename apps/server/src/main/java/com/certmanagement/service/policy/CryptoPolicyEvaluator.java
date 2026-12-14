@@ -10,22 +10,27 @@ import com.certmanagement.entity.EndpointTlsCheckEntity;
 import com.certmanagement.entity.EndpointTlsTargetEntity;
 import com.certmanagement.enums.AlertStatus;
 import com.certmanagement.enums.AlertTypeEnum;
+import com.certmanagement.iot.certificate.IotDeviceCertificateRepository;
+import com.certmanagement.iot.certificate.IotDeviceCertificateRepository.PqcIotAlgorithmColumns;
+import com.certmanagement.iot.certificate.IotDeviceCertificateRepository.PqcIotRow;
 import com.certmanagement.messaging.model.EndpointTlsProbeResponse.Result;
 import com.certmanagement.repository.CertificateRepository;
+import com.certmanagement.repository.CertificateRepository.PqcAlgorithmColumns;
 import com.certmanagement.repository.CertificateRepository.PqcCertificateRow;
 import com.certmanagement.repository.CryptoPolicyRuleRepository;
 import com.certmanagement.repository.DiscoveredCertRepository;
+import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredAlgorithmColumns;
 import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredRow;
 import com.certmanagement.repository.EndpointTlsCheckRepository;
 import com.certmanagement.repository.EndpointTlsTargetRepository;
 import com.certmanagement.service.AlertService;
+import com.certmanagement.service.cbom.InventoryAlgorithms;
 import com.certmanagement.service.cbom.PqcReadinessService;
 import com.certmanagement.service.cbom.pqc.CertificateAlgorithms;
 import com.certmanagement.service.cbom.pqc.QuantumClassifier;
 import com.certmanagement.service.cbom.pqc.TransitionSchedule;
 import com.certmanagement.service.policy.CryptoPolicyStore.Found;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -38,13 +43,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
  * Evaluates an organization's enabled rules over the same inventory PQC readiness reports (current managed
- * certificates, unmanaged discovered ones) and the last check of each TLS endpoint, and raises one in-app alert
- * per rule that has new violations.
+ * certificates, unmanaged discovered ones, IoT device certificates) and the last check of each TLS endpoint, and
+ * raises one in-app alert per rule that has new violations.
  *
  * <p>Certificate rules read only algorithm facts, so each rule is judged once per distinct set of them and the
  * certificates sharing a failing set are then read page by page; memory stays bounded by the page size. An
@@ -63,6 +69,7 @@ public class CryptoPolicyEvaluator {
     private final CryptoPolicyRuleRepository rules;
     private final CertificateRepository certificates;
     private final DiscoveredCertRepository discoveredCerts;
+    private final IotDeviceCertificateRepository iotCerts;
     private final EndpointTlsTargetRepository targets;
     private final EndpointTlsCheckRepository checks;
     private final CryptoPolicyStore store;
@@ -71,12 +78,14 @@ public class CryptoPolicyEvaluator {
     private final QuantumClassifier classifier = new QuantumClassifier(TransitionSchedule.NIST_IR_8547);
 
     public CryptoPolicyEvaluator(CryptoPolicyRuleRepository rules, CertificateRepository certificates,
-                                 DiscoveredCertRepository discovered, EndpointTlsTargetRepository targets,
+                                 DiscoveredCertRepository discovered, IotDeviceCertificateRepository iotCerts,
+                                 EndpointTlsTargetRepository targets,
                                  EndpointTlsCheckRepository checks, CryptoPolicyStore store, AlertService alerts,
                                  ObjectMapper objectMapper) {
         this.rules = rules;
         this.certificates = certificates;
         this.discoveredCerts = discovered;
+        this.iotCerts = iotCerts;
         this.targets = targets;
         this.checks = checks;
         this.store = store;
@@ -100,6 +109,7 @@ public class CryptoPolicyEvaluator {
             CryptoPolicyParams params = params(rule);
             List<String> found = new ArrayList<>(managed(organizationId, rule, params));
             found.addAll(discovered(organizationId, rule, params));
+            found.addAll(iot(organizationId, rule, params));
             fresh.put(rule, found);
         }
         if (!endpointRules.isEmpty()) {
@@ -125,38 +135,56 @@ public class CryptoPolicyEvaluator {
     }
 
     private List<String> managed(long organizationId, CryptoPolicyRuleEntity rule, CryptoPolicyParams params) {
-        Map<String, String> failing = new HashMap<>();
-        certificates.countPqcAlgorithmsByOrganizationId(organizationId).forEach(row ->
-                check(rule, params, PqcReadinessService.algorithms(row))
-                        .ifPresent(detail -> failing.put(PqcReadinessService.algorithmKey(row), detail)));
-        List<String> keys = List.copyOf(failing.keySet());
-        List<String> fresh = new ArrayList<>();
-        for (int page = 0; !keys.isEmpty(); page++) {
-            Page<PqcCertificateRow> rows = certificates.findPqcRowsByOrganizationId(organizationId, keys,
-                    PageRequest.of(page, PAGE, Sort.by("id")));
-            fresh.addAll(store.upsert(organizationId, rule.getId(), CryptoPolicyStore.CERTIFICATE,
-                    unique(rows.getContent().stream().map(row -> new Found(row.getCertificateXref(),
-                            row.getCommonName() != null ? row.getCommonName() : row.getDomain(),
-                            failing.get(PqcReadinessService.algorithmKey(row)))).toList())));
-            if (!rows.hasNext()) break;
-        }
-        return fresh;
+        return this.<PqcAlgorithmColumns, PqcCertificateRow>certificates(organizationId, rule, params,
+                CryptoPolicyStore.CERTIFICATE,
+                certificates.countPqcAlgorithmsByOrganizationId(organizationId),
+                row -> InventoryAlgorithms.managed(row).algorithms(), PqcReadinessService::algorithmKey,
+                (keys, page) -> certificates.findPqcRowsByOrganizationId(organizationId, keys, page).getContent(),
+                row -> new Found(row.getCertificateXref(),
+                        row.getCommonName() != null ? row.getCommonName() : row.getDomain(), null));
     }
 
     private List<String> discovered(long organizationId, CryptoPolicyRuleEntity rule, CryptoPolicyParams params) {
+        return this.<PqcDiscoveredAlgorithmColumns, PqcDiscoveredRow>certificates(organizationId, rule, params,
+                CryptoPolicyStore.DISCOVERED,
+                discoveredCerts.countPqcAlgorithmsByOrganizationId(organizationId),
+                row -> InventoryAlgorithms.discovered(row).algorithms(), PqcReadinessService::discoveredKey,
+                (keys, page) -> discoveredCerts.findPqcRowsByOrganizationId(organizationId, keys, page),
+                row -> new Found(row.getResourceId(),
+                        row.getDomain() != null ? row.getDomain() : row.getSubjectDn(), null));
+    }
+
+    private List<String> iot(long organizationId, CryptoPolicyRuleEntity rule, CryptoPolicyParams params) {
+        return this.<PqcIotAlgorithmColumns, PqcIotRow>certificates(organizationId, rule, params,
+                CryptoPolicyStore.IOT,
+                iotCerts.countPqcAlgorithmsByOrganizationId(organizationId),
+                row -> InventoryAlgorithms.iot(row).algorithms(), PqcReadinessService::iotKey,
+                (keys, page) -> iotCerts.findPqcRowsByOrganizationId(organizationId, keys, page),
+                row -> new Found(row.getCertificateXref(),
+                        row.getCommonName() != null ? row.getCommonName() : row.getSubjectDn(), null));
+    }
+
+    /**
+     * Judges the rule once per algorithm group, then reads the certificates of the failing groups page by page.
+     */
+    private <G, R extends G> List<String> certificates(long organizationId, CryptoPolicyRuleEntity rule,
+                                                      CryptoPolicyParams params, String assetType,
+                                                      List<? extends G> groups,
+                                                      Function<G, CertificateAlgorithms> algorithms,
+                                                      Function<G, String> key,
+                                                      BiFunction<List<String>, PageRequest, List<R>> read,
+                                                      Function<R, Found> asset) {
         Map<String, String> failing = new HashMap<>();
-        discoveredCerts.countPqcAlgorithmsByOrganizationId(organizationId).forEach(row ->
-                check(rule, params, PqcReadinessService.algorithms(row))
-                        .ifPresent(detail -> failing.put(PqcReadinessService.discoveredKey(row), detail)));
+        groups.forEach(group -> check(rule, params, algorithms.apply(group))
+                .ifPresent(detail -> failing.put(key.apply(group), detail)));
         List<String> keys = List.copyOf(failing.keySet());
         List<String> fresh = new ArrayList<>();
         for (int page = 0; !keys.isEmpty(); page++) {
-            List<PqcDiscoveredRow> rows = discoveredCerts.findPqcRowsByOrganizationId(organizationId, keys,
-                    PageRequest.of(page, PAGE, Sort.by("id")));
-            fresh.addAll(store.upsert(organizationId, rule.getId(), CryptoPolicyStore.DISCOVERED,
-                    unique(rows.stream().map(row -> new Found(row.getResourceId(),
-                            row.getDomain() != null ? row.getDomain() : row.getSubjectDn(),
-                            failing.get(PqcReadinessService.discoveredKey(row)))).toList())));
+            List<R> rows = read.apply(keys, PageRequest.of(page, PAGE, Sort.by("id")));
+            fresh.addAll(store.upsert(organizationId, rule.getId(), assetType, unique(rows.stream().map(row -> {
+                Found found = asset.apply(row);
+                return new Found(found.assetRef(), found.assetName(), failing.get(key.apply(row)));
+            }).toList())));
             if (rows.size() < PAGE) break;
         }
         return fresh;

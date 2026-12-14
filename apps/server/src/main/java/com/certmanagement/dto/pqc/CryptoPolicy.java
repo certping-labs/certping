@@ -47,7 +47,7 @@ public final class CryptoPolicy {
     }
 
     /**
-     * @param assetType   {@code CERTIFICATE} (managed), {@code DISCOVERED} or {@code ENDPOINT}
+     * @param assetType   {@code CERTIFICATE} (managed), {@code DISCOVERED}, {@code IOT} or {@code ENDPOINT}
      * @param assetRef    the certificate xref, the discovered resource id or the endpoint xref
      * @param detail      why the asset breaks the rule
      */
@@ -55,7 +55,7 @@ public final class CryptoPolicy {
             String ruleXref,
             String ruleDescription,
             AlertSeverity severity,
-            @Schema(allowableValues = {"CERTIFICATE", "DISCOVERED", "ENDPOINT"}) String assetType,
+            @Schema(allowableValues = {"CERTIFICATE", "DISCOVERED", "IOT", "ENDPOINT"}) String assetType,
             String assetRef,
             @Schema(nullable = true, example = "example.com") String assetName,
             @Schema(example = "RSA 2048-bit key") String detail,
