@@ -24,6 +24,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.ByteArrayOutputStream;
+import java.io.StringWriter;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -110,6 +111,12 @@ class CbomReadinessConsistencyTest {
                 Map.entry("DEPRECATED_2030", (long) report.summary().deprecated2030()),
                 Map.entry("DISALLOWED_NOW", (long) report.summary().disallowedNow()));
         assertThat(report.summary().highHndlRisk()).isEqualTo(2);
+        StringWriter csv = new StringWriter();
+        long[] announced = {-1};
+        assertThat(readiness.writeCsv(ORG, csv, rows -> announced[0] = rows)).isEqualTo(report.summary().total());
+        assertThat(announced[0]).isEqualTo(report.summary().total());
+        assertThat(csv.toString().lines().skip(1).map(line -> line.split(",")[1]).distinct())
+                .hasSize(report.summary().total());
         assertThat(listed.stream().collect(Collectors.groupingBy(CertDetail::source, Collectors.counting())))
                 .isEqualTo(certificates.stream().collect(Collectors.groupingBy(c -> property(c, "certping:source"),
                         Collectors.counting())));

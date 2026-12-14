@@ -140,6 +140,9 @@ class PqcReadinessServiceTest {
         "digitalSignature,             LOW",
         "contentCommitment,            LOW",
         "digitalSignature keyEncipherment, HIGH",
+        "'[]',                         UNKNOWN",
+        "'[ ]',                        UNKNOWN",
+        "'[\"digitalSignature\"]',     LOW",
     })
     void resolveHndlRisk_fromKeyUsageString(String keyUsage, HndlRisk expected) {
         assertThat(pqcReadinessService.resolveHndlRisk(keyUsage)).isEqualTo(expected);

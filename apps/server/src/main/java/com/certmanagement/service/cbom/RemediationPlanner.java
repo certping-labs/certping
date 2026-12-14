@@ -66,12 +66,15 @@ public final class RemediationPlanner {
             case DISALLOWED_NOW -> new Plan(
                     action(ActionKind.REPLACE_NOW, Priority.CRITICAL, null, result.reference(), keyExchange),
                     disallowedNowAdvice(result.finding()) + (keyExchange ? KEY_EXCHANGE_NOW : ""));
-            case DEPRECATED_2030, DISALLOWED_2035 -> transition(result, keyExchange);
+            case DEPRECATED_2030, DISALLOWED_2035 -> transition(result, hndlRisk);
         };
     }
 
     /** A quantum-vulnerable certificate on the IR 8547 timeline: a key-exchange fix or a signature fix. */
-    private Plan transition(Classification result, boolean keyExchange) {
+    private Plan transition(Classification result, HndlRisk hndlRisk) {
+        // A key whose usage is not recorded may do key exchange: plan it as exposed rather than as signature-only.
+        boolean usageUnknown = hndlRisk != HndlRisk.HIGH && hndlRisk != HndlRisk.LOW;
+        boolean keyExchange = hndlRisk != HndlRisk.LOW;
         boolean deprecated = result.status() == QuantumStatus.DEPRECATED_2030;
         int year = deprecated && schedule.deprecatedAfterYear() != null
                 ? schedule.deprecatedAfterYear() : schedule.disallowedAfterYear();
@@ -96,8 +99,14 @@ public final class RemediationPlanner {
                 : "";
         if (keyExchange) {
             return new Plan(action(ActionKind.MIGRATE_KEY_EXCHANGE, Priority.HIGH, deadline, deadlineReference, true),
-                    "Key-exchange fix. This certificate's key is used for key exchange (keyEncipherment or "
-                            + "keyAgreement), so traffic recorded today can be decrypted once a quantum computer "
+                    "Key-exchange fix. "
+                            + (usageUnknown
+                                    ? "This certificate's key usage is not recorded, so its key may be used for key "
+                                            + "exchange; until you know it is not, treat it as such: traffic recorded "
+                                            + "today could be decrypted once a quantum computer "
+                                    : "This certificate's key is used for key exchange (keyEncipherment or "
+                                            + "keyAgreement), so traffic recorded today can be decrypted once a "
+                                            + "quantum computer ")
                             + "exists (Harvest Now Decrypt Later). Move the connection's key establishment to ML-KEM: "
                             + "offer the hybrid X25519MLKEM768 group in TLS 1.3 and turn off RSA key transport. Then "
                             + "reissue the certificate with a signature-only key usage. The algorithm is " + timeline

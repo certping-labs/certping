@@ -62,7 +62,7 @@ public class PqcReadinessController {
             @Parameter(description = "json (default) or csv") @RequestParam(required = false) String format) {
         if (format != null && !format.isBlank() && !"json".equalsIgnoreCase(format.trim())) {
             // format=csv (lower case) is routed to exportCsv; anything else is not a format.
-            throw new BadRequestException("Invalid format: want json or csv");
+            throw new BadRequestException("Invalid format: use format=json or format=csv (lower case)");
         }
         Long organizationId = OrgResolver.fromJwt();
         log.info("Generating PQC readiness summary for organization: {}", organizationId);

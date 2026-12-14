@@ -84,7 +84,8 @@ public class PqcReadinessService {
     /** Rows read per query while the CSV export walks the list. */
     static final int CSV_PAGE_SIZE = 500;
     /** The managed rows' order in the CSV, the list's default order. */
-    private static final Sort CSV_ORDER = Sort.by(Sort.Direction.DESC, "createdAt");
+    private static final Sort CSV_ORDER =
+            Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"));
 
     /**
      * The CSV export's columns. Columns are only ever appended, so a spreadsheet built on an older export keeps
@@ -393,7 +394,9 @@ public class PqcReadinessService {
      * Harvest Now Decrypt Later attacks today, regardless of deprecation timeline.
      */
     public HndlRisk resolveHndlRisk(String keyUsage) {
-        if (keyUsage == null || keyUsage.isBlank()) return HndlRisk.UNKNOWN;
+        // No usage recorded, or an empty list (an IoT certificate without the extension, which X.509 leaves
+        // unrestricted): unknown, not signature-only.
+        if (keyUsage == null || keyUsage.replaceAll("[\\[\\]\\s]", "").isEmpty()) return HndlRisk.UNKNOWN;
         String ku = keyUsage.toUpperCase();
         if (ku.contains("KEYENCIPHERMENT") || ku.contains("KEY_ENCIPHERMENT")
                 || ku.contains("KEYAGREEMENT") || ku.contains("KEY_AGREEMENT")) {

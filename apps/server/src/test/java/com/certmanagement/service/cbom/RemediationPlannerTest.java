@@ -35,7 +35,7 @@ class RemediationPlannerTest {
         // status,          finding,             hndl,    kind,                 priority, deadline,   federal
         "DEPRECATED_2030,  NONE,                HIGH,    MIGRATE_KEY_EXCHANGE, HIGH,     2030-12-31, 2030-12-31",
         "DEPRECATED_2030,  NONE,                LOW,     MIGRATE_SIGNATURE,    MEDIUM,   2030-12-31, 2031-12-31",
-        "DEPRECATED_2030,  NONE,                UNKNOWN, MIGRATE_SIGNATURE,    MEDIUM,   2030-12-31, 2031-12-31",
+        "DEPRECATED_2030,  NONE,                UNKNOWN, MIGRATE_KEY_EXCHANGE, HIGH,     2030-12-31, 2030-12-31",
         "DEPRECATED_2030,  KEY_SIZE_UNKNOWN,    HIGH,    MIGRATE_KEY_EXCHANGE, HIGH,     2030-12-31, 2030-12-31",
         "DEPRECATED_2030,  CLASSICAL_SIGNATURE, HIGH,    MIGRATE_SIGNATURE,    MEDIUM,   2030-12-31, 2031-12-31",
         "DISALLOWED_NOW,   WEAK_KEY,            LOW,     REPLACE_NOW,          CRITICAL, ,           2031-12-31",
@@ -54,6 +54,15 @@ class RemediationPlannerTest {
         assertThat(action.priority()).isEqualTo(priority);
         assertThat(action.deadline()).isEqualTo(deadline);
         assertThat(action.federalDeadline()).isEqualTo(federal);
+    }
+
+    @Test
+    void aKeyWhoseUsageIsNotRecordedIsPlannedAsExposedAndSaysSo() {
+        String advice = planner.plan(classification(QuantumStatus.DEPRECATED_2030, Finding.NONE), HndlRisk.UNKNOWN)
+                .advice();
+
+        assertThat(advice).startsWith("Key-exchange fix.").contains("key usage is not recorded")
+                .doesNotContain("nothing recorded today can be decrypted");
     }
 
     @Test
