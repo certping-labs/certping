@@ -54,12 +54,23 @@ class DiscoveredCertMapperKeyMetadataTest {
     }
 
     @Test
-    void aVersion2EntryWithoutMetadataClearsIt() {
+    void aVersion2EntryThatCouldNotReadTheLeafKeepsTheStoredMetadataOfTheSameCertificate() {
         DiscoveredCertEntity stored = map(null, entry("01", ML_DSA_65), CertDiscoveryResponse.KEY_METADATA_VERSION);
 
-        DiscoveredCertEntity unparsable = map(stored, entry("01", null), CertDiscoveryResponse.KEY_METADATA_VERSION);
+        DiscoveredCertEntity unread = map(stored, entry("01", null), CertDiscoveryResponse.KEY_METADATA_VERSION);
 
-        assertThat(unparsable.getPublicKeyAlgorithmOid()).isNull();
+        assertThat(unread.getPublicKeyAlgorithmOid()).isEqualTo(ML_DSA_65);
+        assertThat(unread.getPublicKeyParameterSet()).isEqualTo("ML-DSA-65");
+    }
+
+    @Test
+    void aVersion2EntryWithoutMetadataForAnotherCertificateClearsIt() {
+        DiscoveredCertEntity stored = map(null, entry("01", ML_DSA_65), CertDiscoveryResponse.KEY_METADATA_VERSION);
+
+        DiscoveredCertEntity replaced = map(stored, entry("02", null), CertDiscoveryResponse.KEY_METADATA_VERSION);
+
+        assertThat(replaced.getPublicKeyAlgorithmOid()).isNull();
+        assertThat(replaced.getPublicKeyParameterSet()).isNull();
     }
 
     @Test

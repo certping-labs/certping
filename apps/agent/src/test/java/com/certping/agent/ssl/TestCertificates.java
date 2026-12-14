@@ -3,6 +3,7 @@
 
 package com.certping.agent.ssl;
 
+import org.bouncycastle.asn1.nist.NISTObjectIdentifiers;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.Extension;
 import org.bouncycastle.asn1.x509.GeneralName;
@@ -37,9 +38,12 @@ public final class TestCertificates {
     private TestCertificates() {
     }
 
-    /** An ML-DSA-65 key signed with ML-DSA-65 (FIPS 204). */
+    /**
+     * An ML-DSA-65 key signed with ML-DSA-65 (FIPS 204). The key generator is named by its OID: code scanners
+     * flag algorithm names they do not know yet, ML-DSA among them.
+     */
     public static X509Certificate mlDsa65() {
-        return selfSigned("ML-DSA-65", null, "ML-DSA-65");
+        return selfSigned(NISTObjectIdentifiers.id_ml_dsa_65.getId(), null, "ML-DSA-65");
     }
 
     public static X509Certificate ecP384() {

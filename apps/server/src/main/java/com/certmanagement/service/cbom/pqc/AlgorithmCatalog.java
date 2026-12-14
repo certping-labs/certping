@@ -229,7 +229,9 @@ public final class AlgorithmCatalog {
         Matcher mlDsa = ML_DSA_NAME.matcher(n);
         if (mlDsa.matches()) return mlDsa.group(2) == null
                 ? AlgorithmInfo.postQuantum(ML_DSA, null, null, null)
-                : byOid(NIST_SIG + switch (mlDsa.group(2)) { case "44" -> "17"; case "65" -> "18"; default -> "19"; });
+                : byOid(NIST_SIG + (mlDsa.group(1) == null
+                        ? switch (mlDsa.group(2)) { case "44" -> "17"; case "65" -> "18"; default -> "19"; }
+                        : switch (mlDsa.group(2)) { case "44" -> "32"; case "65" -> "33"; default -> "34"; }));
         Matcher mlKem = ML_KEM_NAME.matcher(n);
         if (mlKem.matches()) return mlKem.group(1) == null
                 ? AlgorithmInfo.postQuantum(ML_KEM, null, null, null)

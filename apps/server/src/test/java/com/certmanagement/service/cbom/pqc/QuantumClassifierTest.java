@@ -161,6 +161,8 @@ class QuantumClassifierTest {
         assertThat(AlgorithmCatalog.byOid("2.16.840.1.101.3.4.3.22").classicalBits()).isEqualTo(192);
         assertThat(AlgorithmCatalog.byOid("2.16.840.1.101.3.4.3.46").parameterSet()).isEqualTo("HashSLH-DSA-SHAKE-256f");
         assertThat(AlgorithmCatalog.byName("SLH-DSA-SHA2-192s").nistCategory()).isEqualTo(3);
+        assertThat(AlgorithmCatalog.byName("HashML-DSA-65").parameterSet()).isEqualTo("HashML-DSA-65");
+        assertThat(AlgorithmCatalog.byName("ML-DSA-65").parameterSet()).isEqualTo("ML-DSA-65");
         assertThat(AlgorithmCatalog.byOid("2.16.840.1.101.3.4.4.3").parameterSet()).isEqualTo("ML-KEM-1024");
         assertThat(AlgorithmCatalog.byOid("2.16.840.1.114027.80.9.1.12").nistCategory()).isEqualTo(5);
         assertThat(AlgorithmCatalog.byOid("1.2.840.113549.1.1.1").nistCategory()).isZero();

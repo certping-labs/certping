@@ -62,13 +62,15 @@ public class DiscoveredCertMapper {
 
     /**
      * Sets the key metadata an agent of {@link CertDiscoveryResponse#KEY_METADATA_VERSION} or later sends.
-     * An older agent sends none: the stored values are kept while the row still holds the same certificate
+     * When an entry has none (an older agent, or a newer one that could not read the leaf this time, such as a
+     * throttled ACM GetCertificate) the stored values are kept while the row still holds the same certificate
      * (same serial), and cleared when it holds another one, so they never describe the wrong certificate.
      * Must run before the serial number is updated.
      */
     private void applyKeyMetadata(DiscoveredCertEntity entity, DiscoveredCertEntry entry, Integer messageVersion) {
         boolean carriesKeyMetadata = messageVersion != null
-                && messageVersion >= CertDiscoveryResponse.KEY_METADATA_VERSION;
+                && messageVersion >= CertDiscoveryResponse.KEY_METADATA_VERSION
+                && entry.getPublicKeyAlgorithmOid() != null;
         if (!carriesKeyMetadata && Objects.equals(
                 DiscoveryService.normalizeSerial(entity.getSerialNumber()),
                 DiscoveryService.normalizeSerial(entry.getSerialNumber()))) {
