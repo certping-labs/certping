@@ -18,14 +18,14 @@ import java.security.SecureRandom;
 import java.security.interfaces.ECPublicKey;
 import java.security.spec.ECGenParameterSpec;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
 /**
  * Asks a server whether it accepts the SecP256r1MLKEM768 or SecP384r1MLKEM1024 hybrid (RFC 10024) with a
  * hand-built TLS 1.3 ClientHello carrying a real key share for each, and reads the group the ServerHello's
- * key_share chose. A HelloRetryRequest names a group the server accepts, so it counts too. JSSE through
- * Java 25 offers neither group. Nothing is sent after the ServerHello, so the keys are never used.
+ * key_share chose. JSSE through Java 25 offers neither group. Nothing is sent after the ServerHello, so the keys are never used.
  */
 final class RawHybridHello {
 
@@ -77,6 +77,9 @@ final class RawHybridHello {
             0x0403, 0x0503, 0x0603, 0x0804, 0x0805, 0x0806, 0x0807, 0x0808, 0x0401, 0x0501, 0x0601};
     private static final int TLS_1_2 = 0x0303;
     private static final int TLS_1_3 = 0x0304;
+    /** RFC 8446 4.1.3: the random of a HelloRetryRequest. */
+    private static final byte[] RETRY_RANDOM = HexFormat.of().parseHex(
+            "cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c");
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private RawHybridHello() {
@@ -170,7 +173,9 @@ final class RawHybridHello {
         }
         try {
             ByteBuffer message = ByteBuffer.wrap(bytes, 4, length);
-            skip(message, 2 + 32); // legacy_version, random
+            skip(message, 2); // legacy_version
+            byte[] random = new byte[32];
+            message.get(random);
             skip(message, message.get() & 0xFF);
             int suite = message.getShort() & 0xFFFF;
             message.get(); // compression
@@ -194,6 +199,11 @@ final class RawHybridHello {
             }
             for (Group group : offered) {
                 if (chosen != null && chosen == group.code) {
+                    // The hello already carries a share for every offered group, so a retry asking for one of
+                    // them breaks the protocol and says nothing about what the server accepts.
+                    if (Arrays.equals(random, RETRY_RANDOM)) {
+                        return Answer.NOT_TLS;
+                    }
                     return new Answer(Acceptance.ACCEPTED, group, SUITES.getOrDefault(suite, String.format("0x%04X", suite)));
                 }
             }

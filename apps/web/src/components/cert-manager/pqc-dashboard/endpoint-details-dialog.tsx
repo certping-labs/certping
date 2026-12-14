@@ -327,11 +327,13 @@ function HistoryTable({ history }: { history: EndpointHistoryEntry[] }) {
                 {entry.tlsVersion?.replace(/^TLS\s*/i, "") ?? "-"}
               </td>
               <td className="px-3 py-2">
-                {entry.postQuantumKeyExchange
-                  ? (entry.keyExchange ?? UNNAMED_HYBRID)
-                  : entry.postQuantumKeyExchange === false
-                    ? "Classical"
-                    : "Not tested"}
+                {entry.keyExchange
+                  ? entry.keyExchange
+                  : entry.postQuantumKeyExchange
+                    ? UNNAMED_HYBRID
+                    : entry.postQuantumKeyExchange === false
+                      ? "Classical"
+                      : "Not tested"}
               </td>
               <td className="px-3 py-2 tabular-nums">
                 {entry.grade

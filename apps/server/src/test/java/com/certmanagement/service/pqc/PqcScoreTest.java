@@ -446,11 +446,22 @@ class PqcScoreTest {
 
         assertThat(PqcScore.postQuantum(probed)).isTrue();
         assertThat(PqcScore.keyExchangeGroup(probed)).isEqualTo("SecP256r1MLKEM768");
-        assertThat(scored.score()).isEqualTo(100);
+        assertThat(scored.score()).isEqualTo(95);
         assertThat(scored.gradeCap()).isNull();
         assertThat(check(scored, CheckId.PQ_KEY_EXCHANGE).detail()).contains("refused X25519MLKEM768");
+        assertThat(check(scored, CheckId.PQ_GROUPS)).extracting(Check::status, Check::points)
+                .containsExactly(CheckStatus.WARN, 0);
         assertThat(check(scored, CheckId.PQ_GROUPS).detail()).contains("refused X25519MLKEM768")
                 .doesNotContain("protected too");
+    }
+
+    @Test
+    void aSecPOnlyServer_scoresTheSameAsAnX25519OnlyServer() {
+        Scored secpOnly = PqcScore.score(perfect().pqKeyExchange("REFUSED").otherPqGroup("SecP384r1MLKEM1024").build(), NOW);
+        Scored x25519Only = PqcScore.score(perfect().otherPqGroups("REFUSED").build(), NOW);
+
+        assertThat(secpOnly.score()).isEqualTo(x25519Only.score()).isEqualTo(95);
+        assertThat(secpOnly.grade()).isEqualTo(x25519Only.grade());
     }
 
     @Test

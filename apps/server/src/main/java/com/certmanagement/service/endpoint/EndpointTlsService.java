@@ -392,9 +392,12 @@ public class EndpointTlsService {
         return check.build();
     }
 
-    /** By the rule that names the hybrid: true when one is named, false when X25519MLKEM768 was refused, else null. */
+    /**
+     * Whether the server accepted X25519MLKEM768, the hybrid browsers use: null when not tested. The other
+     * hybrids do not count here, since harvest-now-decrypt-later exposure is rated from this column.
+     */
     static Boolean postQuantumKeyExchange(Result result) {
-        if (PqcScore.postQuantum(result)) {
+        if (PqcScore.ACCEPTED.equals(result.getPqKeyExchange())) {
             return true;
         }
         return PqcScore.REFUSED.equals(result.getPqKeyExchange()) ? Boolean.FALSE : null;

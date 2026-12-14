@@ -541,9 +541,14 @@ describe("EndpointReadiness", () => {
         lastCheck: {
           ...hybridDetail.lastCheck,
           keyExchange: "SecP256r1MLKEM768",
+          postQuantumKeyExchange: false,
         },
         history: [
-          { ...hybridDetail.history[0], keyExchange: "SecP256r1MLKEM768" },
+          {
+            ...hybridDetail.history[0],
+            keyExchange: "SecP256r1MLKEM768",
+            postQuantumKeyExchange: false,
+          },
         ],
       });
       renderView();

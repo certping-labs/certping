@@ -31,6 +31,7 @@ import java.security.spec.ECPublicKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.time.Clock;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +43,8 @@ class RawHybridHelloTest {
 
     private static final List<Group> BOTH = List.of(Group.values());
     private static final int TLS_1_3 = 0x0304;
+    private static final byte[] HELLO_RETRY_RANDOM = HexFormat.of().parseHex(
+            "cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c");
 
     @Test
     void theClientHelloOffersOnlyTheTwoHybridsWithAShareForEach() throws Exception {
@@ -75,11 +78,11 @@ class RawHybridHelloTest {
     }
 
     @Test
-    void aHelloRetryRequestForAnOfferedGroupIsAcceptance() throws IOException {
+    void aHelloRetryRequestForAGroupThatAlreadyHadAShareIsNotTested() throws IOException {
         RawHybridHello.Answer answer = RawHybridHello.read(stream(serverHello(0x1301, TLS_1_3, 0x11EB, 0)), BOTH);
 
-        assertThat(answer.acceptance()).isEqualTo(Acceptance.ACCEPTED);
-        assertThat(answer.group()).isEqualTo(Group.SECP256R1_MLKEM768);
+        assertThat(answer.acceptance()).isEqualTo(Acceptance.NOT_TESTED);
+        assertThat(answer.group()).isNull();
     }
 
     @Test
@@ -243,7 +246,7 @@ class RawHybridHelloTest {
 
     /**
      * A ServerHello choosing {@code suite}; with {@code version} 0 it has no supported_versions (TLS 1.2), and
-     * with {@code shareLength} 0 its key_share holds only the group, as a HelloRetryRequest's does.
+     * with {@code shareLength} 0 it is a HelloRetryRequest, whose key_share holds only the group.
      */
     private static byte[] serverHello(int suite, int version, int group, int shareLength) {
         ByteArrayOutputStream extensions = new ByteArrayOutputStream();
@@ -261,7 +264,7 @@ class RawHybridHelloTest {
         }
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         u16(body, 0x0303);
-        body.writeBytes(new byte[32]);
+        body.writeBytes(shareLength == 0 && version != 0 ? HELLO_RETRY_RANDOM : new byte[32]);
         body.write(32);
         body.writeBytes(new byte[32]);
         u16(body, suite);

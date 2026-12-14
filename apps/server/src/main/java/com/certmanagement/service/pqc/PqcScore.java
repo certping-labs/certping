@@ -34,9 +34,11 @@ import java.util.stream.Collectors;
  * ({@code otherPqGroup}). Certificates come leaf first as the server sent them, with one {@code chainTrust} for
  * name and chain.
  *
- * <p>One grading difference: a chain the agent reports as {@code PRIVATE_CA} (it reaches only a root the operator
- * added) is warned about but not capped, and the browser rules for CA keys and lifetimes are not applied. The
- * hosted check sees only public hosts, so it has no such state.
+ * <p>Two grading differences. A chain the agent reports as {@code PRIVATE_CA} (it reaches only a root the operator
+ * added) is warned about but not capped, and the browser rules for CA keys and lifetimes are not applied; the
+ * hosted check sees only public hosts, so it has no such state. And a server that accepts SecP256r1MLKEM768 or
+ * SecP384r1MLKEM1024 but refuses X25519MLKEM768 is credited with a post-quantum key exchange, though not with
+ * the other-hybrids points, so it never outscores one that accepts only X25519MLKEM768.
  */
 public final class PqcScore {
 
@@ -209,8 +211,8 @@ public final class PqcScore {
 
         static Rated pqGroups(Result p) {
             if (ACCEPTED.equals(p.getOtherPqGroups()) && REFUSED.equals(p.getPqKeyExchange())) {
-                return Rated.full(CheckId.PQ_GROUPS, "The server accepts " + otherGroup(p) + " but refused " + HYBRID
-                        + ", the hybrid browsers offer.", otherGroup(p));
+                return Rated.of(CheckId.PQ_GROUPS, CheckStatus.WARN, 0, "The server accepts " + otherGroup(p)
+                        + " but refused " + HYBRID + ", the hybrid browsers offer.", otherGroup(p));
             }
             if (ACCEPTED.equals(p.getOtherPqGroups())) {
                 return Rated.full(CheckId.PQ_GROUPS, "The server accepts " + otherGroup(p)

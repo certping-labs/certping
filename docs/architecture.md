@@ -757,7 +757,9 @@ Each result is scored with `pqc-score-v1`, the method of the certping.com post-q
 checks, a score from 0 to 100 and a grade from A+ to F. It differs in two ways: the private CA state
 above, which the hosted check, seeing only public hosts, does not have, and a server that accepts
 SecP256r1MLKEM768 or SecP384r1MLKEM1024 but not X25519MLKEM768 is credited with a post-quantum key
-exchange. That key exchange is worth the
+exchange, though not with the other-hybrids points, so it never scores above a server that accepts only
+X25519MLKEM768. The endpoint's post-quantum flag, which the summary counts and the harvest-now-decrypt-later
+rating reads, means X25519MLKEM768 only, the hybrid browsers use. That key exchange is worth the
 most, and the A grades need it. The certificate keeps its NIST IR 8547 status: under the
 final report every classical key, P-384 and RSA 2048 alike, is `DEPRECATED_2030`. A leaf key of ECDSA P-384 or RSA 3072 bits or more also
 gets a note that NSA's interim CNSA 1.0 approves it for now; it is classical, not post-quantum.
