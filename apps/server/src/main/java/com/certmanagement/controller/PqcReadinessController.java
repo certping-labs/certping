@@ -11,7 +11,6 @@ import com.certmanagement.constants.Paths;
 import com.certmanagement.dto.pqc.PqcReadinessReport;
 import com.certmanagement.dto.pqc.PqcReadinessReport.CertDetail;
 import com.certmanagement.dto.pqc.PqcReadinessReport.QuantumStatus;
-import com.certmanagement.exception.BadRequestException;
 import com.certmanagement.security.OrgResolver;
 import com.certmanagement.service.cbom.PqcReadinessService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -59,11 +58,9 @@ public class PqcReadinessController {
                description = "JSON by default (format=json). format=csv exports every certificate of the list "
                            + "instead, each with its action, deadline and priority.")
     public ResponseEntity<PqcReadinessReport> getPqcReadiness(
-            @Parameter(description = "json (default) or csv") @RequestParam(required = false) String format) {
-        if (format != null && !format.isBlank() && !"json".equalsIgnoreCase(format.trim())) {
-            // format=csv (lower case) is routed to exportCsv; anything else is not a format.
-            throw new BadRequestException("Invalid format: use format=json or format=csv (lower case)");
-        }
+            @Parameter(description = "json (default) or csv (lower case)") @RequestParam(required = false)
+            String format) {
+        // format=csv is routed to exportCsv. Any other value gets the JSON, as before format existed.
         Long organizationId = OrgResolver.fromJwt();
         log.info("Generating PQC readiness summary for organization: {}", organizationId);
         return ResponseEntity.ok(pqcReadinessService.summary(organizationId));

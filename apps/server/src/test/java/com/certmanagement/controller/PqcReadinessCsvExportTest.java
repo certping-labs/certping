@@ -156,7 +156,7 @@ class PqcReadinessCsvExportTest {
     }
 
     @Test
-    void formatCsvIsRoutedToTheExportAndOtherFormatsAreRefused() throws Exception {
+    void formatCsvIsRoutedToTheExportAndEveryOtherValueGetsTheJson() throws Exception {
         PqcReadinessService plain = mock(PqcReadinessService.class);
         when(plain.summary(ORG_ID)).thenReturn(EMPTY);
         JsonMapper json = JsonMapper.builder().build();
@@ -176,7 +176,9 @@ class PqcReadinessCsvExportTest {
         mvc.perform(get("/api/v1/pqc-readiness").param("format", "json"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("application/json"));
+        // Unknown values keep the pre-CSV behaviour (JSON), so the change stays additive.
         mvc.perform(get("/api/v1/pqc-readiness").param("format", "xml"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("application/json"));
     }
 }
