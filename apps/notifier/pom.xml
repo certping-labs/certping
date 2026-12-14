@@ -58,7 +58,7 @@
 
     <properties>
         <java.version>25</java.version>
-        <azure.core.version>1.61.0</azure.core.version>
+        <azure.core.version>1.62.0</azure.core.version>
         <azure.communication.email.version>1.2.1</azure.communication.email.version>
         <lombok.version>1.18.48</lombok.version>
         <jacoco.version>0.8.16</jacoco.version>
@@ -265,7 +265,7 @@
             <plugin>
                 <groupId>io.github.ascopes</groupId>
                 <artifactId>protobuf-maven-plugin</artifactId>
-                <version>5.1.12</version>
+                <version>5.1.13</version>
                 <configuration>
                     <protoc kind="binary-maven">
                         <version>${protoc.version}</version>
