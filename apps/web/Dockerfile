@@ -66,7 +66,7 @@ RUN set -eux; \
 # Hardened runtime (UBI):
 # - Uses Red Hat UBI Node.js 24 image that is redistributable for enterprise delivery.
 # - Pin to scanned digest for reproducibility/compliance traceability.
-FROM registry.access.redhat.com/ubi10/nodejs-24@sha256:f215dc44377a1f0a659969b72690e88d8b42b19827423eaa3960b0064c69ac8c AS runner
+FROM registry.access.redhat.com/ubi10/nodejs-24@sha256:e09e568288836e65b089c442df45c59b06394d1dec2ab6512d832199e4738fac AS runner
 WORKDIR /app
 
 # Remove SSH client tooling from the runtime image to reduce attack surface.
