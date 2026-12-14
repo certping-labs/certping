@@ -3,8 +3,10 @@
 
 package com.certmanagement.iot.certificate;
 
+import com.certmanagement.service.cbom.CertificateInventoryEntityListener;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -22,6 +24,8 @@ import java.time.OffsetDateTime;
 @Entity
 @DynamicUpdate
 @Table(name = "iot_device_certificate")
+// IoT certificates count in the PQC readiness summary, cached per organization.
+@EntityListeners(CertificateInventoryEntityListener.class)
 @Data
 @Builder
 @NoArgsConstructor

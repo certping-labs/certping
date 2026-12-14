@@ -80,8 +80,10 @@ public record PqcReadinessReport(Summary summary, List<AlgorithmGroup> algorithm
      * @param disallowedYear    year NIST disallows this algorithm (null when none applies)
      * @param complianceRef     reference standard driving this classification
      * @param remediationAdvice actionable plain-English migration advice
-     * @param source            MANAGED (issued through CertPing; certificateXref is its xref) or DISCOVERED
-     *                          (found by discovery; certificateXref is the resource id where it was found)
+     * @param source            MANAGED (issued through CertPing; certificateXref is its xref), DISCOVERED
+     *                          (found by discovery; certificateXref is the resource id where it was found) or IOT
+     *                          (an IoT device certificate; certificateXref is its xref)
+     * @param action            what to do about this certificate, by when, and how urgently
      */
     public record CertDetail(
             String certificateXref,
@@ -96,8 +98,59 @@ public record PqcReadinessReport(Summary summary, List<AlgorithmGroup> algorithm
             Integer disallowedYear,
             String complianceRef,
             String remediationAdvice,
-            String source
+            String source,
+            Action action
     ) {}
+
+    /**
+     * The fix one certificate needs. A certificate whose key is used for key exchange (keyEncipherment or
+     * keyAgreement) needs its key establishment moved to ML-KEM first: traffic recorded today can be decrypted
+     * later. One used only for signatures needs a post-quantum signature before the deadline.
+     *
+     * @param kind              the fix
+     * @param priority          how urgent it is, from the status and the exposure: key exchange is exposed now
+     * @param deadline          the date by which NIST IR 8547 wants it done (ISO-8601, the last day of the year
+     *                          after which the algorithm is deprecated or disallowed); null when nothing is due or
+     *                          it is due now (REPLACE_NOW)
+     * @param deadlineReference the rule behind {@code deadline}
+     * @param federalDeadline   the US federal date for the same fix (OMB M-26-15: post-quantum key establishment
+     *                          for high-value assets by 31 Dec 2030, post-quantum signatures by 31 Dec 2031); null
+     *                          when none applies
+     * @param federalReference  the rule behind {@code federalDeadline}
+     */
+    public record Action(
+            ActionKind kind,
+            Priority priority,
+            String deadline,
+            String deadlineReference,
+            String federalDeadline,
+            String federalReference
+    ) {}
+
+    /** The fix a certificate needs. */
+    public enum ActionKind {
+        /** A NIST-approved post-quantum certificate: nothing to do. */
+        NONE,
+        /** Already below NIST minimums (RSA under 2048 bits, DSA, MD5 or SHA-1): replace it now. */
+        REPLACE_NOW,
+        /** A quantum-vulnerable key used for key exchange: move key establishment to ML-KEM, then reissue. */
+        MIGRATE_KEY_EXCHANGE,
+        /** A quantum-vulnerable (or draft) signature: reissue with ML-DSA or SLH-DSA. */
+        MIGRATE_SIGNATURE,
+        /** A composite ML-DSA certificate: plan the pure ML-DSA one once clients support it. */
+        PLAN_PURE_PQC,
+        /** No algorithm recorded: reissue or rediscover it so it can be classified. */
+        COLLECT_METADATA
+    }
+
+    /** How urgent a fix is, most urgent first. */
+    public enum Priority {
+        CRITICAL,
+        HIGH,
+        MEDIUM,
+        LOW,
+        NONE
+    }
 
     /**
      * Quantum risk status under final NIST IR 8547 (October 2026).

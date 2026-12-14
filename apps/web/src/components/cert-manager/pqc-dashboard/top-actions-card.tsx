@@ -76,14 +76,7 @@ function buildTopActions(
       : [];
   return [
     ...urgent,
-    {
-      description: "Algorithms blocked by the 2035 milestone",
-      icon: SirenIcon,
-      label: "Review 2035 disallow queue",
-      status: "DISALLOWED_2035",
-      tone: "danger",
-      value: summary?.disallowed2035 ?? 0,
-    },
+    // By deadline: 2030 comes before 2035, so its queue is listed first.
     {
       description: "Migration required before the 2030 milestone",
       icon: WarningIcon,
@@ -91,6 +84,14 @@ function buildTopActions(
       status: "DEPRECATED_2030",
       tone: "warning",
       value: summary?.deprecated2030 ?? 0,
+    },
+    {
+      description: "Algorithms blocked by the 2035 milestone",
+      icon: SirenIcon,
+      label: "Review 2035 disallow queue",
+      status: "DISALLOWED_2035",
+      tone: "danger",
+      value: summary?.disallowed2035 ?? 0,
     },
     {
       description: "Public-key metadata needs classification",

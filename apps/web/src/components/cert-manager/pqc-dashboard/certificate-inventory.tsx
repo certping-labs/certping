@@ -15,6 +15,14 @@ import { pqcStatusCopy } from "./pqc-status";
 export const INVENTORY_PAGE_SIZES = [15, 30, 50, 100] as const;
 
 const EMPTY_PAGE: readonly PqcReadinessCertificate[] = [];
+const SOURCE_PREFIX: Record<
+  NonNullable<PqcReadinessCertificate["source"]>,
+  string
+> = {
+  MANAGED: "",
+  DISCOVERED: "Discovered: ",
+  IOT: "IoT device: ",
+};
 
 interface CertificateInventoryProps {
   page: SpringPage<PqcReadinessCertificate> | undefined;
@@ -50,7 +58,7 @@ export function CertificateInventory({
               {row.original.commonName || "Unknown name"}
             </p>
             <p className="font-mono text-xs text-muted-foreground">
-              {row.original.source === "DISCOVERED" ? "Discovered: " : ""}
+              {SOURCE_PREFIX[row.original.source ?? "MANAGED"]}
               {row.original.certificateXref}
             </p>
           </div>

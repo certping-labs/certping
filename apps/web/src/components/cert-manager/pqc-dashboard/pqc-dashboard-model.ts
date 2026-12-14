@@ -24,10 +24,14 @@ export interface StatusBreakdownItem {
   status: QuantumStatus;
 }
 
+/**
+ * Urgency when one algorithm has certificates of several statuses: the status whose deadline comes first wins.
+ * DEPRECATED_2030 is due before DISALLOWED_2035, so it ranks above it (as the server's classifier ranks them).
+ */
 const STATUS_PRIORITY: Record<QuantumStatus, number> = {
   DISALLOWED_NOW: 6,
-  DISALLOWED_2035: 5,
-  DEPRECATED_2030: 4,
+  DEPRECATED_2030: 5,
+  DISALLOWED_2035: 4,
   UNKNOWN: 3,
   PQC_DRAFT: 2,
   HYBRID_COMPOSITE: 1,

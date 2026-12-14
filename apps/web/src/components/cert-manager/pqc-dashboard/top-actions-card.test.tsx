@@ -83,4 +83,22 @@ describe("TopActionsCard", () => {
 
     expect(onReviewStatus).toHaveBeenCalledWith("DEPRECATED_2030");
   });
+
+  it("lists the 2030 queue before the 2035 queue, and keeps both", () => {
+    render(
+      <TopActionsCard
+        summary={{ ...SUMMARY, disallowed2035: 3 }}
+        onReviewStatus={jest.fn()}
+      />,
+    );
+
+    const labels = screen
+      .getAllByRole("button")
+      .map((button) => button.textContent ?? "");
+    const plan2030 = labels.findIndex((label) => /plan 2030/i.test(label));
+    const review2035 = labels.findIndex((label) => /review 2035/i.test(label));
+    expect(plan2030).toBeGreaterThanOrEqual(0);
+    expect(review2035).toBeGreaterThanOrEqual(0);
+    expect(plan2030).toBeLessThan(review2035);
+  });
 });

@@ -612,8 +612,11 @@ planning tool. It does not issue post-quantum or hybrid certificates. Its **Endp
 the TLS of your hosts ([Endpoint TLS checks](#endpoint-tls-checks)).
 
 The report counts the current certificate of each domain CertPing manages (a renewal replaces the
-one it renewed, it does not add to it) and every certificate discovery found that CertPing does not
-manage, once per serial number. Discovered certificates that are no longer present are left out.
+one it renewed, it does not add to it), every certificate discovery found that CertPing does not
+manage, once per serial number, and every IoT device certificate CertPing issued that is still in
+use (issued, not a CA certificate, not replaced by a renewal). Discovered certificates that are no
+longer present are left out. The certificate list shows each one with its source: `MANAGED`,
+`DISCOVERED` or `IOT`.
 
 The dates come from the final NIST IR 8547, *Transition to Post-Quantum Cryptography Standards*
 (October 2026, [csrc.nist.gov/pubs/ir/8547/final](https://csrc.nist.gov/pubs/ir/8547/final), PDF
@@ -646,6 +649,53 @@ deprecation, not a ban: a deprecated algorithm may still be used while you accep
 Certificates whose key usage includes key agreement or key encipherment are also flagged for
 harvest-now-decrypt-later risk, because traffic protected by them can be recorded today and
 decrypted later.
+
+#### Actions, deadlines and priority
+
+Each certificate in the list carries an `action`: what to do, by when, and how urgently. The fix
+depends on what the key is used for:
+
+| Action | When | Priority |
+| --- | --- | --- |
+| `REPLACE_NOW` | `DISALLOWED_NOW` | Critical |
+| `MIGRATE_KEY_EXCHANGE` (key-exchange fix: move key establishment to ML-KEM, for example the X25519MLKEM768 TLS group) | A classical key used for key agreement or key encipherment (high harvest-now-decrypt-later risk) | High |
+| `MIGRATE_SIGNATURE` (certificate signature fix: reissue with ML-DSA or SLH-DSA once your CA and clients support it) | A classical signature-only key, a classical issuer signature on a post-quantum key, or FN-DSA | Medium when deprecated after 2030, low for a 2035-only deadline or FN-DSA |
+| `COLLECT_METADATA` | `UNKNOWN`: no algorithm recorded | Medium |
+| `PLAN_PURE_PQC` | `HYBRID_COMPOSITE` | Low |
+| `NONE` | `PQC_COMPLIANT` | None |
+
+`deadline` is the NIST IR 8547 date (31 December of the year after which the algorithm is
+deprecated, or disallowed when there is no deprecation step), and `federalDeadline` the US federal
+one from OMB memorandum M-26-15: post-quantum key establishment for high-value assets by
+31 December 2030, post-quantum signatures by 31 December 2031. The remediation advice starts with
+the kind of fix ("Key-exchange fix." or "Certificate signature fix.").
+
+`GET /api/v1/pqc-readiness?format=csv` exports the whole list as CSV, one row per certificate with
+its source, status, action, priority, both deadlines and the advice. It needs the same permission
+as the report (`certificate:read`) and is recorded in the audit log's Access view as
+`access.pqc_readiness_exported`. Cells are escaped as in the audit-log export, so a value cannot
+run as a spreadsheet formula, and the `X-Pqc-Export-Rows` header carries the row count so a client
+can tell a file that ended short. On the dashboard it is **Export action list (CSV)**.
+
+#### CBOM contents
+
+`GET /api/v1/cbom` is CycloneDX 1.6 JSON, with a random `serialNumber` (`urn:uuid:`) on each
+download, and describes the same certificates the report counts, plus the endpoints:
+
+- a `certificate` asset for each certificate (managed, discovered, IoT), with its subject, issuer,
+  validity, SHA-256 fingerprint and `certping:*` properties such as its source and quantum status;
+- a `related-crypto-material` asset of type `public-key` for its key, which the certificate points
+  to with `subjectPublicKeyRef`;
+- separate `algorithm` assets for the signature (for example `SHA256withRSA`, `ML-DSA-65`) and for
+  the public key (`RSA-2048`, `ECDSA-P-256` with its curve, `ML-KEM-768`), shared by every
+  certificate that uses them, with their primitive and NIST quantum security level from the
+  classifier's catalog;
+- a `protocol` asset (TLS) for each endpoint whose latest check completed a handshake: its TLS
+  version, cipher suites and the post-quantum key exchange groups it accepted, each group an
+  `algorithm` asset;
+- `dependencies` linking each certificate to its signature algorithm and public key, each key to
+  its algorithm, and each protocol to its groups and to the certificate it served, when CertPing
+  knows that certificate.
 
 #### Endpoint TLS checks
 

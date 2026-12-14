@@ -15,21 +15,25 @@ import org.cyclonedx.model.Component;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 
 /**
- * Writes a CycloneDX 1.6 JSON document whose {@code components} array is produced one
- * {@link Component} at a time through the library's own version-aware mapper, so the output
- * matches {@link BomJsonGenerator#toJsonString()} without holding every component in memory.
+ * Writes a CycloneDX 1.6 JSON document whose {@code components} array, then {@code dependencies}
+ * array, are produced one {@link Component} and one dependency at a time (components through the
+ * library's own version-aware mapper), so the output matches {@link BomJsonGenerator#toJsonString()}
+ * without holding every component in memory.
  * The document is only well-formed once {@link #finish()} has run: a failure part-way through
  * leaves the output visibly truncated instead of a valid document with missing components.
  */
 final class CycloneDxJsonWriter extends BomJsonGenerator implements AutoCloseable {
 
     private static final String COMPONENTS = "components";
+    private static final String DEPENDENCIES = "dependencies";
 
     private final JsonGenerator generator;
     private final ObjectWriter componentWriter;
+    private boolean inDependencies;
 
     CycloneDxJsonWriter(Bom envelope, OutputStream out) throws IOException {
         super(envelope, Version.VERSION_16);
@@ -43,7 +47,7 @@ final class CycloneDxJsonWriter extends BomJsonGenerator implements AutoCloseabl
         generator.writeStartObject();
         for (Iterator<Map.Entry<String, JsonNode>> fields = head.properties().iterator(); fields.hasNext(); ) {
             Map.Entry<String, JsonNode> field = fields.next();
-            if (!COMPONENTS.equals(field.getKey())) {
+            if (!COMPONENTS.equals(field.getKey()) && !DEPENDENCIES.equals(field.getKey())) {
                 generator.writeFieldName(field.getKey());
                 generator.writeTree(field.getValue());
             }
@@ -52,10 +56,38 @@ final class CycloneDxJsonWriter extends BomJsonGenerator implements AutoCloseabl
     }
 
     void write(Component component) throws IOException {
+        if (inDependencies) {
+            throw new IllegalStateException("components are written before the dependencies");
+        }
         componentWriter.writeValue(generator, component);
     }
 
+    /** Closes {@code components} and opens {@code dependencies}; components cannot follow. */
+    void startDependencies() throws IOException {
+        generator.writeEndArray();
+        generator.writeArrayFieldStart(DEPENDENCIES);
+        inDependencies = true;
+    }
+
+    /** One {@code {"ref": ..., "dependsOn": [...]}} entry, as the 1.6 schema has it. */
+    void writeDependency(String ref, List<String> dependsOn) throws IOException {
+        if (!inDependencies) {
+            throw new IllegalStateException("startDependencies() first");
+        }
+        generator.writeStartObject();
+        generator.writeStringField("ref", ref);
+        generator.writeArrayFieldStart("dependsOn");
+        for (String target : dependsOn) {
+            generator.writeString(target);
+        }
+        generator.writeEndArray();
+        generator.writeEndObject();
+    }
+
     void finish() throws IOException {
+        if (!inDependencies) {
+            startDependencies();
+        }
         generator.writeEndArray();
         generator.writeEndObject();
     }

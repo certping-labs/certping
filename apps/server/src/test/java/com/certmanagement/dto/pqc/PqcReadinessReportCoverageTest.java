@@ -27,7 +27,9 @@ class PqcReadinessReportCoverageTest {
         var detail = new PqcReadinessReport.CertDetail(
                 "xref", "cn", "SHA256withRSA", "RSA", 2048, "P-256",
                 PqcReadinessReport.QuantumStatus.DEPRECATED_2030,
-                PqcReadinessReport.HndlRisk.HIGH, 2030, 2035, "NIST", "advice", "MANAGED");
+                PqcReadinessReport.HndlRisk.HIGH, 2030, 2035, "NIST", "advice", "MANAGED",
+                new PqcReadinessReport.Action(PqcReadinessReport.ActionKind.MIGRATE_KEY_EXCHANGE,
+                        PqcReadinessReport.Priority.HIGH, "2030-12-31", "IR 8547", "2030-12-31", "OMB M-26-15"));
         assertThat(detail.certificateXref()).isEqualTo("xref");
         assertThat(detail.commonName()).isEqualTo("cn");
         assertThat(detail.signatureAlgorithm()).isEqualTo("SHA256withRSA");
@@ -40,6 +42,8 @@ class PqcReadinessReportCoverageTest {
         assertThat(detail.disallowedYear()).isEqualTo(2035);
         assertThat(detail.complianceRef()).isEqualTo("NIST");
         assertThat(detail.remediationAdvice()).isEqualTo("advice");
+        assertThat(detail.action().kind()).isEqualTo(PqcReadinessReport.ActionKind.MIGRATE_KEY_EXCHANGE);
+        assertThat(detail.action().deadline()).isEqualTo("2030-12-31");
 
         var group = new PqcReadinessReport.AlgorithmGroup(
                 "RSA", 2048, null, PqcReadinessReport.QuantumStatus.DEPRECATED_2030, 2030, 2035, 3);

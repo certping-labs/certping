@@ -6,6 +6,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   getCbomDocument,
   getPqcReadinessCertificates,
+  getPqcReadinessCsv,
   getPqcReadinessReport,
 } from "@/lib/backend/cbom-pqc";
 import type { PqcReadinessCertificatesParams } from "@/types/cbom-pqc";
@@ -32,6 +33,13 @@ const DASHBOARD_QUERY_OPTIONS = {
 export function useCbomDownload() {
   return useMutation({
     mutationFn: getCbomDocument,
+    retry: false,
+  });
+}
+
+export function usePqcReadinessCsvDownload() {
+  return useMutation({
+    mutationFn: getPqcReadinessCsv,
     retry: false,
   });
 }

@@ -5,6 +5,7 @@ import React, { useState } from "react";
 import {
   DownloadSimpleIcon,
   FileCodeIcon,
+  FileCsvIcon,
 } from "@phosphor-icons/react/dist/ssr";
 
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useCbomDownload } from "@/hooks/use-cbom-pqc-dashboard";
+import {
+  useCbomDownload,
+  usePqcReadinessCsvDownload,
+} from "@/hooks/use-cbom-pqc-dashboard";
 import { saveBlob } from "@/lib/download";
 import type { CbomDocument } from "@/types/cbom-pqc";
 
@@ -30,8 +34,13 @@ interface CbomExportProps {
 export function CbomExport({ totalCertificates, isLoading }: CbomExportProps) {
   const [isOpen, setIsOpen] = useState(false);
   const cbom = useCbomDownload();
+  const csv = usePqcReadinessCsvDownload();
 
   const exportCbom = () => cbom.mutate(undefined, { onSuccess: saveCbom });
+  const exportCsv = () =>
+    csv.mutate(undefined, {
+      onSuccess: (file) => saveBlob(file.blob, file.fileName),
+    });
   const viewJson = () =>
     cbom.mutate(undefined, { onSuccess: () => setIsOpen(true) });
 
@@ -50,8 +59,23 @@ export function CbomExport({ totalCertificates, isLoading }: CbomExportProps) {
               The CBOM document could not be generated. Try again.
             </p>
           ) : null}
+          {csv.isError ? (
+            <p role="alert" className="mt-1 text-xs leading-5 text-destructive">
+              The action list could not be exported. Try again.
+            </p>
+          ) : null}
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={isLoading || csv.isPending}
+            isPending={csv.isPending}
+            onClick={exportCsv}
+          >
+            <FileCsvIcon aria-hidden="true" /> Export action list (CSV)
+          </Button>
           <Button
             type="button"
             size="sm"

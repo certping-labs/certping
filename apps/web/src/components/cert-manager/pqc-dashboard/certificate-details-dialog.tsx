@@ -10,8 +10,29 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { PqcReadinessCertificate } from "@/types/cbom-pqc";
+import type {
+  PqcActionKind,
+  PqcActionPriority,
+  PqcReadinessCertificate,
+} from "@/types/cbom-pqc";
 import { pqcStatusCopy } from "./pqc-status";
+
+const ACTION_LABELS: Record<PqcActionKind, string> = {
+  NONE: "No action",
+  REPLACE_NOW: "Replace now",
+  MIGRATE_KEY_EXCHANGE: "Key-exchange fix",
+  MIGRATE_SIGNATURE: "Certificate signature fix",
+  PLAN_PURE_PQC: "Plan pure PQC",
+  COLLECT_METADATA: "Collect key metadata",
+};
+
+const PRIORITY_LABELS: Record<PqcActionPriority, string> = {
+  CRITICAL: "critical priority",
+  HIGH: "high priority",
+  MEDIUM: "medium priority",
+  LOW: "low priority",
+  NONE: "no priority",
+};
 
 interface CertificateDetailsDialogProps {
   certificate: PqcReadinessCertificate | null;
@@ -58,7 +79,9 @@ export function CertificateDetailsDialog({
                 label={
                   certificate.source === "DISCOVERED"
                     ? "Discovered at"
-                    : "Certificate reference"
+                    : certificate.source === "IOT"
+                      ? "IoT device certificate"
+                      : "Certificate reference"
                 }
                 value={certificate.certificateXref}
                 mono
@@ -82,6 +105,31 @@ export function CertificateDetailsDialog({
                 label="Disallowed year"
                 value={certificate.disallowedYear?.toString() || "Not provided"}
               />
+              {certificate.action ? (
+                <>
+                  <Detail
+                    label="Action"
+                    value={`${ACTION_LABELS[certificate.action.kind]} · ${PRIORITY_LABELS[certificate.action.priority]}`}
+                  />
+                  <Detail
+                    label="NIST IR 8547 deadline"
+                    value={
+                      certificate.action.deadline ??
+                      (certificate.action.kind === "REPLACE_NOW"
+                        ? "Already disallowed"
+                        : "None")
+                    }
+                  />
+                  <Detail
+                    label="US federal deadline"
+                    value={
+                      certificate.action.federalDeadline
+                        ? `${certificate.action.federalDeadline} (${certificate.action.federalReference ?? "OMB M-26-15"})`
+                        : "None"
+                    }
+                  />
+                </>
+              ) : null}
             </dl>
             <div className="rounded-md border border-border bg-muted/30 p-4">
               <p className="text-[11px] font-semibold text-muted-foreground">

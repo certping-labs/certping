@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { apiClient, apiRoutes } from "@/lib/api";
+import { blobText } from "@/lib/backend/audit-trail";
+import { rethrowWithDecodedBlobError } from "@/lib/backend/common";
 import type {
   CbomDocument,
   PqcAlgorithmGroup,
@@ -39,6 +41,7 @@ interface PqcReadinessApiCertificate {
   complianceRef: string | null;
   remediationAdvice: string;
   source?: PqcReadinessCertificate["source"];
+  action?: PqcReadinessCertificate["action"];
 }
 
 interface PqcReadinessApiResponse {
@@ -56,6 +59,60 @@ export async function getCbomDocument(): Promise<CbomDocument> {
         ? parsed
         : JSON.stringify(parsed, null, 2) || "{}",
   };
+}
+
+const CSV_ROWS_HEADER = "x-pqc-export-rows";
+const CSV_ENDED_EARLY =
+  "The CSV export ended before every certificate was written. Try again.";
+
+export interface PqcReadinessCsv {
+  blob: Blob;
+  fileName: string;
+}
+
+/**
+ * The readiness list as CSV (`format=csv`): every certificate with its action,
+ * deadlines and priority. Refuses a file with fewer rows than the server
+ * announced in `X-Pqc-Export-Rows` (when the header is readable).
+ */
+export async function getPqcReadinessCsv(): Promise<PqcReadinessCsv> {
+  let response: { data: Blob; headers?: unknown };
+  try {
+    response = await apiClient.get<Blob>(apiRoutes.query.certs.pqcReadiness, {
+      params: { format: "csv" },
+      responseType: "blob",
+    });
+  } catch (error) {
+    return rethrowWithDecodedBlobError(error);
+  }
+  const raw = (response.headers as Record<string, unknown> | undefined)?.[
+    CSV_ROWS_HEADER
+  ];
+  const expected =
+    raw === undefined || raw === null || String(raw).trim() === ""
+      ? Number.NaN
+      : Number(raw);
+  if (Number.isFinite(expected)) {
+    const text = await blobText(response.data);
+    if (!text.endsWith("\n") || countCsvRows(text) !== expected) {
+      throw new Error(CSV_ENDED_EARLY);
+    }
+  }
+  return {
+    blob: response.data,
+    fileName: `certping-pqc-readiness-${new Date(Date.now()).toISOString().slice(0, 10)}.csv`,
+  };
+}
+
+/** Data rows of an RFC 4180 document: line breaks outside quotes, minus the header. */
+export function countCsvRows(text: string): number {
+  let quoted = false;
+  let lines = 0;
+  for (const char of text) {
+    if (char === '"') quoted = !quoted;
+    else if (char === "\n" && !quoted) lines += 1;
+  }
+  return Math.max(0, lines - 1);
 }
 
 export async function getPqcReadinessReport(): Promise<PqcReadinessReport> {
@@ -115,6 +172,7 @@ function toPqcReadinessCertificate(
     complianceRef: certificate.complianceRef ?? "",
     remediationAdvice: certificate.remediationAdvice,
     source: certificate.source,
+    action: certificate.action ?? null,
   };
 }
 

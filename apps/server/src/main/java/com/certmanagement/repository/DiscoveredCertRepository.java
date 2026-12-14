@@ -4,17 +4,22 @@
 package com.certmanagement.repository;
 
 import com.certmanagement.entity.DiscoveredCertEntity;
+import jakarta.persistence.QueryHint;
+import org.hibernate.jpa.HibernateHints;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
 import java.util.List;
+import java.time.OffsetDateTime;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 @Repository
 public interface DiscoveredCertRepository
@@ -104,4 +109,27 @@ public interface DiscoveredCertRepository
     long countPqcRowsByOrganizationId(
             @Param("organizationId") Long organizationId,
             @Param("keyAlgorithms") Collection<String> keyAlgorithms);
+
+    /** Everything a CBOM component is built from, for one discovered certificate. */
+    interface CbomDiscoveredRow extends PqcDiscoveredRow {
+        Long getId();
+        String getTargetType();
+        String getIssuer();
+        String getSerialNumber();
+        OffsetDateTime getNotBefore();
+        OffsetDateTime getNotAfter();
+        String getExtendedKeyUsage();
+    }
+
+    /**
+     * Scrolls the discovered certificates PQC readiness counts ({@link #PQC_ELIGIBLE}), for the CBOM. Must be
+     * consumed inside a read-only transaction and closed.
+     */
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "500"))
+    @Query("SELECT d.id AS id, d.resourceId AS resourceId, d.domain AS domain, d.subjectDn AS subjectDn, "
+            + PQC_DISCOVERED_COLUMNS + ", d.targetType AS targetType, d.issuer AS issuer, "
+            + "d.serialNumber AS serialNumber, d.notBefore AS notBefore, d.notAfter AS notAfter, "
+            + "d.extendedKeyUsage AS extendedKeyUsage "
+            + "FROM DiscoveredCertEntity d WHERE " + PQC_ELIGIBLE + " ORDER BY d.id")
+    Stream<CbomDiscoveredRow> streamCbomRowsByOrganizationId(@Param("organizationId") Long organizationId);
 }

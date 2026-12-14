@@ -68,7 +68,7 @@ class EndpointTlsServiceTest {
     @BeforeEach
     void setUp() {
         service = new EndpointTlsService(targets, checks, store,
-                new EndpointTlsViews(new PqcReadinessService(null, null), json), audit, new EndpointTlsProperties(),
+                new EndpointTlsViews(new PqcReadinessService(null, null, null), json), audit, new EndpointTlsProperties(),
                 publisher, orgTypes, agentTokens, mock(FeatureFlagService.class), Transactions.inline(), json,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         when(orgTypes.resolve(ORG)).thenReturn("B2B");

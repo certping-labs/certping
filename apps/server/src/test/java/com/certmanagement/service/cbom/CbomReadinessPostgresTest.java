@@ -1,0 +1,232 @@
+// Copyright Seaionl Inc. and CertPing contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.certmanagement.service.cbom;
+
+import com.certmanagement.dto.pqc.PqcReadinessReport;
+import com.certmanagement.dto.pqc.PqcReadinessReport.CertDetail;
+import com.certmanagement.dto.pqc.PqcReadinessReport.QuantumStatus;
+import org.cyclonedx.Version;
+import org.cyclonedx.model.Bom;
+import org.cyclonedx.model.Component;
+import org.cyclonedx.model.component.crypto.enums.AssetType;
+import org.cyclonedx.parsers.JsonParser;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.io.ByteArrayOutputStream;
+import java.io.StringWriter;
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The CBOM and the PQC readiness report on PostgreSQL after V1 to V4: the IoT queries (jsonb key usage), the
+ * endpoints' newest check (DISTINCT ON), the repeatable-read transaction the CBOM streams in, the CSV export, and
+ * proof 2 of CER-164: one certificate and one public-key component per certificate the report counts, plus a
+ * protocol asset per checked endpoint, in a document valid against the CycloneDX 1.6 schema.
+ */
+@Testcontainers(disabledWithoutDocker = true)
+@DataJpaTest(properties = {"spring.jpa.hibernate.ddl-auto=none", "spring.flyway.enabled=false"})
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Import({PqcReadinessService.class, CbomProjectionService.class, CbomReadinessPostgresTest.Beans.class})
+class CbomReadinessPostgresTest {
+
+    @Container
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+    }
+
+    @BeforeAll
+    static void migrate() {
+        Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .locations("classpath:db/migration").load().migrate();
+    }
+
+    @TestConfiguration
+    static class Beans {
+        @Bean
+        ObjectMapper objectMapper() {
+            return JsonMapper.builder().build();
+        }
+
+        @Bean
+        Clock clock() {
+            return Clock.systemUTC();
+        }
+    }
+
+    @Autowired private PqcReadinessService readiness;
+    @Autowired private CbomProjectionService cbom;
+    @Autowired private JdbcTemplate jdbc;
+
+    private long org;
+    private long source;
+    private int sequence;
+
+    @BeforeEach
+    void setUp() {
+        org = jdbc.queryForObject("""
+                INSERT INTO organizations (name, domain, slug, org_type, is_deleted)
+                VALUES ('Org ' || md5(random()::text), md5(random()::text) || '.test',
+                        'org-' || md5(random()::text), 'B2B', false)
+                RETURNING id
+                """, Long.class);
+        source = jdbc.queryForObject("""
+                INSERT INTO iot_device_source (source_xref, organization_id, provider, source_category,
+                    connection_profile_ref, display_name, first_advertised_at, last_advertised_at)
+                VALUES ('src_' || md5(random()::text), ?, 'INTUNE', 'ENDPOINT_MANAGEMENT', 'profile', 'Intune',
+                    now(), now())
+                RETURNING id
+                """, Long.class, org);
+    }
+
+    @Test
+    void theCbomDescribesExactlyWhatTheReportCountsAndValidates() throws Exception {
+        long domain = domain("a.example.com");
+        managed(domain, "RSA", 2048, "SHA256withRSA", "RENEW_SUCCESS", "2025-01-01");
+        String current = managed(domain, "EC", 256, "SHA256withECDSA", "ACTIVE", "2026-01-01");
+        String kex = managed(domain("b.example.com"), "RSA", 2048, "SHA256withRSA", "ACTIVE", "2026-01-01");
+        jdbc.update("INSERT INTO certificate_crypto_metadata (certificate_xref, curve_name, key_usage) VALUES (?, ?, ?)",
+                current, "secp256r1", "digitalSignature");
+        jdbc.update("INSERT INTO certificate_crypto_metadata (certificate_xref, key_usage) VALUES (?, ?)",
+                kex, "digitalSignature, keyEncipherment");
+        discovered("k8s/a", "EC-256", "AB01", null, "PRESENT");
+        discovered("k8s/b", "EC-256", "AB01", false, "PRESENT");
+        discovered("acm/managed", "RSA_2048", "CD02", true, "PRESENT");
+        discovered("acm/gone", "RSA_2048", "EF03", null, "MISSING");
+        iot("ISSUED", false, "NONE", "[\"digitalSignature\", \"keyEncipherment\"]");
+        iot("ISSUED", false, "RENEWED", "[\"digitalSignature\"]");
+        iot("REVOKED", false, "NONE", "[\"digitalSignature\"]");
+        iot("ISSUED", true, "NONE", "[\"keyCertSign\"]");
+        long endpoint = endpoint("a.example.com");
+        check(endpoint, "2026-12-01T00:00:00Z", "UNREACHABLE", "{\"outcome\":\"UNREACHABLE\"}");
+        check(endpoint, "2026-12-02T00:00:00Z", "HANDSHAKE_COMPLETED", """
+                {"outcome":"HANDSHAKE_COMPLETED","tlsVersion":"TLS 1.3","cipherSuite":"TLS_AES_256_GCM_SHA384",
+                 "pqKeyExchange":"ACCEPTED","otherPqGroups":"REFUSED","tls12":{"acceptance":"REFUSED"},
+                 "legacyTls":{"acceptance":"REFUSED"},"certificates":[]}
+                """);
+
+        PqcReadinessReport report = readiness.summary(org);
+        List<CertDetail> listed = readiness.certificates(org, null, PageRequest.of(0, 50)).getContent();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        cbom.writeCbom(org, out);
+
+        assertThat(new JsonParser().validate(out.toByteArray(), Version.VERSION_16)).isEmpty();
+        Bom bom = new JsonParser().parse(out.toByteArray());
+        assertThat(report.summary().total()).isEqualTo(4);
+        assertThat(report.summary().highHndlRisk()).isEqualTo(2);
+        assertThat(ofType(bom, AssetType.CERTIFICATE)).hasSize(report.summary().total());
+        assertThat(ofType(bom, AssetType.RELATED_CRYPTO_MATERIAL)).hasSize(report.summary().total());
+        assertThat(ofType(bom, AssetType.PROTOCOL)).singleElement().satisfies(protocol ->
+                assertThat(protocol.getCryptoProperties().getProtocolProperties().getVersion()).isEqualTo("1.3"));
+        assertThat(listed).extracting(CertDetail::source)
+                .containsExactly("MANAGED", "MANAGED", "DISCOVERED", "IOT");
+        Map<String, Long> sources = ofType(bom, AssetType.CERTIFICATE).stream()
+                .collect(Collectors.groupingBy(c -> property(c, "certping:source"), Collectors.counting()));
+        assertThat(sources).isEqualTo(Map.of("MANAGED", 2L, "DISCOVERED", 1L, "IOT", 1L));
+
+        assertThat(readiness.certificates(org, QuantumStatus.DEPRECATED_2030, PageRequest.of(0, 50))
+                .getTotalElements()).isEqualTo(4);
+        StringWriter csv = new StringWriter();
+        assertThat(readiness.writeCsv(org, csv, rows -> assertThat(rows).isEqualTo(4))).isEqualTo(4);
+        assertThat(csv.toString().lines()).hasSize(5);
+    }
+
+    private static List<Component> ofType(Bom bom, AssetType type) {
+        return bom.getComponents().stream().filter(c -> c.getCryptoProperties().getAssetType() == type).toList();
+    }
+
+    private static String property(Component component, String name) {
+        return component.getProperties().stream().filter(p -> name.equals(p.getName())).findFirst()
+                .map(p -> p.getValue()).orElse(null);
+    }
+
+    private long domain(String name) {
+        return jdbc.queryForObject("INSERT INTO user_domain_certificate (organization_id, domain) VALUES (?, ?) "
+                + "RETURNING id", Long.class, org, name);
+    }
+
+    private String managed(long domain, String algorithm, int keySize, String signature, String status, String day) {
+        String xref = "cert_" + org + "_" + (++sequence);
+        jdbc.update("""
+                INSERT INTO certificates (certificate_xref, user_domain_cert_id, ca_provider, status,
+                    signature_algorithm, public_key_algorithm, key_size, created_at)
+                VALUES (?, ?, 'LETS_ENCRYPT', ?, ?, ?, ?, CAST(? AS timestamptz))
+                """, xref, domain, status, signature, algorithm, keySize, day + "T00:00:00Z");
+        return xref;
+    }
+
+    private void discovered(String resourceId, String keyAlgorithm, String serial, Boolean managed, String inventory) {
+        jdbc.update("""
+                INSERT INTO discovered_cert (organization_id, request_id, target_type, resource_id, key_algorithm,
+                    signature_algorithm, serial_number, managed, inventory_status)
+                VALUES (?, 'req', 'KUBERNETES', ?, ?, 'SHA256withRSA', ?, ?, ?)
+                """, org, resourceId, keyAlgorithm, serial, managed, inventory);
+    }
+
+    private void iot(String status, boolean ca, String renewalState, String keyUsage) {
+        int n = ++sequence;
+        long enrollment = jdbc.queryForObject("""
+                INSERT INTO iot_certificate_enrollment (enrollment_xref, organization_id, device_source_id,
+                    endpoint_id, transaction_id, profile_resolution_status, enrollment_type, device_match_status,
+                    status, requested_at)
+                VALUES (?, ?, ?, 'endpoint', ?, 'NOT_FOUND', 'INITIAL', 'NOT_ASSERTED', 'ISSUED', now())
+                RETURNING id
+                """, Long.class, "enr_" + org + "_" + n, org, source, "tx_" + org + "_" + n);
+        jdbc.update("""
+                INSERT INTO iot_device_certificate (certificate_xref, enrollment_id, organization_id, device_source_id,
+                    ca_provider, issuer_dn, serial_number, subject_dn, common_name, fingerprint_sha1,
+                    fingerprint_sha256, valid_from, valid_to, signature_algorithm, signature_algorithm_oid,
+                    public_key_algorithm, key_size, public_key_curve, key_usage_json, is_ca, status, renewal_state,
+                    issued_at)
+                VALUES (?, ?, ?, ?, 'INTUNE', 'CN=Device CA', ?, ?, ?, ?, ?, now(), now() + interval '365 days',
+                    'SHA256withECDSA', '1.2.840.10045.4.3.2', 'EC', 256, 'secp256r1', CAST(? AS jsonb), ?, ?, ?, now())
+                """, "iotc_" + org + "_" + n, enrollment, org, source, "SN" + org + n, "CN=device-" + n,
+                "device-" + n, String.format("%040x", org * 1000 + n), String.format("%064x", org * 1000 + n),
+                keyUsage, ca, status, renewalState);
+    }
+
+    private long endpoint(String host) {
+        return jdbc.queryForObject("""
+                INSERT INTO endpoint_tls_target (endpoint_xref, organization_id, host, port, source)
+                VALUES (?, ?, ?, 443, 'MANUAL') RETURNING id
+                """, Long.class, String.format("ept_%024x", org), org, host);
+    }
+
+    private void check(long target, String checkedAt, String outcome, String result) {
+        jdbc.update("""
+                INSERT INTO endpoint_tls_check (target_id, organization_id, request_id, checked_at, outcome,
+                    result_json)
+                VALUES (?, ?, ?, CAST(? AS timestamptz), ?, CAST(? AS jsonb))
+                """, target, org, "req_" + checkedAt, checkedAt, outcome, result);
+    }
+}

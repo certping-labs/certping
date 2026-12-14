@@ -618,8 +618,11 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
            "AND c.deletedAt IS NULL")
     Stream<SerialXref> streamSerialNumberAndXrefByOrganizationId(@Param("organizationId") Long organizationId);
 
-    /** Everything a CBOM component is built from, for one certificate; no entity is loaded. */
-    interface CbomCertificateRow {
+    /**
+     * Everything a CBOM component is built from, for one certificate; no entity is loaded. The algorithm columns
+     * are the PQC report's, so both classify a certificate the same way.
+     */
+    interface CbomCertificateRow extends PqcAlgorithmColumns {
         String getCertificateXref();
         String getDomain();
         String getIssuer();
@@ -627,17 +630,9 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
         String getFingerprintSha256();
         OffsetDateTime getValidFrom();
         OffsetDateTime getValidTo();
-        String getSignatureAlgorithm();
-        String getPublicKeyAlgorithm();
-        Integer getKeySize();
         CaProvider getCaProvider();
-        String getSignatureAlgorithmOid();
         String getSubjectDn();
         String getCommonName();
-        String getPublicKeyCurve();
-        String getPublicKeyAlgorithmOid();
-        String getPublicKeyParameterSet();
-        String getCurveName();
         String getKeyUsage();
         String getExtendedKeyUsage();
         String getSubjectKeyIdentifier();
@@ -656,9 +651,9 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
               c.signatureAlgorithm AS signatureAlgorithm, c.publicKeyAlgorithm AS publicKeyAlgorithm,
               c.keySize AS keySize, c.caProvider AS caProvider,
               m.signatureAlgorithmOid AS signatureAlgorithmOid, m.subjectDn AS subjectDn,
-              m.commonName AS commonName, m.publicKeyCurve AS publicKeyCurve,
+              m.commonName AS commonName, m.publicKeyCurve AS curve,
               m.publicKeyAlgorithmOid AS publicKeyAlgorithmOid, m.publicKeyParameterSet AS publicKeyParameterSet,
-              m.curveName AS curveName, m.keyUsage AS keyUsage,
+              m.curveName AS curveName, m.signatureHash AS signatureHash, m.keyUsage AS keyUsage,
               m.extendedKeyUsage AS extendedKeyUsage, m.subjectKeyIdentifier AS subjectKeyIdentifier,
               m.authorityKeyIdentifier AS authorityKeyIdentifier
        FROM CertificateEntity c

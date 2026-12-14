@@ -94,6 +94,7 @@ jest.mock("@/components/cert-manager/pqc-dashboard/endpoint-readiness", () => ({
 jest.mock("@/hooks/use-cbom-pqc-dashboard", () => ({
   cbomPqcDashboardKeys: { pqcReadiness: ["cert-manager", "pqc-readiness"] },
   useCbomDownload: jest.fn(),
+  usePqcReadinessCsvDownload: jest.fn(),
   usePqcReadinessReport: jest.fn(),
   usePqcReadinessCertificates: jest.fn(),
 }));
@@ -102,12 +103,18 @@ import { CbomPqcDashboard } from "@/components/cert-manager/cbom-pqc-dashboard";
 import {
   useCbomDownload,
   usePqcReadinessCertificates,
+  usePqcReadinessCsvDownload,
   usePqcReadinessReport,
 } from "@/hooks/use-cbom-pqc-dashboard";
+import type { PqcReadinessCsv } from "@/lib/backend/cbom-pqc";
 
 const mockUseCbomDownload = useCbomDownload as jest.MockedFunction<
   typeof useCbomDownload
 >;
+const mockUsePqcReadinessCsvDownload =
+  usePqcReadinessCsvDownload as jest.MockedFunction<
+    typeof usePqcReadinessCsvDownload
+  >;
 const mockUsePqcReadinessReport = usePqcReadinessReport as jest.MockedFunction<
   typeof usePqcReadinessReport
 >;
@@ -193,6 +200,11 @@ describe("CbomPqcDashboard", () => {
     mockUseCbomDownload.mockReturnValue(
       createMutation<CbomDocument>() as unknown as ReturnType<
         typeof useCbomDownload
+      >,
+    );
+    mockUsePqcReadinessCsvDownload.mockReturnValue(
+      createMutation<PqcReadinessCsv>() as unknown as ReturnType<
+        typeof usePqcReadinessCsvDownload
       >,
     );
     mockUsePqcReadinessReport.mockReturnValue(
@@ -322,6 +334,38 @@ describe("CbomPqcDashboard", () => {
 
     clickSpy.mockRestore();
     jest.useRealTimers();
+  });
+
+  it("downloads the action list as CSV only when asked", async () => {
+    const user = userEvent.setup();
+    const clickSpy = jest
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation();
+    const file: PqcReadinessCsv = {
+      blob: new Blob(["source\r\n"], { type: "text/csv" }),
+      fileName: "certping-pqc-readiness-2026-12-14.csv",
+    };
+    const mutate = jest.fn(
+      (_: undefined, options: { onSuccess: (csv: PqcReadinessCsv) => void }) =>
+        options.onSuccess(file),
+    );
+    mockUsePqcReadinessCsvDownload.mockReturnValue(
+      createMutation<PqcReadinessCsv>({ mutate }) as unknown as ReturnType<
+        typeof usePqcReadinessCsvDownload
+      >,
+    );
+
+    render(<CbomPqcDashboard />);
+    expect(mutate).not.toHaveBeenCalled();
+
+    await user.click(
+      screen.getByRole("button", { name: "Export action list (CSV)" }),
+    );
+
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(URL.createObjectURL).toHaveBeenCalledWith(file.blob);
+    expect(clickSpy).toHaveBeenCalled();
+    clickSpy.mockRestore();
   });
 
   it("fetches the CBOM document when the JSON view is opened", async () => {
