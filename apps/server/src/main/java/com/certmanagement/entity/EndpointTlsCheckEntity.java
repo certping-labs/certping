@@ -3,8 +3,10 @@
 
 package com.certmanagement.entity;
 
+import com.certmanagement.service.cbom.CertificateInventoryEntityListener;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -21,6 +23,7 @@ import java.time.OffsetDateTime;
 
 /** One probe of a target as the agent reported it, scored once when it arrived. */
 @Entity
+@EntityListeners(CertificateInventoryEntityListener.class)
 @Table(name = "endpoint_tls_check")
 @Data
 @Builder

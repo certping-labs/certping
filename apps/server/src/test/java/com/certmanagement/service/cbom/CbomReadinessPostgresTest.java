@@ -5,6 +5,7 @@ package com.certmanagement.service.cbom;
 
 import com.certmanagement.dto.pqc.PqcReadinessReport;
 import com.certmanagement.dto.pqc.PqcReadinessReport.CertDetail;
+import com.certmanagement.dto.pqc.PqcReadinessReport.HndlRisk;
 import com.certmanagement.dto.pqc.PqcReadinessReport.QuantumStatus;
 import org.cyclonedx.Version;
 import org.cyclonedx.model.Bom;
@@ -41,6 +42,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * The CBOM and the PQC readiness report on PostgreSQL after V1 to V4: the IoT queries (jsonb key usage), the
@@ -52,7 +54,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DataJpaTest(properties = {"spring.jpa.hibernate.ddl-auto=none", "spring.flyway.enabled=false"})
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@Import({PqcReadinessService.class, CbomProjectionService.class, CbomReadinessPostgresTest.Beans.class})
+@Import({PqcReadinessService.class, HndlEndpoints.class, CbomProjectionService.class,
+        CbomReadinessPostgresTest.Beans.class})
 class CbomReadinessPostgresTest {
 
     @Container
@@ -128,11 +131,15 @@ class CbomReadinessPostgresTest {
         iot("REVOKED", false, "NONE", "[\"digitalSignature\"]");
         iot("ISSUED", true, "NONE", "[\"keyCertSign\"]");
         long endpoint = endpoint("a.example.com");
-        check(endpoint, "2026-12-01T00:00:00Z", "UNREACHABLE", "{\"outcome\":\"UNREACHABLE\"}");
-        check(endpoint, "2026-12-02T00:00:00Z", "HANDSHAKE_COMPLETED", """
+        check(endpoint, "2026-12-01T00:00:00Z", "UNREACHABLE", null, null, "{\"outcome\":\"UNREACHABLE\"}");
+        check(endpoint, "2026-12-02T00:00:00Z", "HANDSHAKE_COMPLETED", "TLS 1.3", true, """
                 {"outcome":"HANDSHAKE_COMPLETED","tlsVersion":"TLS 1.3","cipherSuite":"TLS_AES_256_GCM_SHA384",
                  "pqKeyExchange":"ACCEPTED","otherPqGroups":"REFUSED","tls12":{"acceptance":"REFUSED"},
                  "legacyTls":{"acceptance":"REFUSED"},"certificates":[]}
+                """);
+        check(endpoint("b.example.com"), "2026-12-02T00:00:00Z", "HANDSHAKE_COMPLETED", "TLS 1.3", false, """
+                {"outcome":"HANDSHAKE_COMPLETED","tlsVersion":"TLS 1.3","cipherSuite":"TLS_AES_256_GCM_SHA384",
+                 "pqKeyExchange":"REFUSED","tls12":{"acceptance":"REFUSED"},"certificates":[]}
                 """);
 
         PqcReadinessReport report = readiness.summary(org);
@@ -143,13 +150,14 @@ class CbomReadinessPostgresTest {
         assertThat(new JsonParser().validate(out.toByteArray(), Version.VERSION_16)).isEmpty();
         Bom bom = new JsonParser().parse(out.toByteArray());
         assertThat(report.summary().total()).isEqualTo(4);
-        assertThat(report.summary().highHndlRisk()).isEqualTo(2);
+        assertThat(report.summary().highHndlRisk()).as("b.example.com refuses the hybrid").isEqualTo(1);
         assertThat(ofType(bom, AssetType.CERTIFICATE)).hasSize(report.summary().total());
         assertThat(ofType(bom, AssetType.RELATED_CRYPTO_MATERIAL)).hasSize(report.summary().total());
-        assertThat(ofType(bom, AssetType.PROTOCOL)).singleElement().satisfies(protocol ->
+        assertThat(ofType(bom, AssetType.PROTOCOL)).isNotEmpty().allSatisfy(protocol ->
                 assertThat(protocol.getCryptoProperties().getProtocolProperties().getVersion()).isEqualTo("1.3"));
-        assertThat(listed).extracting(CertDetail::source)
-                .containsExactly("MANAGED", "MANAGED", "DISCOVERED", "IOT");
+        assertThat(listed).extracting(CertDetail::source, CertDetail::hndlRisk)
+                .containsExactlyInAnyOrder(tuple("MANAGED", HndlRisk.LOW), tuple("MANAGED", HndlRisk.HIGH),
+                        tuple("DISCOVERED", HndlRisk.UNKNOWN), tuple("IOT", HndlRisk.UNKNOWN));
         Map<String, Long> sources = ofType(bom, AssetType.CERTIFICATE).stream()
                 .collect(Collectors.groupingBy(c -> property(c, "certping:source"), Collectors.counting()));
         assertThat(sources).isEqualTo(Map.of("MANAGED", 2L, "DISCOVERED", 1L, "IOT", 1L));
@@ -219,14 +227,16 @@ class CbomReadinessPostgresTest {
         return jdbc.queryForObject("""
                 INSERT INTO endpoint_tls_target (endpoint_xref, organization_id, host, port, source)
                 VALUES (?, ?, ?, 443, 'MANUAL') RETURNING id
-                """, Long.class, String.format("ept_%024x", org), org, host);
+                """, Long.class, String.format("ept_%020x%04x", org, ++sequence), org, host);
     }
 
-    private void check(long target, String checkedAt, String outcome, String result) {
+    private void check(long target, String checkedAt, String outcome, String tlsVersion, Boolean hybrid,
+                       String result) {
         jdbc.update("""
                 INSERT INTO endpoint_tls_check (target_id, organization_id, request_id, checked_at, outcome,
-                    result_json)
-                VALUES (?, ?, ?, CAST(? AS timestamptz), ?, CAST(? AS jsonb))
-                """, target, org, "req_" + checkedAt, checkedAt, outcome, result);
+                    tls_version, post_quantum_key_exchange, result_json)
+                VALUES (?, ?, ?, CAST(? AS timestamptz), ?, ?, ?, CAST(? AS jsonb))
+                """, target, org, "req_" + target + "_" + checkedAt, checkedAt, outcome, tlsVersion, hybrid,
+                result);
     }
 }

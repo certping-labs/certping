@@ -47,14 +47,23 @@ public interface DiscoveredCertRepository
     }
 
     interface PqcDiscoveredAlgorithmCount extends PqcDiscoveredAlgorithmColumns {
-        String getKeyUsage();
         long getCount();
     }
 
     interface PqcDiscoveredRow extends PqcDiscoveredAlgorithmColumns {
         String getResourceId();
         String getDomain();
+        String[] getSanDomains();
         String getSubjectDn();
+        String getKeyUsage();
+    }
+
+    /** What the HNDL risk of a discovered cert is judged from: its names, key and key usage. */
+    interface PqcDiscoveredHndlRow {
+        String getDomain();
+        String[] getSanDomains();
+        String getKeyAlgorithm();
+        String getPublicKeyAlgorithmOid();
         String getKeyUsage();
     }
 
@@ -69,7 +78,7 @@ public interface DiscoveredCertRepository
 
     String PQC_DISCOVERED_COLUMNS = "d.keyAlgorithm AS keyAlgorithm, d.publicKeyAlgorithmOid AS publicKeyAlgorithmOid, "
             + "d.publicKeyParameterSet AS publicKeyParameterSet, d.curveName AS curveName, d.keySize AS keySize, "
-            + "d.signatureAlgorithm AS signatureAlgorithm, d.signatureHash AS signatureHash, d.keyUsage AS keyUsage";
+            + "d.signatureAlgorithm AS signatureAlgorithm, d.signatureHash AS signatureHash";
 
     /*
      * The discovered certs PQC readiness covers: still present, not one CertPing manages (those are counted from
@@ -91,12 +100,12 @@ public interface DiscoveredCertRepository
     @Query("SELECT " + PQC_DISCOVERED_COLUMNS + ", COUNT(d) AS count "
             + "FROM DiscoveredCertEntity d WHERE " + PQC_ELIGIBLE
             + " GROUP BY d.keyAlgorithm, d.publicKeyAlgorithmOid, d.publicKeyParameterSet, d.curveName, d.keySize, "
-            + "d.signatureAlgorithm, d.signatureHash, d.keyUsage")
+            + "d.signatureAlgorithm, d.signatureHash")
     List<PqcDiscoveredAlgorithmCount> countPqcAlgorithmsByOrganizationId(@Param("organizationId") Long organizationId);
 
     /** {@code keyAlgorithms} (nullable) restricts to rows whose {@link #PQC_DISCOVERED_KEY} is in the collection. */
-    @Query("SELECT d.resourceId AS resourceId, d.domain AS domain, d.subjectDn AS subjectDn, "
-            + PQC_DISCOVERED_COLUMNS + " "
+    @Query("SELECT d.resourceId AS resourceId, d.domain AS domain, d.sanDomains AS sanDomains, "
+            + "d.subjectDn AS subjectDn, d.keyUsage AS keyUsage, " + PQC_DISCOVERED_COLUMNS + " "
             + "FROM DiscoveredCertEntity d WHERE " + PQC_ELIGIBLE
             + " AND (:keyAlgorithms IS NULL OR " + PQC_DISCOVERED_KEY + " IN :keyAlgorithms)")
     List<PqcDiscoveredRow> findPqcRowsByOrganizationId(
@@ -126,10 +135,17 @@ public interface DiscoveredCertRepository
      * consumed inside a read-only transaction and closed.
      */
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "500"))
-    @Query("SELECT d.id AS id, d.resourceId AS resourceId, d.domain AS domain, d.subjectDn AS subjectDn, "
-            + PQC_DISCOVERED_COLUMNS + ", d.targetType AS targetType, d.issuer AS issuer, "
+    @Query("SELECT d.id AS id, d.resourceId AS resourceId, d.domain AS domain, d.sanDomains AS sanDomains, "
+            + "d.subjectDn AS subjectDn, d.keyUsage AS keyUsage, " + PQC_DISCOVERED_COLUMNS + ", d.targetType AS targetType, d.issuer AS issuer, "
             + "d.serialNumber AS serialNumber, d.notBefore AS notBefore, d.notAfter AS notAfter, "
             + "d.extendedKeyUsage AS extendedKeyUsage "
             + "FROM DiscoveredCertEntity d WHERE " + PQC_ELIGIBLE + " ORDER BY d.id")
     Stream<CbomDiscoveredRow> streamCbomRowsByOrganizationId(@Param("organizationId") Long organizationId);
+
+    /** Scrolls the names, key and key usage of the discovered certs the report covers; consume in a transaction. */
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "500"))
+    @Query("SELECT d.domain AS domain, d.sanDomains AS sanDomains, d.keyAlgorithm AS keyAlgorithm, "
+            + "d.publicKeyAlgorithmOid AS publicKeyAlgorithmOid, d.keyUsage AS keyUsage "
+            + "FROM DiscoveredCertEntity d WHERE " + PQC_ELIGIBLE)
+    Stream<PqcDiscoveredHndlRow> streamPqcHndlRowsByOrganizationId(@Param("organizationId") Long organizationId);
 }

@@ -646,20 +646,32 @@ An RSA or DSA key whose size is not recorded is not assumed to be 2048 bits: it 
 `DEPRECATED_2030` and its advice says it may already be disallowed. NIST's 2030 milestone is a
 deprecation, not a ban: a deprecated algorithm may still be used while you accept the risk.
 
-Certificates whose key usage includes key agreement or key encipherment are also flagged for
-harvest-now-decrypt-later risk, because traffic protected by them can be recorded today and
-decrypted later.
+Each certificate also gets a harvest-now-decrypt-later (HNDL) risk: whether traffic to the hosts
+that serve it can be recorded today and decrypted by a future quantum computer. That depends on the
+TLS key exchange, not on the certificate, so it comes from the newest completed endpoint TLS check
+(below) of every host matching the certificate's domain or SANs (a wildcard covers hosts one label
+deep):
+
+| HNDL risk | When |
+| --- | --- |
+| `HIGH` | A matching host has no hybrid post-quantum key exchange (it refused X25519MLKEM768 or has no TLS 1.3), or its TLS 1.2 handshake used RSA key transport and the certificate is RSA (key usage allowing key encipherment, or not recorded) |
+| `LOW` | Every checked matching host negotiates a hybrid ML-KEM key exchange |
+| `UNKNOWN` | No matching host has a completed check, or whether it accepts the hybrid was not tested. IoT device certificates are always `UNKNOWN`: the device's TLS stack chooses the key exchange and no endpoint check covers it |
+
+The advice for `HIGH` is to enable hybrid ML-KEM key exchange (FIPS 203) on the server, which needs
+no new certificate; for a certificate whose hosts were never checked it is to add the host on the
+**Endpoints** tab.
 
 #### Actions, deadlines and priority
 
 Each certificate in the list carries an `action`: what to do, by when, and how urgently. The fix
-depends on what the key is used for:
+depends on the HNDL risk above:
 
 | Action | When | Priority |
 | --- | --- | --- |
 | `REPLACE_NOW` | `DISALLOWED_NOW` | Critical |
-| `MIGRATE_KEY_EXCHANGE` (key-exchange fix: move key establishment to ML-KEM, for example the X25519MLKEM768 TLS group) | A classical key used for key agreement or key encipherment (high harvest-now-decrypt-later risk), or whose key usage is not recorded (treated as exposed until known) | High |
-| `MIGRATE_SIGNATURE` (certificate signature fix: reissue with ML-DSA or SLH-DSA once your CA and clients support it) | A classical signature-only key, a classical issuer signature on a post-quantum key, or FN-DSA | Medium when deprecated after 2030, low for a 2035-only deadline or FN-DSA |
+| `MIGRATE_KEY_EXCHANGE` (key-exchange fix: move key establishment to ML-KEM, for example the X25519MLKEM768 TLS group) | A classical certificate whose HNDL risk is `HIGH`, or `UNKNOWN` because no endpoint check covers its hosts (treated as exposed until checked) | High |
+| `MIGRATE_SIGNATURE` (certificate signature fix: reissue with ML-DSA or SLH-DSA once your CA and clients support it) | A classical certificate whose hosts all negotiate a hybrid, an IoT device certificate, a classical issuer signature on a post-quantum key, or FN-DSA | Medium when deprecated after 2030, low for a 2035-only deadline or FN-DSA |
 | `COLLECT_METADATA` | `UNKNOWN`: no algorithm recorded | Medium |
 | `PLAN_PURE_PQC` | `HYBRID_COMPOSITE` | Low |
 | `NONE` | `PQC_COMPLIANT` | None |

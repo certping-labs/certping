@@ -15,7 +15,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /** The hosts a target may name: a DNS name (internal ones included) or an IP literal, lower case. */
-final class EndpointHosts {
+public final class EndpointHosts {
 
     static final int DEFAULT_PORT = 443;
     static final int MAX_HOST_LENGTH = 253;
@@ -52,7 +52,8 @@ final class EndpointHosts {
         return parse(domain);
     }
 
-    static Optional<String> parse(String raw) {
+    /** The host as a target stores it; empty when it is not one. */
+    public static Optional<String> parse(String raw) {
         if (raw == null) {
             return Optional.empty();
         }

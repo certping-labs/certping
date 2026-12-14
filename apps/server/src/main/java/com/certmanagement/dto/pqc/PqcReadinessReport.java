@@ -22,7 +22,8 @@ public record PqcReadinessReport(Summary summary, List<AlgorithmGroup> algorithm
      * @param deprecated2030   certs whose algorithm is deprecated by NIST after 2030
      * @param disallowed2035   certs whose algorithm is disallowed by NIST after 2035
      * @param unknown          certs with no algorithm data (issued before metadata collection)
-     * @param highHndlRisk     certs used for key exchange — vulnerable to Harvest Now Decrypt Later attacks today
+     * @param highHndlRisk     certs served by an endpoint without a hybrid post-quantum key exchange, whose
+     *                         traffic can be recorded now and decrypted later
      * @param disallowedNow    certs whose key or signature NIST already disallows (RSA under 2048, DSA, SHA-1)
      * @param hybridComposite  certs with a composite ML-DSA and classical key or signature
      * @param pqcDraft         certs using FN-DSA (Falcon), whose standard FIPS 206 is not final
@@ -75,7 +76,7 @@ public record PqcReadinessReport(Summary summary, List<AlgorithmGroup> algorithm
      * @param keySize           public key size in bits
      * @param curve             EC curve name if applicable
      * @param quantumStatus     NIST-aligned quantum risk status
-     * @param hndlRisk          Harvest Now Decrypt Later risk — HIGH for key-exchange certs
+     * @param hndlRisk          Harvest Now Decrypt Later risk from the endpoint checks of the cert's hosts
      * @param deprecationYear   year NIST deprecates this algorithm (null when none applies)
      * @param disallowedYear    year NIST disallows this algorithm (null when none applies)
      * @param complianceRef     reference standard driving this classification
@@ -188,24 +189,18 @@ public record PqcReadinessReport(Summary summary, List<AlgorithmGroup> algorithm
     }
 
     /**
-     * Harvest Now Decrypt Later (HNDL) risk level.
+     * Harvest Now Decrypt Later (HNDL) risk level: whether traffic to the hosts serving the certificate can be
+     * recorded today and decrypted by a future quantum computer. That depends on the TLS key exchange, not on the
+     * certificate's signature algorithm, so it is read from the endpoint TLS checks of the certificate's names.
      *
-     * Certs used for key exchange protect data confidentiality and are vulnerable to
-     * HNDL attacks TODAY — adversaries can collect encrypted traffic now and decrypt
-     * it post-Q-Day. Signature-only certs are only broken when a quantum computer
-     * actually exists, making them lower immediate priority.
-     *
-     * Derived from the keyUsage extension stored in certificate_crypto_metadata.
-     *
-     * Reference: CISA Quantum Readiness Factsheet (2023) — https://www.cisa.gov/sites/default/files/2023-08/Quantum%20Readiness_Final_CLEAR_508c%20%283%29.pdf
-     * Reference: OMB M-23-02 Item 4 — service type must be recorded in cryptographic inventory
+     * Reference: CISA Quantum Readiness Factsheet (2023), https://www.cisa.gov/sites/default/files/2023-08/Quantum%20Readiness_Final_CLEAR_508c%20%283%29.pdf
      */
     public enum HndlRisk {
-        /** keyUsage includes keyEncipherment or keyAgreement — key exchange cert, high HNDL risk. */
+        /** An endpoint serving it has no hybrid post-quantum key exchange, or uses RSA key transport on TLS 1.2. */
         HIGH,
-        /** keyUsage is digitalSignature / contentCommitment only — lower immediate priority. */
+        /** Every checked endpoint serving it negotiates a hybrid post-quantum (ML-KEM) key exchange. */
         LOW,
-        /** keyUsage not available — cannot determine HNDL risk. */
+        /** None of its hosts has a completed endpoint check, or the hybrid was not tested. */
         UNKNOWN
     }
 }

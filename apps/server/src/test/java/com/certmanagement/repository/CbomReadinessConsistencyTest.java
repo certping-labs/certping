@@ -5,8 +5,11 @@ package com.certmanagement.repository;
 
 import com.certmanagement.dto.pqc.PqcReadinessReport;
 import com.certmanagement.dto.pqc.PqcReadinessReport.CertDetail;
+import com.certmanagement.dto.pqc.PqcReadinessReport.HndlRisk;
 import com.certmanagement.iot.certificate.IotDeviceCertificateRepository;
+import com.certmanagement.repository.EndpointTlsCheckRepository.HndlEvidence;
 import com.certmanagement.service.cbom.CbomProjectionService;
+import com.certmanagement.service.cbom.HndlEndpoints;
 import com.certmanagement.service.cbom.PqcReadinessService;
 import org.cyclonedx.Version;
 import org.cyclonedx.model.Bom;
@@ -34,6 +37,7 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Proof 2 of CER-164 on a real database: the CBOM describes exactly the certificates the PQC readiness report
@@ -60,7 +64,12 @@ class CbomReadinessConsistencyTest {
     @BeforeEach
     void setUp() {
         createSchema();
-        readiness = new PqcReadinessService(certificateRepository, discoveredCertRepository, iotCertificateRepository);
+        EndpointTlsCheckRepository checks = mock(EndpointTlsCheckRepository.class);
+        // Both managed domains refuse the hybrid group; nothing else was checked.
+        when(checks.findHndlEvidence(ORG)).thenReturn(List.of(classical("d10.example.com"),
+                classical("d11.example.com")));
+        readiness = new PqcReadinessService(certificateRepository, discoveredCertRepository, iotCertificateRepository,
+                new HndlEndpoints(checks));
         cbom = new CbomProjectionService(certificateRepository, discoveredCertRepository, iotCertificateRepository,
                 mock(EndpointTlsTargetRepository.class), mock(EndpointTlsCheckRepository.class), readiness,
                 JsonMapper.builder().build(), Clock.fixed(Instant.parse("2026-12-14T10:00:00Z"), ZoneOffset.UTC));
@@ -117,6 +126,11 @@ class CbomReadinessConsistencyTest {
         assertThat(announced[0]).isEqualTo(report.summary().total());
         assertThat(csv.toString().lines().skip(1).map(line -> line.split(",")[1]).distinct())
                 .hasSize(report.summary().total());
+        assertThat(listed.stream().filter(d -> d.hndlRisk() == HndlRisk.HIGH))
+                .hasSize(report.summary().highHndlRisk());
+        int hndl = PqcReadinessService.CSV_HEADER.indexOf("hndlRisk");
+        assertThat(csv.toString().lines().skip(1).filter(line -> cells(line)[hndl].equals("HIGH")))
+                .hasSize(report.summary().highHndlRisk());
         assertThat(listed.stream().collect(Collectors.groupingBy(CertDetail::source, Collectors.counting())))
                 .isEqualTo(certificates.stream().collect(Collectors.groupingBy(c -> property(c, "certping:source"),
                         Collectors.counting())));
@@ -129,6 +143,20 @@ class CbomReadinessConsistencyTest {
 
         assertThat(readiness.summary(ORG).summary().total()).isZero();
         assertThat(new JsonParser().parse(out.toByteArray()).getComponents()).isNullOrEmpty();
+    }
+
+    /** Splits a CSV line on the commas outside quoted cells. */
+    private static String[] cells(String line) {
+        return line.split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)", -1);
+    }
+
+    private static HndlEvidence classical(String host) {
+        return new HndlEvidence() {
+            @Override public String getHost() { return host; }
+            @Override public String getTlsVersion() { return "TLS 1.3"; }
+            @Override public Boolean getPostQuantumKeyExchange() { return false; }
+            @Override public String getTls12CipherSuite() { return null; }
+        };
     }
 
     private static List<Component> ofType(Bom bom, AssetType type) {
@@ -190,7 +218,7 @@ class CbomReadinessConsistencyTest {
                     valid_from timestamp with time zone, valid_to timestamp with time zone,
                     signature_algorithm varchar(100), public_key_algorithm varchar(50), key_size int,
                     status varchar(50) not null, created_at timestamp with time zone not null,
-                    deleted_at timestamp with time zone)
+                    deleted_at timestamp with time zone, san_domains varchar(255) array)
                 """);
         jdbc.execute("""
                 create table certificate_crypto_metadata (
@@ -208,7 +236,7 @@ class CbomReadinessConsistencyTest {
                     signature_algorithm varchar(100), key_algorithm varchar(100),
                     public_key_algorithm_oid varchar(100), public_key_parameter_set varchar(100),
                     curve_name varchar(100), key_size int, signature_hash varchar(50), key_usage varchar(255),
-                    extended_key_usage text, issuer text, serial_number varchar(200),
+                    extended_key_usage text, issuer text, serial_number varchar(200), san_domains varchar(255) array,
                     not_before timestamp with time zone, not_after timestamp with time zone, managed boolean,
                     inventory_status varchar(20) not null, created_at timestamp with time zone not null)
                 """);

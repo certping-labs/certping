@@ -32,7 +32,7 @@ class EndpointTlsResultMappingTest {
     private static final Instant NOW = Instant.parse("2026-12-10T10:00:05Z");
 
     private final ObjectMapper json = JsonMapper.builder().build();
-    private final EndpointTlsViews views = new EndpointTlsViews(new PqcReadinessService(null, null, null), json);
+    private final EndpointTlsViews views = new EndpointTlsViews(new PqcReadinessService(null, null, null, null), json);
     private final EndpointTlsService service = new EndpointTlsService(null, null, null, views, null,
             new EndpointTlsProperties(), null, null, null, null, null, null, json, Clock.fixed(NOW, ZoneOffset.UTC));
     private final EndpointTlsTargetEntity target = EndpointTlsTargetEntity.builder().id(7L)
