@@ -110,6 +110,10 @@ export function CertificateKeyTypeCard({
           <p className="font-medium text-foreground">{current.label}</p>
         )}
         <p className="text-sm text-muted-foreground">{current.description}</p>
+        <p className="text-sm text-muted-foreground">
+          Agents older than this release keep issuing RSA 2048 until they are
+          updated.
+        </p>
       </CardContent>
     </Card>
   );

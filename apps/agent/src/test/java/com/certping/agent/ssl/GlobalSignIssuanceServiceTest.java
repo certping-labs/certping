@@ -530,6 +530,28 @@ class GlobalSignIssuanceServiceTest {
     }
 
     @Test
+    void resolveCsrPolicy_blankKeyTypeWithRsaLengths_staysRsa() throws Exception {
+        JsonNode policy = MAPPER.readTree(
+                "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"\",\"allowed_lengths\":[2048,3072,4096]}}");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.ECDSA_P256))).isEqualTo("RSA 3072");
+    }
+
+    @Test
+    void resolveCsrPolicy_blankKeyTypeWithEcLengths_isEcdsa() throws Exception {
+        JsonNode policy = MAPPER.readTree(
+                "{\"public_key\":{\"key_format\":\"PKCS10\",\"allowed_lengths\":[384,521]}}");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.RSA_3072))).isEqualTo("ECDSA 384");
+    }
+
+    @Test
+    void resolveCsrPolicy_blankKeyTypeWithoutLengths_usesTheOrganizationsKey() throws Exception {
+        JsonNode policy = MAPPER.readTree(
+                "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"\",\"allowed_lengths\":[]}}");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.ECDSA_P256))).isEqualTo("ECDSA 256");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.RSA_3072))).isEqualTo("RSA 3072");
+    }
+
+    @Test
     void resolveCsrPolicy_rsaOnlyPolicy_overridesAnEcdsaPreference() throws Exception {
         JsonNode policy = MAPPER.readTree(
                 "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"RSA\",\"allowed_lengths\":[2048,4096]}}");

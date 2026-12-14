@@ -459,15 +459,15 @@ public class GlobalSignIssuanceService {
                     "GlobalSign policy key_format='" + keyFormat + "' is not supported by agent CSR flow (requires PKCS10)");
         }
 
-        String policyKeyType = publicKey.path("key_type").asString("").toUpperCase(Locale.ROOT);
-        String keyType = policyKeyType.isBlank() ? preferred.algorithm() : policyKeyType;
-
         List<Integer> lengths = new ArrayList<>();
         for (JsonNode n : publicKey.path("allowed_lengths")) {
             if (n.canConvertToInt()) {
                 lengths.add(n.asInt());
             }
         }
+
+        String policyKeyType = publicKey.path("key_type").asString("").toUpperCase(Locale.ROOT);
+        String keyType = policyKeyType.isBlank() ? keyTypeForLengths(lengths, preferred) : policyKeyType;
 
         if (keyType.equals(preferred.algorithm())
                 && (lengths.isEmpty() || lengths.contains(preferred.keySize()))) {
@@ -479,13 +479,26 @@ public class GlobalSignIssuanceService {
         return new CsrPolicy(keyType, keySize);
     }
 
+    /** A policy without key_type still names its lengths: RSA moduli or EC curve sizes. */
+    private static String keyTypeForLengths(List<Integer> lengths, IssuanceKeyType preferred) {
+        if (!lengths.isEmpty() && lengths.stream().allMatch(length -> length >= 1024)) {
+            return "RSA";
+        }
+        if (!lengths.isEmpty() && lengths.stream().allMatch(EC_KEY_SIZES::contains)) {
+            return "ECDSA";
+        }
+        return preferred.algorithm();
+    }
+
     private int pickBestKeySize(String keyType, List<Integer> lengths) {
-        List<Integer> preference = "ECDSA".equalsIgnoreCase(keyType) ? List.of(256, 384, 521) : List.of(3072, 4096, 2048);
+        List<Integer> preference = "ECDSA".equalsIgnoreCase(keyType) ? EC_KEY_SIZES : List.of(3072, 4096, 2048);
         if (lengths.isEmpty()) {
             return preference.get(0);
         }
         return preference.stream().filter(lengths::contains).findFirst().orElse(lengths.get(0));
     }
+
+    private static final List<Integer> EC_KEY_SIZES = List.of(256, 384, 521);
 
     private record CsrPolicy(String keyType, int keySize) {}
 

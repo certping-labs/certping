@@ -34,6 +34,9 @@ describe("CertificateKeyTypeCard", () => {
 
     expect(screen.getByText("ECDSA P-256")).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Agents older than this release keep issuing RSA 2048/),
+    ).toBeInTheDocument();
   });
 
   it("saves the chosen key type and refreshes the organization", async () => {
