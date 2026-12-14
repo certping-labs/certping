@@ -471,6 +471,52 @@ class CertResponseProcessorMoreTest {
     }
 
     @Test
+    void issuanceSuccess_version2_storesTheKeyMetadata() throws Exception {
+        when(certificateRepository.findByCertificateXref(XREF)).thenReturn(Optional.of(buildCert("PENDING")));
+        when(renewalScheduleRepository.findByCertificateXref(XREF)).thenReturn(Optional.empty());
+        when(domainCredConfigRepository.findByUserDomainCertId(UDC_ID)).thenReturn(Optional.empty());
+        when(cryptoMetadataRepository.findByCertificateXref(XREF)).thenReturn(Optional.empty());
+
+        CertIssuanceResponse r = issuanceResponse();
+        r.setMessageVersion(CertIssuanceResponse.KEY_METADATA_VERSION);
+        r.setPublicKeyAlgorithmOid("1.2.840.10045.2.1");
+        r.setPublicKeyParameterSet("P-384");
+        r.setCurveName("secp384r1");
+        r.setSignatureHash("SHA-384");
+
+        process("CERT_ISSUANCE_RESPONSE", r);
+
+        ArgumentCaptor<CertificateCryptoMetadataEntity> captor =
+                ArgumentCaptor.forClass(CertificateCryptoMetadataEntity.class);
+        verify(cryptoMetadataRepository).save(captor.capture());
+        assertThat(captor.getValue().getPublicKeyAlgorithmOid()).isEqualTo("1.2.840.10045.2.1");
+        assertThat(captor.getValue().getPublicKeyParameterSet()).isEqualTo("P-384");
+        assertThat(captor.getValue().getCurveName()).isEqualTo("secp384r1");
+        assertThat(captor.getValue().getSignatureHash()).isEqualTo("SHA-384");
+    }
+
+    @Test
+    void issuanceSuccess_olderAgent_leavesTheKeyMetadataAlone() throws Exception {
+        when(certificateRepository.findByCertificateXref(XREF)).thenReturn(Optional.of(buildCert("PENDING")));
+        when(renewalScheduleRepository.findByCertificateXref(XREF)).thenReturn(Optional.empty());
+        when(domainCredConfigRepository.findByUserDomainCertId(UDC_ID)).thenReturn(Optional.empty());
+        CertificateCryptoMetadataEntity stored = CertificateCryptoMetadataEntity.builder()
+                .certificateXref(XREF).publicKeyAlgorithmOid("1.2.840.10045.2.1").curveName("secp384r1").build();
+        when(cryptoMetadataRepository.findByCertificateXref(XREF)).thenReturn(Optional.of(stored));
+
+        CertIssuanceResponse r = issuanceResponse();
+        r.setCommonName("example.com");
+        r.setPublicKeyAlgorithmOid("ignored-without-a-version");
+
+        process("CERT_ISSUANCE_RESPONSE", r);
+
+        verify(cryptoMetadataRepository).save(stored);
+        assertThat(stored.getPublicKeyAlgorithmOid()).isEqualTo("1.2.840.10045.2.1");
+        assertThat(stored.getCurveName()).isEqualTo("secp384r1");
+        assertThat(stored.getCommonName()).isEqualTo("example.com");
+    }
+
+    @Test
     void issuanceSuccess_noCryptoMetadata_skipsUpsert() throws Exception {
         when(certificateRepository.findByCertificateXref(XREF)).thenReturn(Optional.of(buildCert("PENDING")));
         when(renewalScheduleRepository.findByCertificateXref(XREF)).thenReturn(Optional.empty());

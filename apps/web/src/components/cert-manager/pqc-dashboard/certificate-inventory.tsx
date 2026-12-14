@@ -10,7 +10,7 @@ import { CustomTable } from "@/components/ui/custom-table";
 import type { PqcReadinessCertificate, QuantumStatus } from "@/types/cbom-pqc";
 import type { SpringPage } from "@/types/pagination";
 import { CertificateDetailsDialog } from "./certificate-details-dialog";
-import { PQC_STATUS_COPY } from "./pqc-status";
+import { pqcStatusCopy } from "./pqc-status";
 
 export const INVENTORY_PAGE_SIZES = [15, 30, 50, 100] as const;
 
@@ -75,10 +75,10 @@ export function CertificateInventory({
         header: "Transition status",
         cell: ({ row }) => (
           <Badge
-            variant={PQC_STATUS_COPY[row.original.quantumStatus].variant}
+            variant={pqcStatusCopy(row.original.quantumStatus).variant}
             includeDot
           >
-            {PQC_STATUS_COPY[row.original.quantumStatus].label}
+            {pqcStatusCopy(row.original.quantumStatus).label}
           </Badge>
         ),
       },
@@ -148,7 +148,7 @@ export function CertificateInventory({
         emptyTableMsg={
           filter === "ALL"
             ? "No certificates in this report yet."
-            : `No certificates match ${PQC_STATUS_COPY[filter].label}.`
+            : `No certificates match ${pqcStatusCopy(filter).label}.`
         }
         showColumnVisibility={false}
         pageSize={pageSize}

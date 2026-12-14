@@ -15,6 +15,7 @@ import java.time.OffsetDateTime;
  * @param caOrderCost what the CA reported it charged for the order; null when it reported none
  * @param caOrderAction whether the certificate came from a new order or a free replacement; null when the CA
  *                      does not say
+ * @param keyDetails the public key OID, parameter set, curve name and signature hash; null when not read
  */
 public record IssuanceResult(
         String certSecretHandle,
@@ -41,8 +42,42 @@ public record IssuanceResult(
         CertType certType,
         CaOrderCost caOrderCost,
         CaOrderAction caOrderAction,
-        KeyCustody keyCustody
+        KeyCustody keyCustody,
+        CertificateKeyDetails keyDetails
 ) {
+
+    /** A result without key details, which {@link #withKeyDetails} adds. */
+    public IssuanceResult(
+            String certSecretHandle,
+            String certSecretHandleWithVersion,
+            String acmeAccountHandle,
+            String serial,
+            String fingerprint,
+            OffsetDateTime validFrom,
+            OffsetDateTime validTo,
+            String issuer,
+            String orderId,
+            String signatureAlgorithm,
+            String signatureAlgorithmOid,
+            String subjectDn,
+            String commonName,
+            String publicKeyAlgorithm,
+            Integer keySize,
+            String publicKeyCurve,
+            String keyUsage,
+            String extendedKeyUsage,
+            String subjectKeyIdentifier,
+            String authorityKeyIdentifier,
+            CertType certType,
+            CaOrderCost caOrderCost,
+            CaOrderAction caOrderAction,
+            KeyCustody keyCustody) {
+        this(certSecretHandle, certSecretHandleWithVersion, acmeAccountHandle, serial, fingerprint,
+                validFrom, validTo, issuer, orderId, signatureAlgorithm, signatureAlgorithmOid,
+                subjectDn, commonName, publicKeyAlgorithm, keySize, publicKeyCurve, keyUsage,
+                extendedKeyUsage, subjectKeyIdentifier, authorityKeyIdentifier, certType, caOrderCost, caOrderAction,
+                keyCustody, null);
+    }
 
     public IssuanceResult(
             String certSecretHandle,
@@ -80,7 +115,16 @@ public record IssuanceResult(
                 validFrom, validTo, issuer, orderId, signatureAlgorithm, signatureAlgorithmOid,
                 subjectDn, commonName, publicKeyAlgorithm, keySize, publicKeyCurve, keyUsage,
                 extendedKeyUsage, subjectKeyIdentifier, authorityKeyIdentifier, certType, caOrderCost, caOrderAction,
-                custody);
+                custody, keyDetails);
+    }
+
+    /** The same result with the certificate's public key OID, parameter set, curve name and signature hash. */
+    public IssuanceResult withKeyDetails(CertificateKeyDetails details) {
+        return new IssuanceResult(certSecretHandle, certSecretHandleWithVersion, acmeAccountHandle, serial, fingerprint,
+                validFrom, validTo, issuer, orderId, signatureAlgorithm, signatureAlgorithmOid,
+                subjectDn, commonName, publicKeyAlgorithm, keySize, publicKeyCurve, keyUsage,
+                extendedKeyUsage, subjectKeyIdentifier, authorityKeyIdentifier, certType, caOrderCost, caOrderAction,
+                keyCustody, details);
     }
 
     /** A result without a reported order cost. */

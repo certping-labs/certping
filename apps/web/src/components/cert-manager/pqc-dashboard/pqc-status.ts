@@ -14,6 +14,9 @@ export const PQC_STATUS_COPY: Record<
   DISALLOWED_2035: { label: "Disallowed 2035", variant: "destructive" },
   PQC_COMPLIANT: { label: "PQC compliant", variant: "success" },
   UNKNOWN: { label: "Unknown", variant: "secondary" },
+  DISALLOWED_NOW: { label: "Disallowed now", variant: "destructive" },
+  HYBRID_COMPOSITE: { label: "Hybrid composite", variant: "success" },
+  PQC_DRAFT: { label: "PQC draft standard", variant: "warning" },
 };
 
 export const PQC_STATUS_COLOR: Record<QuantumStatus, string> = {
@@ -21,4 +24,12 @@ export const PQC_STATUS_COLOR: Record<QuantumStatus, string> = {
   DISALLOWED_2035: "bg-danger",
   PQC_COMPLIANT: "bg-success",
   UNKNOWN: "bg-muted-foreground",
+  DISALLOWED_NOW: "bg-danger",
+  HYBRID_COMPOSITE: "bg-success",
+  PQC_DRAFT: "bg-warning",
 };
+
+/** The copy for a status; a status this bundle does not know yet (a newer server) shows as Unknown. */
+export function pqcStatusCopy(status: QuantumStatus | string) {
+  return PQC_STATUS_COPY[status as QuantumStatus] ?? PQC_STATUS_COPY.UNKNOWN;
+}

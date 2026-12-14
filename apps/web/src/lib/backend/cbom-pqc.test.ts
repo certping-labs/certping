@@ -95,8 +95,66 @@ describe("cbom-pqc adapter", () => {
       disallowed2035: 1,
       unknown: 0,
       highHndlRisk: 1,
+      disallowedNow: 0,
+      hybridComposite: 0,
+      pqcDraft: 0,
     });
     expect(result.algorithms).toBe(algorithms);
+  });
+
+  it("reads a server that predates the final IR 8547 statuses as zero of each", async () => {
+    mockedApiClient.get.mockResolvedValue({
+      data: {
+        summary: {
+          total: 1,
+          pqcCompliant: 0,
+          deprecated2030: 1,
+          disallowed2035: 0,
+          unknown: 0,
+          highHndlRisk: 1,
+        },
+        algorithms: [],
+      },
+    });
+
+    const result = await getPqcReadinessReport();
+
+    expect(result.summary).toEqual(
+      expect.objectContaining({
+        disallowedNow: 0,
+        hybridComposite: 0,
+        pqcDraft: 0,
+      }),
+    );
+  });
+
+  it("maps the final IR 8547 counters", async () => {
+    mockedApiClient.get.mockResolvedValue({
+      data: {
+        summary: {
+          total: 6,
+          pqcCompliant: 1,
+          deprecated2030: 1,
+          disallowed2035: 0,
+          unknown: 0,
+          highHndlRisk: 1,
+          disallowedNow: 2,
+          hybridComposite: 1,
+          pqcDraft: 1,
+        },
+        algorithms: [],
+      },
+    });
+
+    const result = await getPqcReadinessReport();
+
+    expect(result.summary).toEqual(
+      expect.objectContaining({
+        disallowedNow: 2,
+        hybridComposite: 1,
+        pqcDraft: 1,
+      }),
+    );
   });
 
   it("maps a page of PQC certificates and forwards the filter and page params", async () => {

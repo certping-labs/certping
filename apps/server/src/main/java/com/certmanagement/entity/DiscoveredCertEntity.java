@@ -60,8 +60,29 @@ public class DiscoveredCertEntity {
     @Column(name = "domain", length = 500)
     private String domain;
 
+    /** The provider's raw key algorithm (RSA_2048, EC-256, RSA-HSM), kept as reported. */
     @Column(name = "key_algorithm", length = 100)
     private String keyAlgorithm;
+
+    /** SubjectPublicKeyInfo algorithm OID; null for rows found by agents older than message version 2. */
+    @Column(name = "public_key_algorithm_oid", length = 100)
+    private String publicKeyAlgorithmOid;
+
+    /** Parameter set or curve (ML-DSA-65, P-256); null for RSA and for older rows. */
+    @Column(name = "public_key_parameter_set", length = 100)
+    private String publicKeyParameterSet;
+
+    /** Curve name (secp256r1), not its OID. */
+    @Column(name = "curve_name", length = 100)
+    private String curveName;
+
+    /** Key size in bits for RSA, EC and DSA. */
+    @Column(name = "key_size")
+    private Integer keySize;
+
+    /** Digest of the issuer signature (SHA-256); null for ML-DSA and EdDSA. */
+    @Column(name = "signature_hash", length = 50)
+    private String signatureHash;
 
     @Column(name = "signature_algorithm", length = 100)
     private String signatureAlgorithm;

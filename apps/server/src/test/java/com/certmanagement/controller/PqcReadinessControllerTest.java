@@ -49,7 +49,7 @@ class PqcReadinessControllerTest {
         GatewayRequestContext.set(1, String.valueOf(ORG_ID), "req-1", "user@test.com");
 
         PqcReadinessReport report = new PqcReadinessReport(
-                new PqcReadinessReport.Summary(2, 0, 1, 1, 0, 1),
+                new PqcReadinessReport.Summary(2, 0, 1, 1, 0, 1, 0, 0, 0),
                 List.of(new PqcReadinessReport.AlgorithmGroup(
                         "RSA", 2048, null, QuantumStatus.DEPRECATED_2030, 2030, 2035, 2)));
         when(pqcReadinessService.summary(ORG_ID)).thenReturn(report);
@@ -66,7 +66,7 @@ class PqcReadinessControllerTest {
         GatewayRequestContext.set(1, String.valueOf(ORG_ID), "req-2", "user@test.com");
 
         PqcReadinessReport emptyReport = new PqcReadinessReport(
-                new PqcReadinessReport.Summary(0, 0, 0, 0, 0, 0), List.of());
+                new PqcReadinessReport.Summary(0, 0, 0, 0, 0, 0, 0, 0, 0), List.of());
         when(pqcReadinessService.summary(ORG_ID)).thenReturn(emptyReport);
 
         ResponseEntity<PqcReadinessReport> response = pqcReadinessController.getPqcReadiness();

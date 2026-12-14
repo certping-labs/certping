@@ -274,7 +274,8 @@ public class GlobalSignIssuanceService {
                 metadata.publicKeyAlgorithm(), metadata.keySize(), metadata.publicKeyCurve(),
                 metadata.keyUsage(), metadata.extendedKeyUsage(),
                 metadata.subjectKeyIdentifier(), metadata.authorityKeyIdentifier(),
-                CertType.DV).withKeyCustody(KeyCustody.ofStoredKey(privateKeyPem));
+                CertType.DV).withKeyCustody(KeyCustody.ofStoredKey(privateKeyPem))
+                    .withKeyDetails(metadata.keyDetails());
         } catch (PermanentAgentException e) {
             throw e;
         } catch (TransientAgentException | RetryableAgentException e) {

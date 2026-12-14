@@ -3,6 +3,8 @@
 
 package com.certping.agent.discovery.adapter.kubernetes;
 
+import com.certping.agent.ssl.CertificateKeyDetails;
+
 import java.util.List;
 
 record KubernetesCertificateMetadata(
@@ -17,5 +19,6 @@ record KubernetesCertificateMetadata(
         String subjectDn,
         List<String> sanDomains,
         String keyUsage,
-        String extendedKeyUsage) {
+        String extendedKeyUsage,
+        CertificateKeyDetails keyDetails) {
 }

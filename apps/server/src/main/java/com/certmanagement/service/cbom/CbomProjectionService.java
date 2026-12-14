@@ -5,6 +5,8 @@ package com.certmanagement.service.cbom;
 
 import com.certmanagement.repository.CertificateRepository;
 import com.certmanagement.repository.CertificateRepository.CbomCertificateRow;
+import com.certmanagement.service.cbom.pqc.AlgorithmCatalog;
+import com.certmanagement.service.cbom.pqc.AlgorithmInfo;
 import lombok.RequiredArgsConstructor;
 import org.cyclonedx.model.Bom;
 import org.cyclonedx.model.Component;
@@ -161,21 +163,23 @@ public class CbomProjectionService {
             cryptoProps.setOid(cert.getSignatureAlgorithmOid());
         }
 
+        AlgorithmInfo publicKey = publicKeyOf(cert);
         AlgorithmProperties algoProps = new AlgorithmProperties();
-        algoProps.setPrimitive(resolvePrimitive(cert.getPublicKeyAlgorithm()));
+        algoProps.setPrimitive(primitiveOf(publicKey));
         algoProps.setCryptoFunctions(List.of(CryptoFunction.SIGN, CryptoFunction.VERIFY));
 
-        if (cert.getKeySize() != null) {
+        // A post-quantum key is identified by its parameter set (ML-DSA-65), a classical one by its size.
+        if (publicKey.parameterSet() != null) {
+            algoProps.setParameterSetIdentifier(publicKey.parameterSet());
+        } else if (cert.getKeySize() != null) {
             algoProps.setParameterSetIdentifier(cert.getKeySize().toString());
         }
-        if (cert.getPublicKeyCurve() != null) {
-            algoProps.setCurve(cert.getPublicKeyCurve());
+        String curve = cert.getCurveName() != null ? cert.getCurveName() : cert.getPublicKeyCurve();
+        if (curve != null) {
+            algoProps.setCurve(curve);
         }
 
-        algoProps.setNistQuantumSecurityLevel(resolveNistQuantumLevel(
-                cert.getPublicKeyAlgorithm(),
-                cert.getSignatureAlgorithm(),
-                cert.getKeySize()));
+        algoProps.setNistQuantumSecurityLevel(nistQuantumLevelOf(publicKey));
 
         cryptoProps.setAlgorithmProperties(algoProps);
         component.setCryptoProperties(cryptoProps);
@@ -184,83 +188,33 @@ public class CbomProjectionService {
     }
 
     /**
-     * Maps a public key algorithm name to a CycloneDX Primitive.
-     * RSA and EC are classical signature primitives. PQC algorithms map to their own primitives.
+     * The certificate's public key in the shared {@link AlgorithmCatalog}: by OID when the agent sent one,
+     * else by the stored parameter set or name, the same lookup the PQC readiness report uses.
      */
-    private Primitive resolvePrimitive(String publicKeyAlgorithm) {
-        if (publicKeyAlgorithm == null) return Primitive.UNKNOWN;
-        return switch (publicKeyAlgorithm.toUpperCase()) {
-            case "RSA"   -> Primitive.SIGNATURE;
-            case "EC",
-                 "ECDSA" -> Primitive.SIGNATURE;
-            case "DSA"   -> Primitive.SIGNATURE;
-            case "ED25519",
-                 "ED448" -> Primitive.SIGNATURE;
-            // NIST PQC winners
-            case "DILITHIUM",
-                 "ML-DSA"  -> Primitive.SIGNATURE;
-            case "FALCON"  -> Primitive.SIGNATURE;
-            case "SPHINCS+",
-                 "SLH-DSA" -> Primitive.SIGNATURE;
-            default      -> Primitive.UNKNOWN;
+    private static AlgorithmInfo publicKeyOf(CbomCertificateRow cert) {
+        AlgorithmInfo byOid = AlgorithmCatalog.byOid(cert.getPublicKeyAlgorithmOid());
+        if (byOid.known()) return byOid;
+        AlgorithmInfo byParameterSet = AlgorithmCatalog.byName(cert.getPublicKeyParameterSet());
+        return byParameterSet.known() ? byParameterSet : AlgorithmCatalog.byName(cert.getPublicKeyAlgorithm());
+    }
+
+    /** The CycloneDX primitive for a public key family. */
+    private static Primitive primitiveOf(AlgorithmInfo publicKey) {
+        return switch (publicKey.family().use()) {
+            case SIGNATURE -> Primitive.SIGNATURE;
+            case KEY_AGREEMENT -> Primitive.KEY_AGREE;
+            case KEY_ENCAPSULATION -> Primitive.KEM;
+            case UNKNOWN -> Primitive.UNKNOWN;
         };
     }
 
     /**
-     * Returns the NIST Quantum Security Level (0–5) for the given algorithm.
-     * Level 0 = no quantum security (classical). Levels 1–5 = NIST PQC security levels.
-     * This is the source value for PQC readiness scoring.
-     *
-     * Classical algorithms (RSA, EC, DSA) always return 0 — they offer no quantum resistance.
-     * NIST PQC algorithms return their certified security level.
+     * The NIST post-quantum security category (0 to 5) of the key: 0 for quantum-vulnerable and unknown
+     * algorithms, otherwise the category FIPS 203/204/205 give its parameter set (0 when it is not known).
      */
-    private int resolveNistQuantumLevel(String publicKeyAlgorithm,
-                                        String signatureAlgorithm,
-                                        Integer keySize) {
-        if (publicKeyAlgorithm == null) return 0;
-
-        String algo = publicKeyAlgorithm.toUpperCase();
-
-        // NIST PQC standards (FIPS 204 / 205 / 206)
-        if (algo.contains("DILITHIUM") || algo.contains("ML-DSA")) {
-            return resolveMLDSALevel(signatureAlgorithm);
-        }
-        if (algo.contains("FALCON") || algo.contains("FN-DSA")) {
-            return resolveFalconLevel(signatureAlgorithm);
-        }
-        if (algo.contains("SPHINCS") || algo.contains("SLH-DSA")) {
-            return resolveSlhDsaLevel(signatureAlgorithm);
-        }
-
-        // All classical algorithms offer zero quantum security
-        return 0;
-    }
-
-    private int resolveMLDSALevel(String sigAlg) {
-        if (sigAlg == null) return 0;
-        String s = sigAlg.toUpperCase();
-        if (s.contains("44") || s.contains("2"))  return 2;  // ML-DSA-44 → Level 2
-        if (s.contains("65") || s.contains("3"))  return 3;  // ML-DSA-65 → Level 3
-        if (s.contains("87") || s.contains("5"))  return 5;  // ML-DSA-87 → Level 5
-        return 2; // default for any Dilithium/ML-DSA
-    }
-
-    private int resolveFalconLevel(String sigAlg) {
-        if (sigAlg == null) return 0;
-        String s = sigAlg.toUpperCase();
-        if (s.contains("512"))  return 1; // Falcon-512  → Level 1
-        if (s.contains("1024")) return 5; // Falcon-1024 → Level 5
-        return 1;
-    }
-
-    private int resolveSlhDsaLevel(String sigAlg) {
-        if (sigAlg == null) return 0;
-        String s = sigAlg.toUpperCase();
-        // SLH-DSA-128 variants → Level 1, 192 → Level 3, 256 → Level 5
-        if (s.contains("128")) return 1;
-        if (s.contains("192")) return 3;
-        if (s.contains("256")) return 5;
-        return 1;
+    private static int nistQuantumLevelOf(AlgorithmInfo publicKey) {
+        Integer category = publicKey.nistCategory();
+        return category == null ? 0 : category;
     }
 
     private void addProp(List<Property> properties, String name, String value) {

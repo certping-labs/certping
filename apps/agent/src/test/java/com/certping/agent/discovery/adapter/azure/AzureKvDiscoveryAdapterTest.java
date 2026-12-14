@@ -22,6 +22,7 @@ import com.certping.agent.model.enums.TargetType;
 import com.certping.agent.model.message.CertDiscoveryMessage;
 import com.certping.agent.model.message.DiscoveredCertEntry;
 import com.certping.agent.secrets.SecretStore;
+import com.certping.agent.ssl.TestCertificates;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -408,6 +409,28 @@ class AzureKvDiscoveryAdapterTest {
         // Emitted as upper-case hex (no separators), matching the issuance format.
         assertThat(entry.getSerialNumber()).isEqualTo("3039");
         assertThat(entry.getSignatureAlgorithm()).isEqualTo("SHA256withRSA");
+    }
+
+    @Test
+    void discoverCertificates_mlDsa65Cert_entryCarriesTheMlDsa65Oid() {
+        AzureKvDiscoveryAdapter spy = spy(adapter);
+        CertificateProperties props = mockCertProps("mldsa-cert");
+        doReturn(List.of(props)).when(spy).listProperties(certificateClient);
+        KeyVaultCertificateWithPolicy cert = buildMockCert(
+                "https://kv.vault.azure.net/certificates/mldsa-cert/v1",
+                "CN=" + TestCertificates.DOMAIN, List.of(TestCertificates.DOMAIN),
+                OffsetDateTime.of(2026, 12, 1, 0, 0, 0, 0, ZoneOffset.UTC),
+                OffsetDateTime.of(2027, 3, 1, 0, 0, 0, 0, ZoneOffset.UTC), true);
+        when(cert.getCer()).thenReturn(TestCertificates.der(TestCertificates.mlDsa65()));
+        when(certificateClient.getCertificate("mldsa-cert")).thenReturn(cert);
+
+        List<DiscoveredCertEntry> result = spy.discoverCertificates(certificateClient, "org-1");
+
+        assertThat(result).singleElement().satisfies(entry -> {
+            assertThat(entry.getPublicKeyAlgorithmOid()).isEqualTo(TestCertificates.ML_DSA_65_OID);
+            assertThat(entry.getPublicKeyParameterSet()).isEqualTo("ML-DSA-65");
+            assertThat(entry.getKeyAlgorithm()).isEqualTo(CertificateKeyType.RSA.toString());
+        });
     }
 
     @Test

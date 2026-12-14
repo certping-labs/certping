@@ -151,7 +151,8 @@ class EndpointTlsResultMappingTest {
         assertThat(shown.certificate().keyAlgorithm()).isEqualTo("ECDSA");
         assertThat(shown.certificate().curve()).isEqualTo("P-384");
         assertThat(shown.certificate().trust()).isEqualTo("TRUSTED");
-        assertThat(shown.certificate().quantumStatus()).isEqualTo(QuantumStatus.DISALLOWED_2035);
+        // Final NIST IR 8547 Table 2 deprecates ECDSA of every strength after 2030, P-384 included.
+        assertThat(shown.certificate().quantumStatus()).isEqualTo(QuantumStatus.DEPRECATED_2030);
         assertThat(shown.certificate().quantumVulnerable()).isTrue();
         assertThat(shown.certificate().cnsa10Interim()).isTrue();
         assertThat(shown.certificate().note())

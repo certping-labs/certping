@@ -9,7 +9,7 @@ import java.util.List;
  * Response DTO for GET /api/v1/pqc-readiness.
  *
  * Summarises the quantum-readiness posture of an organisation's certificate
- * inventory using NIST IR 8547 (Nov 2024) terminology and deprecation timelines.
+ * inventory using final NIST IR 8547 (October 2026) terminology and transition dates.
  * Per-certificate rows are served paged by GET /api/v1/pqc-readiness/certificates.
  */
 public record PqcReadinessReport(Summary summary, List<AlgorithmGroup> algorithms) {
@@ -18,11 +18,14 @@ public record PqcReadinessReport(Summary summary, List<AlgorithmGroup> algorithm
      * Organisation-level summary counts.
      *
      * @param total            total active certificates
-     * @param pqcCompliant     certs using a NIST-approved PQC algorithm (FIPS 203/204/205)
+     * @param pqcCompliant     certs using a NIST-approved PQC algorithm (FIPS 203/204/205, SP 800-208)
      * @param deprecated2030   certs whose algorithm is deprecated by NIST after 2030
      * @param disallowed2035   certs whose algorithm is disallowed by NIST after 2035
      * @param unknown          certs with no algorithm data (issued before metadata collection)
      * @param highHndlRisk     certs used for key exchange — vulnerable to Harvest Now Decrypt Later attacks today
+     * @param disallowedNow    certs whose key or signature NIST already disallows (RSA under 2048, DSA, SHA-1)
+     * @param hybridComposite  certs with a composite ML-DSA and classical key or signature
+     * @param pqcDraft         certs using FN-DSA (Falcon), whose standard FIPS 206 is not final
      */
     public record Summary(
             int total,
@@ -30,7 +33,10 @@ public record PqcReadinessReport(Summary summary, List<AlgorithmGroup> algorithm
             int deprecated2030,
             int disallowed2035,
             int unknown,
-            int highHndlRisk
+            int highHndlRisk,
+            int disallowedNow,
+            int hybridComposite,
+            int pqcDraft
     ) {}
 
     /**
@@ -40,8 +46,8 @@ public record PqcReadinessReport(Summary summary, List<AlgorithmGroup> algorithm
      * @param keySize            public key size in bits
      * @param curve              EC curve name if applicable
      * @param quantumStatus      NIST-aligned quantum risk status of this algorithm
-     * @param deprecationYear    year NIST deprecates this algorithm (null if PQC_COMPLIANT or UNKNOWN)
-     * @param disallowedYear     year NIST disallows this algorithm (null if PQC_COMPLIANT or UNKNOWN)
+     * @param deprecationYear    year NIST deprecates this algorithm (null when none applies)
+     * @param disallowedYear     year NIST disallows this algorithm (null when none applies)
      * @param certificates       number of active certificates in the group
      */
     public record AlgorithmGroup(
@@ -70,8 +76,8 @@ public record PqcReadinessReport(Summary summary, List<AlgorithmGroup> algorithm
      * @param curve             EC curve name if applicable
      * @param quantumStatus     NIST-aligned quantum risk status
      * @param hndlRisk          Harvest Now Decrypt Later risk — HIGH for key-exchange certs
-     * @param deprecationYear   year NIST deprecates this algorithm (null if PQC_COMPLIANT or UNKNOWN)
-     * @param disallowedYear    year NIST disallows this algorithm (null if PQC_COMPLIANT or UNKNOWN)
+     * @param deprecationYear   year NIST deprecates this algorithm (null when none applies)
+     * @param disallowedYear    year NIST disallows this algorithm (null when none applies)
      * @param complianceRef     reference standard driving this classification
      * @param remediationAdvice actionable plain-English migration advice
      * @param source            MANAGED (issued through CertPing; certificateXref is its xref) or DISCOVERED
@@ -94,24 +100,38 @@ public record PqcReadinessReport(Summary summary, List<AlgorithmGroup> algorithm
     ) {}
 
     /**
-     * NIST IR 8547 (Nov 2024) aligned quantum risk status.
+     * Quantum risk status under final NIST IR 8547 (October 2026).
      *
      * <ul>
-     *   <li>PQC_COMPLIANT    — uses a NIST-approved PQC algorithm (FIPS 203/204/205); safe against quantum.</li>
-     *   <li>DEPRECATED_2030  — uses a quantum-vulnerable algorithm at the 112-bit security level (e.g. RSA-2048,
-     *                          ECDSA P-224); NIST deprecates after 2030, disallows after 2035.</li>
-     *   <li>DISALLOWED_2035  — uses a quantum-vulnerable algorithm at ≥128-bit classical security level (e.g.
-     *                          RSA-3072, ECDSA P-256/P-384, EdDSA); NIST disallows after 2035.</li>
-     *   <li>UNKNOWN          — algorithm data not yet collected; cert was issued before metadata extraction.</li>
+     *   <li>PQC_COMPLIANT    — a NIST-approved post-quantum algorithm: ML-DSA, SLH-DSA, ML-KEM (FIPS 203/204/205),
+     *                          LMS/HSS or XMSS (SP 800-208).</li>
+     *   <li>DEPRECATED_2030  — a quantum-vulnerable algorithm (RSA, ECDSA, EdDSA, X25519, DH) of 112 bits or more:
+     *                          NIST IR 8547 Table 2 deprecates all of them after 2030 and disallows them after 2035,
+     *                          whatever their strength.</li>
+     *   <li>DISALLOWED_2035  — a quantum-vulnerable algorithm disallowed after 2035 with no deprecation step; final
+     *                          IR 8547 puts none here, a policy schedule without a deprecation year does.</li>
+     *   <li>DISALLOWED_NOW   — already disallowed: RSA under 2048 bits, curves under 224 bits, DSA, or an issuer
+     *                          signature with MD5 or SHA-1 (SP 800-131A Rev. 2, FIPS 186-5).</li>
+     *   <li>HYBRID_COMPOSITE — a composite of ML-DSA and a classical algorithm.</li>
+     *   <li>PQC_DRAFT        — FN-DSA (Falcon), whose standard FIPS 206 is not final.</li>
+     *   <li>UNKNOWN          — algorithm data not collected, or an algorithm the catalog does not know.</li>
      * </ul>
      *
-     * Reference: NIST IR 8547 Tables 2 & 3 — https://csrc.nist.gov/pubs/ir/8547/ipd
+     * Reference: NIST IR 8547 (final) Tables 2 to 5 — https://csrc.nist.gov/pubs/ir/8547/final
      */
     public enum QuantumStatus {
         PQC_COMPLIANT,
         DEPRECATED_2030,
         DISALLOWED_2035,
-        UNKNOWN
+        UNKNOWN,
+        DISALLOWED_NOW,
+        HYBRID_COMPOSITE,
+        PQC_DRAFT;
+
+        /** True when the status means the algorithm is quantum-vulnerable (classical). */
+        public boolean quantumVulnerable() {
+            return this == DEPRECATED_2030 || this == DISALLOWED_2035 || this == DISALLOWED_NOW;
+        }
     }
 
     /**

@@ -3,6 +3,7 @@
 
 package com.certping.agent.discovery.adapter.kubernetes;
 
+import com.certping.agent.ssl.CertificateKeyDetailsExtractor;
 import io.kubernetes.client.openapi.models.V1Secret;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -80,7 +81,8 @@ class KubernetesCertificateParser {
                 certificate.getSubjectX500Principal().getName(),
                 sans,
                 keyUsage(certificate),
-                extendedKeyUsage(certificate));
+                extendedKeyUsage(certificate),
+                CertificateKeyDetailsExtractor.from(certificate));
     }
 
     KubernetesParsedCertificate parseInlineCustomResourceCertificate(String clusterName,

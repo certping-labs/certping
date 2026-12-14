@@ -26,6 +26,13 @@ import lombok.Data;
 @Builder
 @Jacksonized
 public class CertIssuanceResponse {
+    /**
+     * Version 2 adds {@code publicKeyAlgorithmOid}, {@code publicKeyParameterSet}, {@code curveName} and
+     * {@code signatureHash}. Servers that predate it ignore the field and the new values.
+     */
+    public static final int KEY_METADATA_VERSION = 2;
+
+    private Integer messageVersion;
     private String requestId;
     private String correlationId;
     private String organizationId;
@@ -44,6 +51,10 @@ public class CertIssuanceResponse {
     private String publicKeyAlgorithm;
     private Integer keySize;
     private String publicKeyCurve;
+    private String publicKeyAlgorithmOid;
+    private String publicKeyParameterSet;
+    private String curveName;
+    private String signatureHash;
     private String keyUsage;
     private String extendedKeyUsage;
     private String subjectKeyIdentifier;

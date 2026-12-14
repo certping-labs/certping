@@ -475,33 +475,55 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
             @Param("organizationId") Long organizationId,
             @Param("targetResourceId") String targetResourceId);
 
-    /**
-     * One row per distinct (algorithm, key size, curve, key usage) among the org's current certs: the newest
-     * issued certificate of each domain lineage, so renewals and reissues do not add to the totals.
-     */
-    interface PqcAlgorithmCount {
+    /** The algorithm columns the PQC classifier reads, shared by the count and the detail rows. */
+    interface PqcAlgorithmColumns {
         String getPublicKeyAlgorithm();
         Integer getKeySize();
+        /** The curve OID older agents send. */
         String getCurve();
+        String getPublicKeyAlgorithmOid();
+        String getPublicKeyParameterSet();
+        String getCurveName();
+        String getSignatureAlgorithm();
+        String getSignatureAlgorithmOid();
+        String getSignatureHash();
+    }
+
+    /**
+     * One row per distinct set of algorithm columns and key usage among the org's current certs: the newest
+     * issued certificate of each domain lineage, so renewals and reissues do not add to the totals.
+     */
+    interface PqcAlgorithmCount extends PqcAlgorithmColumns {
         String getKeyUsage();
         long getCount();
     }
 
     /** The columns the PQC readiness detail rows are built from; no entity is loaded. */
-    interface PqcCertificateRow {
+    interface PqcCertificateRow extends PqcAlgorithmColumns {
         String getCertificateXref();
         String getCommonName();
         String getDomain();
-        String getSignatureAlgorithm();
-        String getPublicKeyAlgorithm();
-        Integer getKeySize();
-        String getCurve();
         String getKeyUsage();
     }
 
+    /**
+     * The classifier's key of a managed certificate: its algorithm columns joined by '|', nulls as empty
+     * strings. {@code PqcReadinessService.algorithmKey} builds the same string in Java.
+     */
+    String PQC_ALGORITHM_KEY = """
+            CONCAT(COALESCE(c.publicKeyAlgorithm, ''), '|', COALESCE(CAST(c.keySize AS String), ''), '|',
+                   COALESCE(m.publicKeyCurve, ''), '|', COALESCE(m.publicKeyAlgorithmOid, ''), '|',
+                   COALESCE(m.publicKeyParameterSet, ''), '|', COALESCE(m.curveName, ''), '|',
+                   COALESCE(c.signatureAlgorithm, ''), '|', COALESCE(m.signatureAlgorithmOid, ''), '|',
+                   COALESCE(m.signatureHash, ''))
+            """;
+
     @Query("""
        SELECT c.publicKeyAlgorithm AS publicKeyAlgorithm, c.keySize AS keySize,
-              m.publicKeyCurve AS curve, m.keyUsage AS keyUsage, COUNT(c) AS count
+              m.publicKeyCurve AS curve, m.publicKeyAlgorithmOid AS publicKeyAlgorithmOid,
+              m.publicKeyParameterSet AS publicKeyParameterSet, m.curveName AS curveName,
+              c.signatureAlgorithm AS signatureAlgorithm, m.signatureAlgorithmOid AS signatureAlgorithmOid,
+              m.signatureHash AS signatureHash, m.keyUsage AS keyUsage, COUNT(c) AS count
        FROM CertificateEntity c
        JOIN UserDomainCertEntity udc ON udc.id = c.userDomainCertId
        LEFT JOIN CertificateCryptoMetadataEntity m ON m.certificateXref = c.certificateXref
@@ -514,19 +536,26 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
                     AND n.deletedAt IS NULL
                     AND n.status IN ('ACTIVE', 'RENEWING', 'EXPIRED', 'REVOKING', 'REVOKED', 'REVOCATION_FAILED')
                     AND (n.createdAt > c.createdAt OR (n.createdAt = c.createdAt AND n.id > c.id)))
-       GROUP BY c.publicKeyAlgorithm, c.keySize, m.publicKeyCurve, m.keyUsage
-       ORDER BY c.publicKeyAlgorithm, c.keySize, m.publicKeyCurve, m.keyUsage
+       GROUP BY c.publicKeyAlgorithm, c.keySize, m.publicKeyCurve, m.publicKeyAlgorithmOid,
+              m.publicKeyParameterSet, m.curveName, c.signatureAlgorithm, m.signatureAlgorithmOid,
+              m.signatureHash, m.keyUsage
+       ORDER BY c.publicKeyAlgorithm, c.keySize, m.publicKeyCurve, m.publicKeyAlgorithmOid,
+              m.publicKeyParameterSet, m.curveName, c.signatureAlgorithm, m.signatureAlgorithmOid,
+              m.signatureHash, m.keyUsage
        """)
     List<PqcAlgorithmCount> countPqcAlgorithmsByOrganizationId(@Param("organizationId") Long organizationId);
 
     /**
      * Paged rows for the PQC certificate list. {@code algorithmKeys} (nullable) restricts to certs whose
-     * {@code algorithm|keySize|curve} key, with empty strings for null parts, is in the collection.
+     * {@link #PQC_ALGORITHM_KEY} is in the collection.
      */
     @Query(value = """
        SELECT c.certificateXref AS certificateXref, m.commonName AS commonName, udc.domain AS domain,
               c.signatureAlgorithm AS signatureAlgorithm, c.publicKeyAlgorithm AS publicKeyAlgorithm,
-              c.keySize AS keySize, m.publicKeyCurve AS curve, m.keyUsage AS keyUsage
+              c.keySize AS keySize, m.publicKeyCurve AS curve, m.publicKeyAlgorithmOid AS publicKeyAlgorithmOid,
+              m.publicKeyParameterSet AS publicKeyParameterSet, m.curveName AS curveName,
+              m.signatureAlgorithmOid AS signatureAlgorithmOid, m.signatureHash AS signatureHash,
+              m.keyUsage AS keyUsage
        FROM CertificateEntity c
        JOIN UserDomainCertEntity udc ON udc.id = c.userDomainCertId
        LEFT JOIN CertificateCryptoMetadataEntity m ON m.certificateXref = c.certificateXref
@@ -539,9 +568,8 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
                     AND n.deletedAt IS NULL
                     AND n.status IN ('ACTIVE', 'RENEWING', 'EXPIRED', 'REVOKING', 'REVOKED', 'REVOCATION_FAILED')
                     AND (n.createdAt > c.createdAt OR (n.createdAt = c.createdAt AND n.id > c.id)))
-              AND (:algorithmKeys IS NULL OR CONCAT(COALESCE(c.publicKeyAlgorithm, ''), '|',
-                         COALESCE(CAST(c.keySize AS String), ''), '|',
-                         COALESCE(m.publicKeyCurve, '')) IN :algorithmKeys)
+              AND (:algorithmKeys IS NULL OR (""" + PQC_ALGORITHM_KEY + """
+                   ) IN :algorithmKeys)
        """,
        countQuery = """
        SELECT COUNT(c) FROM CertificateEntity c
@@ -556,9 +584,8 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
                     AND n.deletedAt IS NULL
                     AND n.status IN ('ACTIVE', 'RENEWING', 'EXPIRED', 'REVOKING', 'REVOKED', 'REVOCATION_FAILED')
                     AND (n.createdAt > c.createdAt OR (n.createdAt = c.createdAt AND n.id > c.id)))
-              AND (:algorithmKeys IS NULL OR CONCAT(COALESCE(c.publicKeyAlgorithm, ''), '|',
-                         COALESCE(CAST(c.keySize AS String), ''), '|',
-                         COALESCE(m.publicKeyCurve, '')) IN :algorithmKeys)
+              AND (:algorithmKeys IS NULL OR (""" + PQC_ALGORITHM_KEY + """
+                   ) IN :algorithmKeys)
        """)
     Page<PqcCertificateRow> findPqcRowsByOrganizationId(
             @Param("organizationId") Long organizationId,
@@ -608,6 +635,9 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
         String getSubjectDn();
         String getCommonName();
         String getPublicKeyCurve();
+        String getPublicKeyAlgorithmOid();
+        String getPublicKeyParameterSet();
+        String getCurveName();
         String getKeyUsage();
         String getExtendedKeyUsage();
         String getSubjectKeyIdentifier();
@@ -626,7 +656,9 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
               c.signatureAlgorithm AS signatureAlgorithm, c.publicKeyAlgorithm AS publicKeyAlgorithm,
               c.keySize AS keySize, c.caProvider AS caProvider,
               m.signatureAlgorithmOid AS signatureAlgorithmOid, m.subjectDn AS subjectDn,
-              m.commonName AS commonName, m.publicKeyCurve AS publicKeyCurve, m.keyUsage AS keyUsage,
+              m.commonName AS commonName, m.publicKeyCurve AS publicKeyCurve,
+              m.publicKeyAlgorithmOid AS publicKeyAlgorithmOid, m.publicKeyParameterSet AS publicKeyParameterSet,
+              m.curveName AS curveName, m.keyUsage AS keyUsage,
               m.extendedKeyUsage AS extendedKeyUsage, m.subjectKeyIdentifier AS subjectKeyIdentifier,
               m.authorityKeyIdentifier AS authorityKeyIdentifier
        FROM CertificateEntity c

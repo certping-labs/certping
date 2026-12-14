@@ -186,6 +186,7 @@ public class CertDiscoveryProcessor {
         int totalBatches = batches.size();
         for (int i = 0; i < totalBatches; i++) {
             responses.add(CertDiscoveryResponse.builder()
+                    .messageVersion(CertDiscoveryResponse.KEY_METADATA_VERSION)
                     .requestId(message.getRequestId())
                     .correlationId(message.getCorrelationId())
                     .organizationId(message.getOrganizationId())

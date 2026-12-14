@@ -16,6 +16,9 @@ const STATUS_STROKE: Record<QuantumStatus, string> = {
   DISALLOWED_2035: "text-danger",
   PQC_COMPLIANT: "text-success",
   UNKNOWN: "text-muted-foreground",
+  DISALLOWED_NOW: "text-danger",
+  HYBRID_COMPOSITE: "text-success",
+  PQC_DRAFT: "text-warning",
 };
 
 export function AlgorithmStatusDonut({

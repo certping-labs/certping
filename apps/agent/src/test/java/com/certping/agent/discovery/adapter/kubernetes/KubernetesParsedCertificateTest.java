@@ -7,6 +7,7 @@ import com.certping.agent.model.message.DiscoveredCertEntry;
 import com.certping.agent.model.message.KubernetesCertificateData;
 import io.kubernetes.client.openapi.models.V1ObjectMeta;
 import io.kubernetes.client.openapi.models.V1Secret;
+import com.certping.agent.ssl.CertificateKeyDetails;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -17,7 +18,8 @@ class KubernetesParsedCertificateTest {
 
     private static final KubernetesCertificateMetadata METADATA = new KubernetesCertificateMetadata(
             "app.example.com", "RSA", "SHA256withRSA", "2026-01-01T00:00:00Z", "2026-04-01T00:00:00Z",
-            "CN=Issuer", "0a1b", "ACTIVE", "CN=app.example.com", List.of(), "digitalSignature", "serverAuth");
+            "CN=Issuer", "0a1b", "ACTIVE", "CN=app.example.com", List.of(), "digitalSignature", "serverAuth",
+            new CertificateKeyDetails("1.2.840.113549.1.1.1", null, null, 2048, "SHA-256"));
 
     @Test
     void toEntry_carriesTheSecretAndItsMetadata() {

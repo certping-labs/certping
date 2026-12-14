@@ -502,7 +502,7 @@ public class DiscoveryService {
             DiscoveredCertEntity entity = discoveredCertMapper.buildOrUpdate(
                     existingByResourceId.get(entry.getResourceId()),
                     organizationId, response.getRequestId(), response.getTargetType(),
-                    entry, now, managedSerials);
+                    entry, now, managedSerials, response.getMessageVersion());
             toSave.add(entity);
         }
 

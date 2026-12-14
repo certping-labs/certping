@@ -1,0 +1,178 @@
+// Copyright Seaionl Inc. and CertPing contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.certmanagement.service.cbom.pqc;
+
+import com.certmanagement.dto.pqc.PqcReadinessReport.QuantumStatus;
+import com.certmanagement.service.cbom.pqc.Classification.Finding;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The classifier against final NIST IR 8547 (October 2026, read from
+ * https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf): Table 2 deprecates ECDSA and RSA of 112 bits or
+ * more and EdDSA of 128 bits or more after 2030 and disallows them after 2035; Table 3 lists ML-DSA, SLH-DSA,
+ * LMS/HSS and XMSS; Table 4 gives DH and RSA key transport the same dates; FN-DSA is in no table (FIPS 206 is
+ * not final). Below 112 bits, DSA and SHA-1 signatures are disallowed already (SP 800-131A Rev. 2, FIPS 186-5).
+ */
+class QuantumClassifierTest {
+
+    private final QuantumClassifier classifier = new QuantumClassifier(TransitionSchedule.NIST_IR_8547);
+
+    @ParameterizedTest(name = "{0}: key {1} {2} {3}, signature {5} → {7}")
+    @CsvSource(delimiter = '|', nullValues = "-", textBlock = """
+        # case               | key OID                    | key name  | size | curve      | signature OID          | signature name    | expected
+        RSA-1024             | 1.2.840.113549.1.1.1       | RSA       | 1024 | -          | 1.2.840.113549.1.1.11  | SHA256withRSA     | DISALLOWED_NOW
+        RSA-2048             | 1.2.840.113549.1.1.1       | RSA       | 2048 | -          | 1.2.840.113549.1.1.11  | SHA256withRSA     | DEPRECATED_2030
+        RSA-3072             | 1.2.840.113549.1.1.1       | RSA       | 3072 | -          | 1.2.840.113549.1.1.12  | SHA384withRSA     | DEPRECATED_2030
+        RSA-4096             | 1.2.840.113549.1.1.1       | RSA       | 4096 | -          | 1.2.840.113549.1.1.13  | SHA512withRSA     | DEPRECATED_2030
+        RSA size unknown     | 1.2.840.113549.1.1.1       | RSA       | -    | -          | 1.2.840.113549.1.1.11  | SHA256withRSA     | DEPRECATED_2030
+        ECDSA P-256          | 1.2.840.10045.2.1          | EC        | 256  | secp256r1  | 1.2.840.10045.4.3.2    | SHA256withECDSA   | DEPRECATED_2030
+        ECDSA P-384          | 1.2.840.10045.2.1          | EC        | 384  | secp384r1  | 1.2.840.10045.4.3.3    | SHA384withECDSA   | DEPRECATED_2030
+        ECDSA P-192          | 1.2.840.10045.2.1          | EC        | 192  | secp192r1  | 1.2.840.10045.4.3.2    | SHA256withECDSA   | DISALLOWED_NOW
+        Ed25519              | 1.3.101.112                | Ed25519   | -    | -          | 1.3.101.112            | Ed25519           | DEPRECATED_2030
+        Ed448                | 1.3.101.113                | Ed448     | -    | -          | 1.3.101.113            | Ed448             | DEPRECATED_2030
+        X25519 key agreement | 1.3.101.110                | XDH       | -    | -          | 1.3.101.112            | Ed25519           | DEPRECATED_2030
+        DSA-2048             | 1.2.840.10040.4.1          | DSA       | 2048 | -          | 2.16.840.1.101.3.4.3.2 | SHA256withDSA     | DISALLOWED_NOW
+        RSASSA-PSS 3072      | 1.2.840.113549.1.1.10      | RSASSA-PSS| 3072 | -          | 1.2.840.113549.1.1.10  | RSASSA-PSS        | DEPRECATED_2030
+        RSA, SHA-1 signature | 1.2.840.113549.1.1.1       | RSA       | 4096 | -          | 1.2.840.113549.1.1.5   | SHA1withRSA       | DISALLOWED_NOW
+        ML-DSA-44            | 2.16.840.1.101.3.4.3.17    | ML-DSA    | -    | -          | 2.16.840.1.101.3.4.3.17| ML-DSA-44         | PQC_COMPLIANT
+        ML-DSA-65            | 2.16.840.1.101.3.4.3.18    | ML-DSA    | -    | -          | 2.16.840.1.101.3.4.3.18| ML-DSA-65         | PQC_COMPLIANT
+        ML-DSA-87            | 2.16.840.1.101.3.4.3.19    | ML-DSA    | -    | -          | 2.16.840.1.101.3.4.3.19| ML-DSA-87         | PQC_COMPLIANT
+        SLH-DSA-SHA2-128s    | 2.16.840.1.101.3.4.3.20    | SLH-DSA   | -    | -          | 2.16.840.1.101.3.4.3.20| SLH-DSA-SHA2-128s | PQC_COMPLIANT
+        SLH-DSA-SHAKE-256f   | 2.16.840.1.101.3.4.3.31    | SLH-DSA   | -    | -          | 2.16.840.1.101.3.4.3.18| ML-DSA-65         | PQC_COMPLIANT
+        HSS/LMS              | 1.2.840.113549.1.9.16.3.17 | HSS/LMS   | -    | -          | 1.2.840.113549.1.9.16.3.17 | -             | PQC_COMPLIANT
+        ML-KEM-768           | 2.16.840.1.101.3.4.4.2     | ML-KEM    | -    | -          | 2.16.840.1.101.3.4.3.18| ML-DSA-65         | PQC_COMPLIANT
+        ML-DSA under RSA     | 2.16.840.1.101.3.4.3.18    | ML-DSA    | -    | -          | 1.2.840.113549.1.1.11  | SHA256withRSA     | DEPRECATED_2030
+        composite ML-DSA-65  | 2.16.840.1.114027.80.9.1.8 | -         | -    | -          | 2.16.840.1.114027.80.9.1.8 | -             | HYBRID_COMPOSITE
+        composite (OQS arc)  | 1.3.9999.7.5               | -         | -    | -          | -                      | -                 | HYBRID_COMPOSITE
+        FN-DSA / Falcon-512  | 1.3.9999.3.11              | Falcon    | -    | -          | 1.3.9999.3.11          | Falcon-512        | PQC_DRAFT
+        unknown OID          | 1.2.3.4                    | -         | -    | -          | -                      | -                 | UNKNOWN
+        """)
+    void classifiesByOid(String name, String keyOid, String keyName, Integer size, String curve,
+                         String signatureOid, String signatureName, QuantumStatus expected) {
+        CertificateAlgorithms cert = new CertificateAlgorithms(keyOid, keyName, null, size, curve, signatureOid,
+                signatureName, null);
+
+        assertThat(classifier.classify(cert).status()).as(name).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "{0} {1} {2} → {3}")
+    @CsvSource(delimiter = '|', nullValues = "-", textBlock = """
+        # name (stored before OIDs)      | size | curve          | expected
+        RSA                               | 1024 | -              | DISALLOWED_NOW
+        RSA_2048                          | -    | -              | DEPRECATED_2030
+        RSA-HSM                           | -    | -              | DEPRECATED_2030
+        EC_prime256v1                     | -    | -              | DEPRECATED_2030
+        EC-256                            | -    | -              | DEPRECATED_2030
+        EC                                | -    | 1.3.132.0.34   | DEPRECATED_2030
+        RSASSA-PSS                        | 2048 | -              | DEPRECATED_2030
+        X25519                            | -    | -              | DEPRECATED_2030
+        XDH                               | -    | -              | DEPRECATED_2030
+        ML-DSA-65                         | -    | -              | PQC_COMPLIANT
+        ML_DSA_65                         | -    | -              | PQC_COMPLIANT
+        SLH-DSA-SHA2-192f                 | -    | -              | PQC_COMPLIANT
+        LMS                               | -    | -              | PQC_COMPLIANT
+        HELMS                             | -    | -              | UNKNOWN
+        XMSSMT                            | -    | -              | PQC_COMPLIANT
+        MLDSA65-ECDSA-P256-SHA512         | -    | -              | HYBRID_COMPOSITE
+        id-MLDSA44-RSA2048-PSS-SHA256     | -    | -              | HYBRID_COMPOSITE
+        FN-DSA-512                        | -    | -              | PQC_DRAFT
+        Falcon-1024                       | -    | -              | PQC_DRAFT
+        DSA                               | 3072 | -              | DISALLOWED_NOW
+        """)
+    void classifiesByNameWhenThereIsNoOid(String name, Integer size, String curve, QuantumStatus expected) {
+        assertThat(classifier.classify(CertificateAlgorithms.keyOnly(name, size, curve)).status()).isEqualTo(expected);
+    }
+
+    @Test
+    void deprecatedCarriesTheScheduleYearsAndReference() {
+        Classification result = classifier.classify(CertificateAlgorithms.keyOnly("RSA", 3072, null));
+
+        assertThat(result.deprecationYear()).isEqualTo(2030);
+        assertThat(result.disallowedYear()).isEqualTo(2035);
+        assertThat(result.reference()).isEqualTo("NIST IR 8547 (final, Oct 2026)");
+        assertThat(result.finding()).isEqualTo(Finding.NONE);
+    }
+
+    @Test
+    void anRsaKeyOfUnknownSizeIsFlaggedNotAssumedToBe2048() {
+        Classification result = classifier.classify(CertificateAlgorithms.keyOnly("RSA-HSM", null, null));
+
+        assertThat(result.finding()).isEqualTo(Finding.KEY_SIZE_UNKNOWN);
+        assertThat(result.publicKey().classicalBits()).isNull();
+    }
+
+    @Test
+    void aGenericEdDsaNameIsNotTreatedAsAKeyOfUnknownSize() {
+        Classification result = classifier.classify(CertificateAlgorithms.keyOnly("EdDSA", null, null));
+
+        assertThat(result.status()).isEqualTo(QuantumStatus.DEPRECATED_2030);
+        assertThat(result.finding()).isEqualTo(Finding.NONE);
+    }
+
+    @Test
+    void theSignatureHashTheAgentReportsCounts() {
+        CertificateAlgorithms pssWithSha1 = new CertificateAlgorithms("1.2.840.113549.1.1.10", "RSASSA-PSS", null,
+                3072, null, "1.2.840.113549.1.1.10", "RSASSA-PSS", "SHA-1");
+
+        Classification result = classifier.classify(pssWithSha1);
+
+        assertThat(result.status()).isEqualTo(QuantumStatus.DISALLOWED_NOW);
+        assertThat(result.finding()).isEqualTo(Finding.WEAK_HASH);
+        assertThat(result.disallowedYear()).isNull();
+    }
+
+    @Test
+    void aPostQuantumKeyUnderAClassicalSignatureSaysWhy() {
+        CertificateAlgorithms cert = new CertificateAlgorithms("2.16.840.1.101.3.4.3.18", "ML-DSA", "ML-DSA-65",
+                null, null, "1.2.840.10045.4.3.3", "SHA384withECDSA", "SHA-384");
+
+        Classification result = classifier.classify(cert);
+
+        assertThat(result.status()).isEqualTo(QuantumStatus.DEPRECATED_2030);
+        assertThat(result.finding()).isEqualTo(Finding.CLASSICAL_SIGNATURE);
+        assertThat(result.publicKey().parameterSet()).isEqualTo("ML-DSA-65");
+    }
+
+    @Test
+    void anUnknownKeyStaysUnknownUnlessTheSignatureIsAlreadyDisallowed() {
+        assertThat(classifier.classify(new CertificateAlgorithms(null, null, null, null, null, null,
+                "SHA256withRSA", null)).status()).isEqualTo(QuantumStatus.UNKNOWN);
+        assertThat(classifier.classify(new CertificateAlgorithms(null, null, null, null, null, null,
+                "SHA1withRSA", null)).status()).isEqualTo(QuantumStatus.DISALLOWED_NOW);
+    }
+
+    @Test
+    void aScheduleWithoutADeprecationStepUsesDisallowed2035() {
+        QuantumClassifier policy = new QuantumClassifier(new TransitionSchedule(null, 2035, 112, "policy"));
+
+        Classification result = policy.classify(CertificateAlgorithms.keyOnly("EC", 384, "P-384"));
+
+        assertThat(result.status()).isEqualTo(QuantumStatus.DISALLOWED_2035);
+        assertThat(result.deprecationYear()).isNull();
+        assertThat(result.disallowedYear()).isEqualTo(2035);
+        assertThat(result.reference()).isEqualTo("policy");
+    }
+
+    @Test
+    void theCatalogGivesNistCategoriesFromTheOid() {
+        assertThat(AlgorithmCatalog.byOid("2.16.840.1.101.3.4.3.17").nistCategory()).isEqualTo(2);
+        assertThat(AlgorithmCatalog.byOid("2.16.840.1.101.3.4.3.18").nistCategory()).isEqualTo(3);
+        assertThat(AlgorithmCatalog.byOid("2.16.840.1.101.3.4.3.19").nistCategory()).isEqualTo(5);
+        assertThat(AlgorithmCatalog.byOid("2.16.840.1.101.3.4.3.25").parameterSet()).isEqualTo("SLH-DSA-SHA2-256f");
+        assertThat(AlgorithmCatalog.byOid("2.16.840.1.101.3.4.3.26").nistCategory()).isEqualTo(1);
+        assertThat(AlgorithmCatalog.byOid("2.16.840.1.101.3.4.3.22").nistCategory()).isEqualTo(3);
+        assertThat(AlgorithmCatalog.byOid("2.16.840.1.101.3.4.3.22").classicalBits()).isEqualTo(192);
+        assertThat(AlgorithmCatalog.byOid("2.16.840.1.101.3.4.3.46").parameterSet()).isEqualTo("HashSLH-DSA-SHAKE-256f");
+        assertThat(AlgorithmCatalog.byName("SLH-DSA-SHA2-192s").nistCategory()).isEqualTo(3);
+        assertThat(AlgorithmCatalog.byName("HashML-DSA-65").parameterSet()).isEqualTo("HashML-DSA-65");
+        assertThat(AlgorithmCatalog.byName("ML-DSA-65").parameterSet()).isEqualTo("ML-DSA-65");
+        assertThat(AlgorithmCatalog.byOid("2.16.840.1.101.3.4.4.3").parameterSet()).isEqualTo("ML-KEM-1024");
+        assertThat(AlgorithmCatalog.byOid("2.16.840.1.114027.80.9.1.12").nistCategory()).isEqualTo(5);
+        assertThat(AlgorithmCatalog.byOid("1.2.840.113549.1.1.1").nistCategory()).isZero();
+    }
+}

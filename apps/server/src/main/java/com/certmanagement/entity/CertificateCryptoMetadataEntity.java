@@ -41,8 +41,25 @@ public class CertificateCryptoMetadataEntity {
     @Column(name = "common_name", length = 255)
     private String commonName;
 
+    /** The curve OID, as agents before message version 2 send it. */
     @Column(name = "public_key_curve", length = 100)
     private String publicKeyCurve;
+
+    /** SubjectPublicKeyInfo algorithm OID, for example 2.16.840.1.101.3.4.3.18 (ML-DSA-65). */
+    @Column(name = "public_key_algorithm_oid", length = 100)
+    private String publicKeyAlgorithmOid;
+
+    /** Parameter set or curve (ML-DSA-65, P-256); null for RSA. */
+    @Column(name = "public_key_parameter_set", length = 100)
+    private String publicKeyParameterSet;
+
+    /** Curve name (secp256r1), not its OID. */
+    @Column(name = "curve_name", length = 100)
+    private String curveName;
+
+    /** Digest of the issuer signature (SHA-256); null for ML-DSA and EdDSA. */
+    @Column(name = "signature_hash", length = 50)
+    private String signatureHash;
 
     @Column(name = "key_usage", length = 255)
     private String keyUsage;

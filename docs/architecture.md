@@ -615,12 +615,33 @@ The report counts the current certificate of each domain CertPing manages (a ren
 one it renewed, it does not add to it) and every certificate discovery found that CertPing does not
 manage, once per serial number. Discovered certificates that are no longer present are left out.
 
+The dates come from the final NIST IR 8547, *Transition to Post-Quantum Cryptography Standards*
+(October 2026, [csrc.nist.gov/pubs/ir/8547/final](https://csrc.nist.gov/pubs/ir/8547/final), PDF
+[NIST.IR.8547.pdf](https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf)). Its Table 2 gives
+the quantum-vulnerable digital signatures (ECDSA, EdDSA and RSA at 112 bits of security or more)
+and Table 4 the key establishment schemes (finite-field and elliptic-curve DH and MQV, RSA key
+transport) one transition: **deprecated after 2030, disallowed after 2035**, whatever the key size.
+The draft's split, in which 128-bit keys such as P-256 and RSA-3072 stayed allowed until 2035, is
+gone. Table 3 lists the approved post-quantum signatures (ML-DSA, SLH-DSA, LMS/HSS, XMSS/XMSS^MT)
+and Table 5 the KEMs (ML-KEM). FN-DSA is not in them: its FIPS 206 is still a draft.
+
+The classifier reads the public key by its OID first (`public_key_algorithm_oid`, sent by agents
+from message version 2) and falls back to the algorithm name for older rows. It also reads the
+signature algorithm and its hash, and reports the worse of the key and the signature.
+
 | Status | Algorithms |
 | --- | --- |
-| `PQC_COMPLIANT` | ML-DSA, SLH-DSA, ML-KEM, FN-DSA (FIPS 203, 204, 205) |
-| `DEPRECATED_2030` | 112-bit security: RSA-2048, ECDSA P-224, DSA. Deprecated after 2030, disallowed after 2035 |
-| `DISALLOWED_2035` | RSA-3072 and larger, ECDSA P-256, P-384 and P-521, Ed25519, Ed448 |
-| `UNKNOWN` | Anything else, or no algorithm recorded |
+| `DISALLOWED_NOW` | Already below NIST minimums: RSA under 2048 bits, ECDSA on P-192, DSA (FIPS 186-5 no longer approves it for signing), and signatures with MD2, MD5 or SHA-1 |
+| `DEPRECATED_2030` | Every other classical key or signature: RSA (2048 bits and more, including RSASSA-PSS), ECDSA on P-224 to P-521 and other named curves, Ed25519, Ed448, X25519, X448, finite-field DH. Deprecated after 2030, disallowed after 2035. Also a post-quantum key signed by a classical issuer key |
+| `DISALLOWED_2035` | Kept for a schedule with no deprecation step; the final IR 8547 gives every classical algorithm one, so nothing gets this status today |
+| `PQC_COMPLIANT` | ML-DSA-44/65/87 (FIPS 204), SLH-DSA (FIPS 205), ML-KEM-512/768/1024 (FIPS 203), LMS/HSS and XMSS/XMSS^MT (SP 800-208) |
+| `HYBRID_COMPOSITE` | Composite ML-DSA keys (an ML-DSA key paired with RSA, ECDSA or EdDSA, IETF LAMPS draft); IR 8547 section 3.2.2 accepts them while one component is approved |
+| `PQC_DRAFT` | FN-DSA (Falcon), until FIPS 206 is final |
+| `UNKNOWN` | Anything else, or no algorithm recorded. Pre-standard names such as Dilithium, Kyber and SPHINCS+ are `UNKNOWN`: their round-3 parameters differ from the standards |
+
+An RSA or DSA key whose size is not recorded is not assumed to be 2048 bits: it is
+`DEPRECATED_2030` and its advice says it may already be disallowed. NIST's 2030 milestone is a
+deprecation, not a ban: a deprecated algorithm may still be used while you accept the risk.
 
 Certificates whose key usage includes key agreement or key encipherment are also flagged for
 harvest-now-decrypt-later risk, because traffic protected by them can be recorded today and
@@ -678,6 +699,6 @@ shows the agent's error code until its next result.
 Each result is scored with `pqc-score-v1`, the method of the certping.com post-quantum check: 14
 checks, a score from 0 to 100 and a grade from A+ to F. The one difference is the private CA state
 above, which the hosted check, seeing only public hosts, does not have. The X25519MLKEM768 key exchange is worth the
-most, and the A grades need it. The certificate keeps its NIST IR 8547 status: P-384 is
-`DISALLOWED_2035`, and smaller classical keys such as RSA 2048 are already `DEPRECATED_2030`. A leaf key of ECDSA P-384 or RSA 3072 bits or more also
+most, and the A grades need it. The certificate keeps its NIST IR 8547 status: under the
+final report every classical key, P-384 and RSA 2048 alike, is `DEPRECATED_2030`. A leaf key of ECDSA P-384 or RSA 3072 bits or more also
 gets a note that NSA's interim CNSA 1.0 approves it for now; it is classical, not post-quantum.

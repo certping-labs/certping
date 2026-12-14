@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { PqcReadinessCertificate } from "@/types/cbom-pqc";
-import { PQC_STATUS_COPY } from "./pqc-status";
+import { pqcStatusCopy } from "./pqc-status";
 
 interface CertificateDetailsDialogProps {
   certificate: PqcReadinessCertificate | null;
@@ -37,10 +37,10 @@ export function CertificateDetailsDialog({
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
               <Badge
-                variant={PQC_STATUS_COPY[certificate.quantumStatus].variant}
+                variant={pqcStatusCopy(certificate.quantumStatus).variant}
                 includeDot
               >
-                {PQC_STATUS_COPY[certificate.quantumStatus].label}
+                {pqcStatusCopy(certificate.quantumStatus).label}
               </Badge>
               <Badge
                 variant={

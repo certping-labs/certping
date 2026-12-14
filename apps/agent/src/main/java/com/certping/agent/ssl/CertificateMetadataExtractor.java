@@ -62,7 +62,8 @@ public final class CertificateMetadataExtractor {
     public static CertificateMetadata fromLeaf(X509Certificate leaf) {
         if (leaf == null) {
             return new CertificateMetadata(
-                    null, null, null, null, null, null, null, null, null, null, null, List.of(), null);
+                    null, null, null, null, null, null, null, null, null, null, null, List.of(), null,
+                    CertificateKeyDetails.NONE);
         }
 
         PublicKey publicKey = leaf.getPublicKey();
@@ -80,7 +81,8 @@ public final class CertificateMetadataExtractor {
                 getSubjectKeyIdentifier(leaf),
                 getAuthorityKeyIdentifier(leaf),
                 getCertificatePolicyOids(leaf),
-                leaf.getBasicConstraints() >= 0
+                leaf.getBasicConstraints() >= 0,
+                CertificateKeyDetailsExtractor.from(leaf)
         );
     }
 

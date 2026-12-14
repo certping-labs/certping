@@ -13,6 +13,7 @@ import com.certping.agent.model.enums.TargetType;
 import com.certping.agent.model.message.CertDiscoveryMessage;
 import com.certping.agent.model.message.DiscoveredCertEntry;
 import com.certping.agent.secrets.SecretStore;
+import com.certping.agent.ssl.TestCertificates;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -219,7 +220,7 @@ class AwsAcmDiscoveryAdapterTest {
     }
 
     @Test
-    void discoverCertificates_keyAlgorithmPresent_doesNotCallGetCertificate() {
+    void discoverCertificates_keyAlgorithmPresent_keepsAcmNameAndReadsLeafKeyDetails() {
         String arn = "arn:aws:acm:us-east-1:123:certificate/managed";
         stubList(arn);
         stubDescribe(CertificateDetail.builder()
@@ -228,13 +229,37 @@ class AwsAcmDiscoveryAdapterTest {
                 .status(CertificateStatus.ISSUED)
                 .keyAlgorithm(KeyAlgorithm.RSA_2048)
                 .build());
+        when(acmClient.getCertificate(any(GetCertificateRequest.class)))
+                .thenReturn(GetCertificateResponse.builder().certificate(TEST_LEAF_PEM).build());
 
         List<com.certping.agent.model.message.DiscoveredCertEntry> result =
                 adapter.discoverCertificates(acmClient, "org-1");
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getKeyAlgorithm()).isEqualTo(KeyAlgorithm.RSA_2048.toString());
-        verify(acmClient, never()).getCertificate(any(GetCertificateRequest.class));
+        assertThat(result.get(0).getPublicKeyAlgorithmOid()).isEqualTo("1.2.840.113549.1.1.1");
+        assertThat(result.get(0).getKeySize()).isEqualTo(2048);
+    }
+
+    @Test
+    void discoverCertificates_mlDsa65Leaf_entryCarriesTheMlDsa65Oid() {
+        String arn = "arn:aws:acm:us-east-1:123:certificate/mldsa";
+        stubList(arn);
+        stubDescribe(CertificateDetail.builder()
+                .certificateArn(arn)
+                .domainName(TestCertificates.DOMAIN)
+                .status(CertificateStatus.ISSUED)
+                .build());
+        when(acmClient.getCertificate(any(GetCertificateRequest.class))).thenReturn(GetCertificateResponse.builder()
+                .certificate(TestCertificates.pem(TestCertificates.mlDsa65())).build());
+
+        List<DiscoveredCertEntry> result = adapter.discoverCertificates(acmClient, "org-1");
+
+        assertThat(result).singleElement().satisfies(entry -> {
+            assertThat(entry.getPublicKeyAlgorithmOid()).isEqualTo(TestCertificates.ML_DSA_65_OID);
+            assertThat(entry.getPublicKeyParameterSet()).isEqualTo("ML-DSA-65");
+            assertThat(entry.getKeyAlgorithm()).isNotBlank();
+        });
     }
 
     @Test

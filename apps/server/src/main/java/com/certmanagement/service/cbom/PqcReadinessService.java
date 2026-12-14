@@ -10,11 +10,20 @@ import com.certmanagement.dto.pqc.PqcReadinessReport.HndlRisk;
 import com.certmanagement.dto.pqc.PqcReadinessReport.QuantumStatus;
 import com.certmanagement.dto.pqc.PqcReadinessReport.Summary;
 import com.certmanagement.repository.CertificateRepository;
+import com.certmanagement.repository.CertificateRepository.PqcAlgorithmColumns;
 import com.certmanagement.repository.CertificateRepository.PqcAlgorithmCount;
 import com.certmanagement.repository.CertificateRepository.PqcCertificateRow;
 import com.certmanagement.repository.DiscoveredCertRepository;
+import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredAlgorithmColumns;
 import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredAlgorithmCount;
 import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredRow;
+import com.certmanagement.service.cbom.pqc.AlgorithmCatalog;
+import com.certmanagement.service.cbom.pqc.AlgorithmInfo;
+import com.certmanagement.service.cbom.pqc.CertificateAlgorithms;
+import com.certmanagement.service.cbom.pqc.Classification;
+import com.certmanagement.service.cbom.pqc.Classification.Finding;
+import com.certmanagement.service.cbom.pqc.QuantumClassifier;
+import com.certmanagement.service.cbom.pqc.TransitionSchedule;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
@@ -29,6 +38,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -42,23 +52,22 @@ import static com.certmanagement.config.CacheConfig.PQC_SUMMARY;
 /**
  * Generates a PQC readiness report for an organisation's certificate inventory.
  *
- * Classification follows NIST IR 8547 (Nov 2024) terminology and deprecation timelines:
- *   - Quantum-vulnerable algorithms are deprecated after 2030 (112-bit) or disallowed after 2035 (≥128-bit).
- *   - NIST-approved PQC algorithms (FIPS 203/204/205) are classified as PQC_COMPLIANT.
+ * <p>Each certificate is classified by {@link QuantumClassifier} from its public key OID (names for rows
+ * stored before OIDs were kept), its key size or curve, and its issuer signature algorithm and hash, against
+ * the final NIST IR 8547 schedule (October 2026): every quantum-vulnerable algorithm is deprecated after 2030
+ * and disallowed after 2035; RSA under 2048 bits, DSA and SHA-1 signatures are disallowed already.
  *
- * HNDL (Harvest Now Decrypt Later) risk is derived from the keyUsage extension per
+ * <p>HNDL (Harvest Now Decrypt Later) risk is derived from the keyUsage extension per
  * CISA Quantum Readiness guidance and OMB M-23-02 inventory requirements.
  *
  * References:
- *   NIST IR 8547: https://csrc.nist.gov/pubs/ir/8547/ipd
+ *   NIST IR 8547: https://csrc.nist.gov/pubs/ir/8547/final
  *   CISA Quantum Readiness: https://www.cisa.gov/sites/default/files/2023-08/Quantum%20Readiness_Final_CLEAR_508c%20(3).pdf
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class PqcReadinessService {
-
-    private static final String COMPLIANCE_REF = "NIST IR 8547 (Nov 2024)";
 
     static final String SOURCE_MANAGED = "MANAGED";
     static final String SOURCE_DISCOVERED = "DISCOVERED";
@@ -69,8 +78,13 @@ public class PqcReadinessService {
 
     private final CertificateRepository certificateRepository;
     private final DiscoveredCertRepository discoveredCertRepository;
+    /** The default schedule; an organisation policy can supply another one later. */
+    private final QuantumClassifier classifier = new QuantumClassifier(TransitionSchedule.NIST_IR_8547);
 
     public record KeyParts(String algorithm, Integer keySize, String curve) {}
+
+    /** A certificate's algorithm facts as the classifier reads them, and the key and curve shown for it. */
+    private record Assessed(CertificateAlgorithms algorithms, KeyParts display) {}
 
     /**
      * Counters and per-algorithm groups over the org's current managed certificates and the discovered ones
@@ -78,38 +92,43 @@ public class PqcReadinessService {
      */
     @Cacheable(cacheNames = PQC_SUMMARY, key = "#organizationId")
     public PqcReadinessReport summary(Long organizationId) {
-        long[] counters = new long[6];
+        Map<QuantumStatus, Long> counters = new EnumMap<>(QuantumStatus.class);
+        long[] totals = new long[2];
         Map<String, AlgorithmGroup> groups = new LinkedHashMap<>();
 
         for (PqcAlgorithmCount row : certificateRepository.countPqcAlgorithmsByOrganizationId(organizationId)) {
-            tally(new KeyParts(row.getPublicKeyAlgorithm(), row.getKeySize(), row.getCurve()),
-                    row.getKeyUsage(), row.getCount(), counters, groups);
+            tally(managed(row), row.getKeyUsage(), row.getCount(), counters, totals, groups);
         }
         for (PqcDiscoveredAlgorithmCount row
                 : discoveredCertRepository.countPqcAlgorithmsByOrganizationId(organizationId)) {
-            tally(parseDiscoveredKey(row.getKeyAlgorithm()), row.getKeyUsage(), row.getCount(), counters, groups);
+            tally(discovered(row), row.getKeyUsage(), row.getCount(), counters, totals, groups);
         }
 
-        Summary summary = new Summary((int) counters[0], (int) counters[1], (int) counters[2],
-                (int) counters[3], (int) counters[4], (int) counters[5]);
+        Summary summary = new Summary((int) totals[0], count(counters, QuantumStatus.PQC_COMPLIANT),
+                count(counters, QuantumStatus.DEPRECATED_2030), count(counters, QuantumStatus.DISALLOWED_2035),
+                count(counters, QuantumStatus.UNKNOWN), (int) totals[1],
+                count(counters, QuantumStatus.DISALLOWED_NOW), count(counters, QuantumStatus.HYBRID_COMPOSITE),
+                count(counters, QuantumStatus.PQC_DRAFT));
         return new PqcReadinessReport(summary, List.copyOf(groups.values()));
     }
 
-    private void tally(KeyParts key, String keyUsage, long count, long[] counters, Map<String, AlgorithmGroup> groups) {
-        QuantumStatus status = classify(key);
-        counters[0] += count;
-        switch (status) {
-            case PQC_COMPLIANT   -> counters[1] += count;
-            case DEPRECATED_2030 -> counters[2] += count;
-            case DISALLOWED_2035 -> counters[3] += count;
-            case UNKNOWN         -> counters[4] += count;
-        }
-        if (resolveHndlRisk(keyUsage) == HndlRisk.HIGH) counters[5] += count;
+    private static int count(Map<QuantumStatus, Long> counters, QuantumStatus status) {
+        return counters.getOrDefault(status, 0L).intValue();
+    }
 
+    private void tally(Assessed cert, String keyUsage, long count, Map<QuantumStatus, Long> counters, long[] totals,
+                       Map<String, AlgorithmGroup> groups) {
+        Classification result = classifier.classify(cert.algorithms());
+        QuantumStatus status = result.status();
+        totals[0] += count;
+        counters.merge(status, count, Long::sum);
+        if (resolveHndlRisk(keyUsage) == HndlRisk.HIGH) totals[1] += count;
+
+        KeyParts key = cert.display();
         groups.merge(
-                algorithmKey(key.algorithm(), key.keySize(), key.curve()),
+                displayKey(key) + "|" + status,
                 new AlgorithmGroup(key.algorithm(), key.keySize(), key.curve(),
-                        status, deprecationYearFor(status), disallowedYearFor(status), count),
+                        status, result.deprecationYear(), result.disallowedYear(), count),
                 (a, b) -> a.plus(b.certificates()));
     }
 
@@ -119,13 +138,13 @@ public class PqcReadinessService {
         List<String> discoveredKeys = null;
         if (status != null) {
             algorithmKeys = certificateRepository.countPqcAlgorithmsByOrganizationId(organizationId).stream()
-                    .filter(row -> classify(row.getPublicKeyAlgorithm(), row.getKeySize(), row.getCurve()) == status)
-                    .map(row -> algorithmKey(row.getPublicKeyAlgorithm(), row.getKeySize(), row.getCurve()))
+                    .filter(row -> classifier.classify(managed(row).algorithms()).status() == status)
+                    .map(PqcReadinessService::algorithmKey)
                     .distinct()
                     .toList();
             discoveredKeys = discoveredCertRepository.countPqcAlgorithmsByOrganizationId(organizationId).stream()
-                    .filter(row -> classify(parseDiscoveredKey(row.getKeyAlgorithm())) == status)
-                    .map(row -> Objects.toString(row.getKeyAlgorithm(), ""))
+                    .filter(row -> classifier.classify(discovered(row).algorithms()).status() == status)
+                    .map(PqcReadinessService::discoveredKey)
                     .distinct()
                     .toList();
             if (algorithmKeys.isEmpty() && discoveredKeys.isEmpty()) return Page.empty(pageable);
@@ -170,20 +189,20 @@ public class PqcReadinessService {
 
     private CertDetail toDetail(PqcCertificateRow row) {
         return detail(row.getCertificateXref(), resolveDisplayName(row), row.getSignatureAlgorithm(),
-                new KeyParts(row.getPublicKeyAlgorithm(), row.getKeySize(), row.getCurve()),
-                row.getKeyUsage(), SOURCE_MANAGED);
+                managed(row), row.getKeyUsage(), SOURCE_MANAGED);
     }
 
     private CertDetail toDetail(PqcDiscoveredRow row) {
         String name = row.getDomain() != null ? row.getDomain() : commonNameOf(row.getSubjectDn());
         return detail(row.getResourceId(), name != null ? name : row.getResourceId(), row.getSignatureAlgorithm(),
-                parseDiscoveredKey(row.getKeyAlgorithm()), row.getKeyUsage(), SOURCE_DISCOVERED);
+                discovered(row), row.getKeyUsage(), SOURCE_DISCOVERED);
     }
 
-    private CertDetail detail(String reference, String name, String signatureAlgorithm, KeyParts key,
+    private CertDetail detail(String reference, String name, String signatureAlgorithm, Assessed cert,
                               String keyUsage, String source) {
-        QuantumStatus status = classify(key);
+        Classification result = classifier.classify(cert.algorithms());
         HndlRisk hndlRisk = resolveHndlRisk(keyUsage);
+        KeyParts key = cert.display();
         return new CertDetail(
                 reference,
                 name,
@@ -191,13 +210,54 @@ public class PqcReadinessService {
                 key.algorithm(),
                 key.keySize(),
                 key.curve(),
-                status,
+                result.status(),
                 hndlRisk,
-                deprecationYearFor(status),
-                disallowedYearFor(status),
-                complianceRefFor(status),
-                remediationAdvice(status, hndlRisk),
+                result.deprecationYear(),
+                result.disallowedYear(),
+                result.reference(),
+                remediationAdvice(result, hndlRisk),
                 source);
+    }
+
+    /** A managed row: the classifier gets every column; the curve shown is the name when the agent sent one. */
+    private static Assessed managed(PqcAlgorithmColumns row) {
+        CertificateAlgorithms algorithms = new CertificateAlgorithms(row.getPublicKeyAlgorithmOid(),
+                row.getPublicKeyAlgorithm(), row.getPublicKeyParameterSet(), row.getKeySize(),
+                row.getCurveName() != null ? row.getCurveName() : row.getCurve(),
+                row.getSignatureAlgorithmOid(), row.getSignatureAlgorithm(), row.getSignatureHash());
+        String curve = row.getCurveName() != null ? row.getCurveName() : row.getCurve();
+        return new Assessed(algorithms, new KeyParts(displayAlgorithm(row.getPublicKeyAlgorithm(),
+                row.getPublicKeyAlgorithmOid(), row.getPublicKeyParameterSet()), row.getKeySize(), curve));
+    }
+
+    /**
+     * A discovered row. Rows from agents of message version 2 or later carry the OID, size and curve; older
+     * rows only the provider's raw key algorithm, which is parsed as before.
+     */
+    private static Assessed discovered(PqcDiscoveredAlgorithmColumns row) {
+        KeyParts raw = parseDiscoveredKey(row.getKeyAlgorithm());
+        Integer keySize = row.getKeySize() != null ? row.getKeySize() : raw.keySize();
+        String curve = row.getCurveName() != null ? row.getCurveName() : raw.curve();
+        String algorithm = row.getPublicKeyAlgorithmOid() != null
+                ? displayAlgorithm(raw.algorithm(), row.getPublicKeyAlgorithmOid(), row.getPublicKeyParameterSet())
+                : raw.algorithm();
+        CertificateAlgorithms algorithms = new CertificateAlgorithms(row.getPublicKeyAlgorithmOid(), raw.algorithm(),
+                row.getPublicKeyParameterSet(), keySize, curve, null, row.getSignatureAlgorithm(),
+                row.getSignatureHash());
+        return new Assessed(algorithms, new KeyParts(algorithm, keySize, curve));
+    }
+
+    /**
+     * The algorithm name shown in the report: the post-quantum parameter set (ML-DSA-65) where there is one,
+     * otherwise the stored name, or the catalog's family for a key known only by its OID.
+     */
+    private static String displayAlgorithm(String name, String oid, String parameterSet) {
+        AlgorithmInfo info = AlgorithmCatalog.byOid(oid);
+        if (!info.known() || info.quantumVulnerable()) {
+            return name != null ? name : info.known() ? info.family().name() : null;
+        }
+        if (info.parameterSet() != null) return info.parameterSet();
+        return parameterSet != null ? parameterSet : name != null ? name : info.family().name();
     }
 
     public static KeyParts parseDiscoveredKey(String raw) {
@@ -220,61 +280,37 @@ public class PqcReadinessService {
         return null;
     }
 
-    private QuantumStatus classify(KeyParts key) {
-        return classify(key.algorithm(), key.keySize(), key.curve());
+    private static String displayKey(KeyParts key) {
+        return Objects.toString(key.algorithm(), "") + "|"
+                + (key.keySize() == null ? "" : key.keySize()) + "|"
+                + Objects.toString(key.curve(), "");
     }
 
-    /** Mirrors the {@code algorithm|keySize|curve} expression in the repository's key filter. */
-    private static String algorithmKey(String publicKeyAlgorithm, Integer keySize, String curve) {
-        return Objects.toString(publicKeyAlgorithm, "") + "|"
-                + (keySize == null ? "" : keySize) + "|"
-                + Objects.toString(curve, "");
+    /** Mirrors {@link CertificateRepository#PQC_ALGORITHM_KEY}. */
+    private static String algorithmKey(PqcAlgorithmColumns row) {
+        return String.join("|", Objects.toString(row.getPublicKeyAlgorithm(), ""),
+                row.getKeySize() == null ? "" : row.getKeySize().toString(),
+                Objects.toString(row.getCurve(), ""), Objects.toString(row.getPublicKeyAlgorithmOid(), ""),
+                Objects.toString(row.getPublicKeyParameterSet(), ""), Objects.toString(row.getCurveName(), ""),
+                Objects.toString(row.getSignatureAlgorithm(), ""), Objects.toString(row.getSignatureAlgorithmOid(), ""),
+                Objects.toString(row.getSignatureHash(), ""));
+    }
+
+    /** Mirrors {@link DiscoveredCertRepository#PQC_DISCOVERED_KEY}. */
+    private static String discoveredKey(PqcDiscoveredAlgorithmColumns row) {
+        return String.join("|", Objects.toString(row.getKeyAlgorithm(), ""),
+                Objects.toString(row.getPublicKeyAlgorithmOid(), ""),
+                Objects.toString(row.getPublicKeyParameterSet(), ""), Objects.toString(row.getCurveName(), ""),
+                row.getKeySize() == null ? "" : row.getKeySize().toString(),
+                Objects.toString(row.getSignatureAlgorithm(), ""), Objects.toString(row.getSignatureHash(), ""));
     }
 
     /**
-     * Classifies a certificate's public key algorithm into a NIST IR 8547 aligned quantum status.
-     *
-     * NIST IR 8547 Table 2/3 deprecation schedule:
-     *   - RSA / ECDSA at 112-bit security (RSA-2048, ECDSA P-224): Deprecated after 2030, Disallowed after 2035
-     *   - RSA / ECDSA / EdDSA at ≥128-bit security (RSA-3072+, ECDSA P-256/P-384/P-521, Ed25519, Ed448): Disallowed after 2035
-     *   - NIST PQC (ML-DSA, SLH-DSA, ML-KEM, FN-DSA): PQC_COMPLIANT
+     * Classifies a public key alone (no signature) into a quantum status; used for an endpoint's leaf key.
+     * Certificates are classified with their signature through {@link QuantumClassifier}.
      */
     public QuantumStatus classify(String publicKeyAlgorithm, Integer keySize, String curve) {
-        if (publicKeyAlgorithm == null) return QuantumStatus.UNKNOWN;
-
-        String algo = publicKeyAlgorithm.toUpperCase();
-
-        // NIST-approved PQC algorithms (FIPS 203/204/205 and derivatives)
-        if (algo.contains("ML-DSA") || algo.contains("DILITHIUM")
-                || algo.contains("ML-KEM") || algo.contains("KYBER")
-                || algo.contains("SLH-DSA") || algo.contains("SLHDSA") || algo.contains("SPHINCS")
-                || algo.contains("FALCON") || algo.contains("FN-DSA")
-                || algo.contains("LMS") || algo.contains("XMSS")) {
-            return QuantumStatus.PQC_COMPLIANT;
-        }
-
-        // RSA: 112-bit security = RSA-2048 (deprecated after 2030); ≥128-bit = RSA-3072+ (disallowed after 2035)
-        if (algo.equals("RSA")) {
-            if (keySize != null && keySize >= 3072) return QuantumStatus.DISALLOWED_2035;
-            return QuantumStatus.DEPRECATED_2030;
-        }
-
-        // EC/ECDSA: P-224 is 112-bit (deprecated after 2030); P-256/384/521 are ≥128-bit (disallowed after 2035)
-        if (algo.equals("EC") || algo.equals("ECDSA")) {
-            int ecSize = resolveEcKeySize(keySize, curve);
-            if (ecSize > 0 && ecSize <= 224) return QuantumStatus.DEPRECATED_2030;
-            return QuantumStatus.DISALLOWED_2035;
-        }
-
-        // EdDSA — Ed25519 (128-bit) and Ed448 (224-bit) are both disallowed after 2035 per NIST IR 8547
-        if (algo.equals("ED25519") || algo.equals("ED448") || algo.equals("EDDSA")) {
-            return QuantumStatus.DISALLOWED_2035;
-        }
-
-        // DSA — deprecated in SP 800-131A, disallowed after 2030
-        if (algo.equals("DSA")) return QuantumStatus.DEPRECATED_2030;
-
-        return QuantumStatus.UNKNOWN;
+        return classifier.classify(CertificateAlgorithms.keyOnly(publicKeyAlgorithm, keySize, curve)).status();
     }
 
     /**
@@ -297,56 +333,55 @@ public class PqcReadinessService {
         return HndlRisk.LOW;
     }
 
-    private String remediationAdvice(QuantumStatus status, HndlRisk hndlRisk) {
+    private String remediationAdvice(Classification result, HndlRisk hndlRisk) {
         String hndlNote = hndlRisk == HndlRisk.HIGH
                 ? " This certificate is used for key exchange and is vulnerable to Harvest Now Decrypt Later (HNDL) attacks today — treat as high priority."
                 : "";
+        TransitionSchedule schedule = classifier.schedule();
 
-        return switch (status) {
+        return switch (result.status()) {
             case PQC_COMPLIANT ->
-                    "No action required. Certificate uses a NIST-approved post-quantum algorithm (FIPS 203/204/205).";
-            case DEPRECATED_2030 ->
-                    "Algorithm is deprecated by NIST after 2030 and disallowed after 2035 (NIST IR 8547). "
-                    + "Plan migration to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) before 2030." + hndlNote;
+                    "No action required. Certificate uses a NIST-approved post-quantum algorithm (FIPS 203/204/205 or SP 800-208).";
+            case HYBRID_COMPOSITE ->
+                    "Certificate uses a composite of ML-DSA and a classical algorithm. It stays secure while either part "
+                    + "holds; plan a pure ML-DSA certificate once your clients support it.";
+            case PQC_DRAFT ->
+                    "Certificate uses FN-DSA (Falcon), whose standard FIPS 206 is not final, so it is not NIST-approved yet. "
+                    + "Use ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for certificates that must be compliant.";
+            case DISALLOWED_NOW -> switch (result.finding()) {
+                case WEAK_HASH -> "The issuer signed this certificate with MD5 or SHA-1, which NIST already disallows "
+                        + "for signatures (SP 800-131A). Reissue it now." + hndlNote;
+                case DSA -> "DSA is no longer approved for signing (FIPS 186-5). Reissue the certificate now with "
+                        + "ML-DSA, or ECDSA P-256 or RSA-3072 until you can." + hndlNote;
+                default -> "The key is below 112 bits of security (for example RSA under 2048 bits), which NIST already "
+                        + "disallows (SP 800-131A). Reissue the certificate now." + hndlNote;
+            };
+            case DEPRECATED_2030 -> deprecatedAdvice(result.finding(), schedule) + hndlNote;
             case DISALLOWED_2035 ->
-                    "Algorithm is disallowed by NIST after 2035 (NIST IR 8547). "
-                    + "Plan migration to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) before 2035." + hndlNote;
+                    "Algorithm is disallowed by NIST after " + schedule.disallowedAfterYear() + " (" + schedule.reference()
+                    + "). Plan migration to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205)." + hndlNote;
             case UNKNOWN ->
                     "Algorithm data not available — certificate was likely issued before cryptographic metadata collection was enabled. "
                     + "Reissue the certificate to populate algorithm details.";
         };
     }
 
-    private Integer deprecationYearFor(QuantumStatus status) {
-        return status == QuantumStatus.DEPRECATED_2030 ? 2030 : null;
-    }
-
-    private Integer disallowedYearFor(QuantumStatus status) {
-        return switch (status) {
-            case DEPRECATED_2030 -> 2035;
-            case DISALLOWED_2035 -> 2035;
-            default -> null;
+    private static String deprecatedAdvice(Finding finding, TransitionSchedule schedule) {
+        String timeline = "deprecated by NIST after " + schedule.deprecatedAfterYear() + " and disallowed after "
+                + schedule.disallowedAfterYear() + " (" + schedule.reference() + ")";
+        return switch (finding) {
+            case CLASSICAL_SIGNATURE -> "The key is post-quantum, but the issuer signed the certificate with a "
+                    + "quantum-vulnerable algorithm, " + timeline + ". Reissue it from a CA that signs with ML-DSA.";
+            case KEY_SIZE_UNKNOWN -> "Algorithm is " + timeline + ". Its key size is not recorded: if it is below "
+                    + "2048 bits (RSA) or 224 bits (EC) it is already disallowed. Plan migration to ML-DSA (FIPS 204) "
+                    + "or SLH-DSA (FIPS 205) before " + schedule.deprecatedAfterYear() + ".";
+            default -> "Algorithm is " + timeline + ", whatever its key size. Plan migration to ML-DSA (FIPS 204) "
+                    + "or SLH-DSA (FIPS 205) before " + schedule.deprecatedAfterYear() + ".";
         };
-    }
-
-    private String complianceRefFor(QuantumStatus status) {
-        return (status == QuantumStatus.PQC_COMPLIANT || status == QuantumStatus.UNKNOWN)
-                ? null : COMPLIANCE_REF;
     }
 
     private String resolveDisplayName(PqcCertificateRow row) {
         if (row.getCommonName() != null) return row.getCommonName();
         return row.getDomain() != null ? row.getDomain() : row.getCertificateXref();
-    }
-
-    private int resolveEcKeySize(Integer keySize, String curve) {
-        if (keySize != null) return keySize;
-        if (curve == null)   return 0;
-        String c = curve.toLowerCase();
-        if (c.contains("521") || c.contains("p-521")) return 521;
-        if (c.contains("384") || c.contains("p-384")) return 384;
-        if (c.contains("256") || c.contains("p-256")) return 256;
-        if (c.contains("224") || c.contains("p-224")) return 224;
-        return 0;
     }
 }

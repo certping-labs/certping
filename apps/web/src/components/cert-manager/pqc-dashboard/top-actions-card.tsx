@@ -59,7 +59,23 @@ export function TopActionsCard({
 function buildTopActions(
   summary?: PqcReadinessSummary,
 ): readonly TopActionDefinition[] {
+  const disallowedNow = summary?.disallowedNow ?? 0;
+  const urgent: TopActionDefinition[] =
+    disallowedNow > 0
+      ? [
+          {
+            description:
+              "Below NIST minimums today: RSA under 2048 bits, DSA, MD5 or SHA-1",
+            icon: SirenIcon,
+            label: "Replace disallowed certificates",
+            status: "DISALLOWED_NOW",
+            tone: "danger",
+            value: disallowedNow,
+          },
+        ]
+      : [];
   return [
+    ...urgent,
     {
       description: "Algorithms blocked by the 2035 milestone",
       icon: SirenIcon,

@@ -1884,6 +1884,8 @@ public class CertResponseProcessor {
     }
 
     private void upsertCryptoMetadata(String certificateXref, CertIssuanceResponse response) {
+        boolean carriesKeyMetadata = response.getMessageVersion() != null
+                && response.getMessageVersion() >= CertIssuanceResponse.KEY_METADATA_VERSION;
         if (response.getSignatureAlgorithmOid() == null
                 && response.getSubjectDn() == null
                 && response.getCommonName() == null
@@ -1891,7 +1893,8 @@ public class CertResponseProcessor {
                 && response.getKeyUsage() == null
                 && response.getExtendedKeyUsage() == null
                 && response.getSubjectKeyIdentifier() == null
-                && response.getAuthorityKeyIdentifier() == null) {
+                && response.getAuthorityKeyIdentifier() == null
+                && !(carriesKeyMetadata && response.getPublicKeyAlgorithmOid() != null)) {
             return;
         }
         try {
@@ -1908,10 +1911,21 @@ public class CertResponseProcessor {
             meta.setExtendedKeyUsage(response.getExtendedKeyUsage());
             meta.setSubjectKeyIdentifier(response.getSubjectKeyIdentifier());
             meta.setAuthorityKeyIdentifier(response.getAuthorityKeyIdentifier());
+            // Older agents send no key metadata: the columns stay as they are (null for a new row).
+            if (carriesKeyMetadata) {
+                meta.setPublicKeyAlgorithmOid(truncateTo(response.getPublicKeyAlgorithmOid(), 100));
+                meta.setPublicKeyParameterSet(truncateTo(response.getPublicKeyParameterSet(), 100));
+                meta.setCurveName(truncateTo(response.getCurveName(), 100));
+                meta.setSignatureHash(truncateTo(response.getSignatureHash(), 50));
+            }
             cryptoMetadataRepository.save(meta);
         } catch (Exception e) {
             log.error("Failed to upsert crypto metadata for xref={}: {}", certificateXref, e.getMessage(), e);
         }
+    }
+
+    private static String truncateTo(String value, int max) {
+        return value == null || value.length() <= max ? value : value.substring(0, max);
     }
 
     private String validateTargetResourceIdFormat(String resourceId, TargetType targetType) {

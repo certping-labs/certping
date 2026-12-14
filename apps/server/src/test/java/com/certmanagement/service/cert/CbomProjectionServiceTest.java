@@ -11,7 +11,9 @@ import org.cyclonedx.Version;
 import org.cyclonedx.exception.ParseException;
 import org.cyclonedx.model.Bom;
 import org.cyclonedx.model.Component;
+import org.cyclonedx.model.component.crypto.AlgorithmProperties;
 import org.cyclonedx.model.component.crypto.enums.AssetType;
+import org.cyclonedx.model.component.crypto.enums.Primitive;
 import org.cyclonedx.parsers.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -283,15 +285,34 @@ class CbomProjectionServiceTest {
 
     @Test
     void writeCbom_pqcAlgorithms_reportTheirNistQuantumLevel() throws IOException {
-        Bom bom = parse(writeCbom(
-                pqcCert("cert-1", "ML-DSA-65", "ML-DSA"),
-                pqcCert("cert-2", "Falcon-1024", "FALCON"),
-                pqcCert("cert-3", "SLH-DSA-SHA2-192s", "SLH-DSA")));
+        CbomCertificateRow byOid = pqcCert("cert-1", "ML-DSA-65", "ML-DSA");
+        when(byOid.getPublicKeyAlgorithmOid()).thenReturn("2.16.840.1.101.3.4.3.18");
+        CbomCertificateRow falcon = pqcCert("cert-2", "Falcon-1024", "FALCON");
+        when(falcon.getPublicKeyParameterSet()).thenReturn("Falcon-1024");
+        CbomCertificateRow slhDsa = pqcCert("cert-3", "SLH-DSA-SHA2-192s", "SLH-DSA");
+        when(slhDsa.getPublicKeyParameterSet()).thenReturn("SLH-DSA-SHA2-192s");
+        CbomCertificateRow mlKem = pqcCert("cert-4", "ML-DSA-87", "ML-KEM");
+        when(mlKem.getPublicKeyAlgorithmOid()).thenReturn("2.16.840.1.101.3.4.4.3");
 
-        assertThat(bom.getComponents().stream()
+        Bom bom = parse(writeCbom(byOid, falcon, slhDsa, mlKem));
+
+        List<AlgorithmProperties> algorithms = bom.getComponents().stream()
                 .filter(c -> c.getCryptoProperties().getAssetType() == AssetType.ALGORITHM)
-                .map(c -> c.getCryptoProperties().getAlgorithmProperties().getNistQuantumSecurityLevel()))
-                .containsExactly(3, 5, 3);
+                .map(c -> c.getCryptoProperties().getAlgorithmProperties())
+                .toList();
+        assertThat(algorithms).extracting(AlgorithmProperties::getNistQuantumSecurityLevel)
+                .containsExactly(3, 5, 3, 5);
+        assertThat(algorithms).extracting(AlgorithmProperties::getParameterSetIdentifier)
+                .containsExactly("ML-DSA-65", "Falcon-1024", "SLH-DSA-SHA2-192s", "ML-KEM-1024");
+        assertThat(algorithms.get(3).getPrimitive()).isEqualTo(Primitive.KEM);
+    }
+
+    @Test
+    void writeCbom_aKeyKnownOnlyByItsFamilyName_hasNoQuantumLevel() throws IOException {
+        Bom bom = parse(writeCbom(pqcCert("cert-1", "ML-DSA-65", "ML-DSA")));
+
+        assertThat(algoComponent(bom).getCryptoProperties().getAlgorithmProperties().getNistQuantumSecurityLevel())
+                .isZero();
     }
 
     // -------------------------------------------------------------------------
