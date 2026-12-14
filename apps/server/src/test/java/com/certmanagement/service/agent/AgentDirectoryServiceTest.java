@@ -70,6 +70,21 @@ class AgentDirectoryServiceTest {
     }
 
     @Test
+    void anyOnlineOnlyWhenAValidTokenWasSeenWithinTheWindow() {
+        when(health.getHeartbeatCadenceMinutes(10L)).thenReturn(5);
+        when(store.list(10L)).thenReturn(List.of(
+                row(1, "late", null, null, null, null, T.minusMinutes(15), info(false), null),
+                row(2, "never", null, null, null, null, null, null, null),
+                row(3, "revoked", null, T.minusHours(1), null, null, T.minusMinutes(1), info(false), null)));
+        assertThat(service.anyOnline(10L)).isFalse();
+
+        when(store.list(10L)).thenReturn(List.of(
+                row(1, "late", null, null, null, null, T.minusMinutes(15), info(false), null),
+                row(4, "polling", null, null, null, T.minusMinutes(1), null, null, null)));
+        assertThat(service.anyOnline(10L)).isTrue();
+    }
+
+    @Test
     void usesTheOrganizationsCadence() {
         when(health.getHeartbeatCadenceMinutes(10L)).thenReturn(1);
         when(store.list(10L)).thenReturn(List.of(

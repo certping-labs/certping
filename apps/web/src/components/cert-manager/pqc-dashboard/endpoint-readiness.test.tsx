@@ -348,6 +348,29 @@ describe("EndpointReadiness", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  it("says to start or reconnect the agent when none was seen recently", async () => {
+    const user = userEvent.setup();
+    mockCheck.mockRejectedValue(apiError(409, "AGENT_OFFLINE"));
+    renderView();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Check www.example.com:443 now",
+      }),
+    );
+
+    expect(
+      await screen.findByText("No agent is connected"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Start the agent or reconnect it, then try again/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("No agent can run the check"),
+    ).not.toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it("toasts other check failures", async () => {
     const user = userEvent.setup();
     mockCheck.mockRejectedValue(new Error("Gateway timeout"));
