@@ -12,6 +12,7 @@ import com.certmanagement.dto.pqc.CryptoPolicy.Violation;
 import com.certmanagement.enums.AlertSeverity;
 import com.certmanagement.exception.BadRequestException;
 import com.certmanagement.exception.ResourceNotFoundException;
+import com.certmanagement.exception.SqlStates;
 import com.certmanagement.service.AlertService;
 import com.certmanagement.service.audit.CryptoPolicyAuditRecorder;
 import com.certmanagement.service.audit.MonitoringAuditRecorder;
@@ -169,7 +170,7 @@ class CryptoPolicyPostgresTest {
         long target = endpoint("api.example.com");
         endpointCheck(target, "r1", "HANDSHAKE_COMPLETED", "REFUSED");
 
-        service.add(org, new CreateRequest(CryptoPolicyRuleKind.ENDPOINT_PQ_KEY_EXCHANGE,
+        Rule rule = service.add(org, new CreateRequest(CryptoPolicyRuleKind.ENDPOINT_PQ_KEY_EXCHANGE,
                 CryptoPolicyParams.minimum("HYBRID"), null), null);
         evaluator.evaluate(org);
 
@@ -180,6 +181,13 @@ class CryptoPolicyPostgresTest {
 
         endpointCheck(target, "r2", "UNREACHABLE", null);
         assertThat(evaluator.evaluate(org)).isEqualTo(new EvaluationResult(true, 0, 1));
+
+        service.add(org, new CreateRequest(CryptoPolicyRuleKind.ENDPOINT_MIN_TLS_VERSION,
+                CryptoPolicyParams.minimum("TLS 1.3"), null), null);
+        service.update(org, rule.ruleXref(), new UpdateRequest(false, null));
+        assertThat(evaluator.evaluate(org)).isEqualTo(new EvaluationResult(true, 0, 0));
+        service.update(org, rule.ruleXref(), new UpdateRequest(true, null));
+        assertThat(evaluator.evaluate(org)).isEqualTo(new EvaluationResult(true, 0, 0));
 
         endpointCheck(target, "r3", "HANDSHAKE_COMPLETED", "ACCEPTED");
         assertThat(evaluator.evaluate(org)).isEqualTo(new EvaluationResult(true, 0, 0));
@@ -273,6 +281,34 @@ class CryptoPolicyPostgresTest {
 
         assertThat(concurrent.get().ran()).isFalse();
         assertThat(evaluator.evaluate(org).ran()).isTrue();
+    }
+
+    @Test
+    void ruleChange_waitsForARunningEvaluation_thenGivesUp() {
+        Rule rule = service.add(org, new CreateRequest(CryptoPolicyRuleKind.CERT_MIN_KEY_SIZE,
+                CryptoPolicyParams.minKeySize("RSA", 3072), null), null);
+        AtomicReference<Throwable> refused = new AtomicReference<>();
+        transactions.executeWithoutResult(status -> {
+            jdbc.queryForObject("SELECT pg_advisory_xact_lock(?, ?)::text", String.class, 0x43505059, (int) org);
+            Thread other = new Thread(() -> {
+                try {
+                    service.delete(org, rule.ruleXref());
+                } catch (Throwable e) {
+                    refused.set(e);
+                }
+            });
+            other.start();
+            try {
+                other.join();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+
+        assertThat(SqlStates.isLockNotAvailable(refused.get())).isTrue();
+        assertThat(service.list(org).rules()).hasSize(1);
+        service.delete(org, rule.ruleXref());
+        assertThat(service.list(org).rules()).isEmpty();
     }
 
     private List<Violation> violations(String ruleXref) {

@@ -14,9 +14,11 @@ import com.certmanagement.service.cbom.pqc.Classification;
 import com.certmanagement.service.pqc.PqcScore;
 
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 import static com.certmanagement.service.policy.CryptoPolicyParams.HYBRID;
 import static com.certmanagement.service.policy.CryptoPolicyParams.RSA;
@@ -28,6 +30,10 @@ import static com.certmanagement.service.policy.CryptoPolicyParams.TLS_VERSIONS;
  * cannot be shown is not assumed.
  */
 public final class CryptoPolicyRules {
+
+    /** Signature schemes whose hash is fixed inside the algorithm, so no separate hash is recorded for them. */
+    private static final Set<AlgorithmFamily> HASH_INSIDE =
+            EnumSet.of(AlgorithmFamily.ML_DSA, AlgorithmFamily.SLH_DSA, AlgorithmFamily.EDDSA);
 
     private CryptoPolicyRules() {
     }
@@ -72,7 +78,8 @@ public final class CryptoPolicyRules {
                 AlgorithmInfo signature = signature(cert);
                 String hash = cert.signatureHash() != null ? cert.signatureHash() : signature.hash();
                 if (hash == null) {
-                    yield signature.known() ? Optional.empty() : Optional.of("Signature hash not recorded");
+                    yield HASH_INSIDE.contains(signature.family()) ? Optional.empty()
+                            : Optional.of("Signature hash not recorded");
                 }
                 String wanted = CryptoPolicyParams.hashKey(hash);
                 yield p.values().stream().anyMatch(v -> CryptoPolicyParams.hashKey(v).equals(wanted))
@@ -107,6 +114,7 @@ public final class CryptoPolicyRules {
     }
 
     private static Optional<String> keySize(CryptoPolicyParams p, CertificateAlgorithms cert, AlgorithmInfo key) {
+        if (!key.known()) return Optional.of("Key algorithm not recorded");
         boolean rsa = RSA.equals(p.family());
         if (rsa ? key.family() != AlgorithmFamily.RSA && key.family() != AlgorithmFamily.RSA_PSS
                 : key.family() != AlgorithmFamily.ECDSA) {

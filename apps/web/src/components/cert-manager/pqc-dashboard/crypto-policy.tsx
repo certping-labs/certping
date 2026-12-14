@@ -243,21 +243,21 @@ export function CryptoPolicy() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={evaluate.isPending || rules.length === 0}
-            onClick={() => evaluate.mutate(undefined)}
-          >
-            <ArrowsClockwiseIcon
-              aria-hidden="true"
-              className={evaluate.isPending ? "animate-spin" : ""}
-            />
-            Evaluate now
-          </Button>
           {canManage ? (
             <>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={evaluate.isPending || rules.length === 0}
+                onClick={() => evaluate.mutate(undefined)}
+              >
+                <ArrowsClockwiseIcon
+                  aria-hidden="true"
+                  className={evaluate.isPending ? "animate-spin" : ""}
+                />
+                Evaluate now
+              </Button>
               <Button
                 type="button"
                 size="sm"

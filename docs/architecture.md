@@ -771,7 +771,7 @@ of each endpoint. A rule is one of:
 | Forbidden quantum status | Certificates | The certificate's status is one listed, for example `DEPRECATED_2030` |
 | Allowed key algorithms | Certificates | The key's family (`ML_DSA`), parameter set (`ML-DSA-87`) or curve (`P-384`) is not listed |
 | Allowed signature algorithms | Certificates | The issuer's signature is not listed |
-| Allowed signature hashes | Certificates | The signature's hash is not listed; a signature without one, such as ML-DSA, passes |
+| Allowed signature hashes | Certificates | The signature's hash is not listed; ML-DSA, SLH-DSA and EdDSA, which fix their hash internally, pass |
 | Post-quantum key exchange | Endpoints | The host accepts no post-quantum hybrid, or no ML-KEM-1024 group |
 | Minimum TLS version | Endpoints | The host negotiates an older version, or still accepts one |
 | Minimum grade | Endpoints | The `pqc-score-v1` grade is lower |
@@ -779,7 +779,8 @@ of each endpoint. A rule is one of:
 
 A fact a rule needs but the inventory does not hold, such as an RSA key size that was never
 recorded, counts as a violation: compliance that cannot be shown is not assumed. An endpoint whose
-last check did not complete keeps the violations it had.
+last check did not complete keeps the violations it had. An endpoint never checked yet has no
+violations until its first check (endpoints are checked daily).
 
 **Add CNSA 2.0 rules** adds NSA's CNSA 2.0 profile as six rules: ML-DSA-87 or ML-KEM-1024 keys,
 ML-DSA-87 signatures, SHA-384 or SHA-512, TLS 1.3 only, an ML-KEM-1024 key exchange and
@@ -791,4 +792,6 @@ Rules are evaluated when one is added, changed or turned on, on **Evaluate now**
 (`CERTPING_JOBS_CRYPTO_POLICY_EVALUATION_CRON`). Each violation is stored once per rule and asset;
 an evaluation that finds new ones raises one in-app alert per rule, listing the first few assets.
 A violation that persists does not alert again; once the asset complies the violation is removed,
-so a later breach is new. Changing the rules needs `organization:manage`.
+so a later breach is new. An evaluation reads one snapshot under a per-organization lock; a rule
+change waits up to 5 seconds for a running evaluation, then asks the caller to retry. Changing the
+rules and **Evaluate now** (at most every 30 seconds) need `organization:manage`.

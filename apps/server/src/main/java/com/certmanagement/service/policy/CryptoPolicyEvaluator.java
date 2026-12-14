@@ -34,6 +34,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
@@ -93,7 +94,12 @@ public class CryptoPolicyEvaluator {
         this.objectMapper = objectMapper;
     }
 
-    @Transactional
+    /**
+     * One snapshot: certificates are read in OFFSET pages, and a certificate deleted or renewed between two
+     * pages must not shift a still-violating one out of the read, or deleteStale would drop it and the next run
+     * alert it again. Rule changes take the same lock, so the rules cannot change under a run.
+     */
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
     public EvaluationResult evaluate(long organizationId) {
         if (!store.tryLock(organizationId)) {
             return new EvaluationResult(false, 0, 0);
@@ -223,7 +229,8 @@ public class CryptoPolicyEvaluator {
                                 detail)));
             }
         }
-        store.keep(organizationId, CryptoPolicyStore.ENDPOINT, inconclusive);
+        store.keep(organizationId, endpointRules.stream().map(CryptoPolicyRuleEntity::getId).toList(),
+                CryptoPolicyStore.ENDPOINT, inconclusive);
         Map<CryptoPolicyRuleEntity, List<String>> fresh = new LinkedHashMap<>();
         found.forEach((rule, list) -> {
             List<String> names = new ArrayList<>();

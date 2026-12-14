@@ -69,6 +69,7 @@ public class CryptoPolicyService {
             throw new BadRequestException("Choose what the rule checks.");
         }
         CryptoPolicyParams params = CryptoPolicyParams.normalize(request.kind(), request.params());
+        store.lock(organizationId);
         List<CryptoPolicyRuleEntity> existing = rules.findAllByOrganizationIdOrderByIdAsc(organizationId);
         if (existing.stream().anyMatch(rule -> same(rule, request.kind(), params))) {
             throw new BadRequestException("This rule exists already.");
@@ -83,6 +84,7 @@ public class CryptoPolicyService {
     /** Adds the preset's rules the organization does not have yet; turns its existing ones back on. */
     @Transactional
     public PresetResult applyPreset(Long organizationId, CryptoPolicyPreset preset, Integer userId) {
+        store.lock(organizationId);
         List<CryptoPolicyRuleEntity> existing = rules.findAllByOrganizationIdOrderByIdAsc(organizationId);
         List<CryptoPolicyPreset.Rule> missing = preset.rules().stream()
                 .filter(r -> existing.stream().noneMatch(rule -> same(rule, r.kind(), r.params()))).toList();
@@ -109,12 +111,14 @@ public class CryptoPolicyService {
         if (request == null) {
             throw new BadRequestException("Nothing to change.");
         }
+        store.lock(organizationId);
         CryptoPolicyRuleEntity rule = update(find(organizationId, ruleXref), request.enabled(), request.severity());
         return view(rule, store.countByRule(organizationId).getOrDefault(rule.getId(), 0L));
     }
 
     @Transactional
     public void delete(Long organizationId, String ruleXref) {
+        store.lock(organizationId);
         CryptoPolicyRuleEntity rule = find(organizationId, ruleXref);
         rules.delete(rule);
         audit.ruleDeleted(rule, description(rule));

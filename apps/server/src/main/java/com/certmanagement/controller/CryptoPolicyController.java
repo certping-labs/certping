@@ -15,6 +15,7 @@ import com.certmanagement.dto.pqc.CryptoPolicy.Rule;
 import com.certmanagement.dto.pqc.CryptoPolicy.RuleList;
 import com.certmanagement.dto.pqc.CryptoPolicy.UpdateRequest;
 import com.certmanagement.dto.pqc.CryptoPolicy.Violation;
+import com.certmanagement.messaging.transport.AgentGatewayLimits;
 import com.certmanagement.security.GatewayRequestContext;
 import com.certmanagement.security.OrgResolver;
 import com.certmanagement.service.policy.CryptoPolicyEvaluator;
@@ -40,13 +41,18 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 import static com.certmanagement.security.Permissions.CERTIFICATE_READ;
 import static com.certmanagement.security.Permissions.ORGANIZATION_MANAGE;
 
 /**
  * Crypto policy: /api/v1/pqc-readiness/policy. Rules over certificates and TLS endpoints, their open violations,
  * and the built-in CNSA 2.0 preset. Gated by {@code PQC_READINESS}. Reads need {@code certificate:read}; changing
- * the rules needs {@code organization:manage}. A change is evaluated at once, so its violations show without
+ * or evaluating the rules needs {@code organization:manage}. A change is evaluated at once, so its violations show without
  * waiting for the hourly run.
  */
 @Slf4j
@@ -56,8 +62,13 @@ import static com.certmanagement.security.Permissions.ORGANIZATION_MANAGE;
 @Tag(name = "PQC Readiness", description = "Post-Quantum Cryptography readiness assessment for organisation certificates")
 public class CryptoPolicyController {
 
+    static final int EVALUATE_COOLDOWN_SECONDS = 30;
+    private static final Duration EVALUATE_COOLDOWN = Duration.ofSeconds(EVALUATE_COOLDOWN_SECONDS);
+
     private final CryptoPolicyService service;
     private final CryptoPolicyEvaluator evaluator;
+    /** Per instance: enough to stop a held-down button, not a quota. */
+    private final Map<Long, Instant> lastManualEvaluation = new ConcurrentHashMap<>();
 
     @GetMapping(Paths.PQC_POLICY_RULES)
     @PreAuthorize("hasPermission(null, '" + CERTIFICATE_READ + "')")
@@ -125,14 +136,28 @@ public class CryptoPolicyController {
     }
 
     @PostMapping(Paths.PQC_POLICY_EVALUATE)
-    @PreAuthorize("hasPermission(null, '" + CERTIFICATE_READ + "')")
+    @PreAuthorize("hasPermission(null, '" + ORGANIZATION_MANAGE + "')")
     @Operation(summary = "Evaluate the rules now", description = "New violations raise their alerts as the hourly "
-            + "run would. ran is false when another evaluation of the organization was running.")
+            + "run would. ran is false when another evaluation of the organization was running. At most once per "
+            + "organization every " + EVALUATE_COOLDOWN_SECONDS + " seconds.")
+    @ApiResponse(responseCode = "429", description = "Evaluated moments ago; Retry-After says when to try again")
     public ResponseEntity<EvaluationResult> evaluate() {
-        return ResponseEntity.ok(evaluator.evaluate(OrgResolver.fromJwt()));
+        Long organizationId = OrgResolver.fromJwt();
+        Instant now = Instant.now();
+        Instant last = lastManualEvaluation.get(organizationId);
+        if (last != null && last.plus(EVALUATE_COOLDOWN).isAfter(now)) {
+            long wait = Duration.between(now, last.plus(EVALUATE_COOLDOWN)).toSeconds() + 1;
+            throw AgentGatewayLimits.tooManyRequests("The policy was evaluated moments ago. Try again in "
+                    + wait + " seconds.", wait);
+        }
+        lastManualEvaluation.put(organizationId, now);
+        return ResponseEntity.ok(evaluator.evaluate(organizationId));
     }
 
-    /** The change stands even if evaluating it fails; the hourly run catches up. */
+    /**
+     * The change stands even if evaluating it fails; the hourly run catches up. ran is false only when another
+     * evaluation took the lock after the change committed, so it sees the change.
+     */
     private void evaluateQuietly(Long organizationId) {
         try {
             evaluator.evaluate(organizationId);

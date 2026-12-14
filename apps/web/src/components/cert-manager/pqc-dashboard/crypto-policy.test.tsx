@@ -193,6 +193,23 @@ describe("CryptoPolicy", () => {
     );
   });
 
+  it("evaluates now and says when another evaluation was running", async () => {
+    mockEvaluate.mockResolvedValue({
+      ran: false,
+      newViolations: 0,
+      openViolations: 1,
+    });
+    renderView();
+    await screen.findAllByText(RSA_RULE.description);
+
+    await userEvent.click(screen.getByRole("button", { name: "Evaluate now" }));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "An evaluation is already running",
+      ),
+    );
+  });
+
   it("adds a minimum RSA key size rule", async () => {
     mockAdd.mockResolvedValue(RSA_RULE);
     renderView();
@@ -227,7 +244,9 @@ describe("CryptoPolicy", () => {
     expect(
       screen.getByRole("switch", { name: `Turn off ${RSA_RULE.description}` }),
     ).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Evaluate now" })).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: "Evaluate now" }),
+    ).not.toBeInTheDocument();
   });
 
   it("needs certificate:read to see the policy", () => {

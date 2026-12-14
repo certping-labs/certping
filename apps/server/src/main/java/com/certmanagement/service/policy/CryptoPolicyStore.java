@@ -29,6 +29,7 @@ class CryptoPolicyStore {
 
     /** Arbitrary, fixed: the first key of the evaluation's advisory lock, the organization the second. */
     private static final int LOCK_NAMESPACE = 0x43505059;
+    static final String LOCK_WAIT = "5s";
 
     record Found(String assetRef, String assetName, String detail) {
     }
@@ -43,11 +44,25 @@ class CryptoPolicyStore {
         this.jdbc = jdbc;
     }
 
+    /**
+     * Waits for the organization's evaluation lock, up to {@code LOCK_WAIT}; a longer wait fails with
+     * lock_not_available, which the API answers with 503 and Retry-After. Rule changes take it so a rule cannot
+     * change or vanish under a running evaluation.
+     */
+    void lock(long organizationId) {
+        jdbc.getJdbcTemplate().execute("SET LOCAL lock_timeout = '" + LOCK_WAIT + "'");
+        jdbc.queryForObject("SELECT pg_advisory_xact_lock(:ns, :org)::text", lockParams(organizationId), String.class);
+    }
+
     /** False when another transaction is evaluating the organization; released at commit. */
     boolean tryLock(long organizationId) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT pg_try_advisory_xact_lock(:ns, :org)",
-                new MapSqlParameterSource("ns", LOCK_NAMESPACE).addValue("org", (int) (organizationId % Integer.MAX_VALUE)),
-                Boolean.class));
+                lockParams(organizationId), Boolean.class));
+    }
+
+    private static MapSqlParameterSource lockParams(long organizationId) {
+        return new MapSqlParameterSource("ns", LOCK_NAMESPACE)
+                .addValue("org", (int) (organizationId % Integer.MAX_VALUE));
     }
 
     /** Records what one rule found; returns the names of the assets that were not violating it before. */
@@ -76,14 +91,18 @@ class CryptoPolicyStore {
                 .stream().filter(name -> name != null).toList();
     }
 
-    /** Keeps the open violations of assets this evaluation could not judge, such as an unreachable endpoint. */
-    void keep(long organizationId, String assetType, Collection<String> assetRefs) {
-        if (!assetRefs.isEmpty()) {
+    /**
+     * Keeps the open violations of assets this evaluation could not judge, such as an unreachable endpoint, for the
+     * given (enabled) rules only.
+     */
+    void keep(long organizationId, Collection<Long> ruleIds, String assetType, Collection<String> assetRefs) {
+        if (!ruleIds.isEmpty() && !assetRefs.isEmpty()) {
             jdbc.update("""
                     UPDATE crypto_policy_violation SET last_seen_at = now()
-                     WHERE organization_id = :org AND asset_type = :type AND asset_ref IN (:refs)
-                    """, new MapSqlParameterSource("org", organizationId).addValue("type", assetType)
-                    .addValue("refs", assetRefs));
+                     WHERE organization_id = :org AND rule_id IN (:rules) AND asset_type = :type
+                       AND asset_ref IN (:refs)
+                    """, new MapSqlParameterSource("org", organizationId).addValue("rules", ruleIds)
+                    .addValue("type", assetType).addValue("refs", assetRefs));
         }
     }
 

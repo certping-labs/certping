@@ -70,13 +70,12 @@ function usePolicyMutation<TInput, TResult>(
   mutationFn: (input: TInput) => Promise<TResult>,
   success: (result: TResult) => string,
   failure: string,
-  { manage = true }: { manage?: boolean } = {},
 ) {
   const queryClient = useQueryClient();
   return useMutation({
     retry: false,
     mutationFn: async (input: TInput) => {
-      if (manage) assertCanManage();
+      assertCanManage();
       return mutationFn(input);
     },
     onSuccess: (result) => {
@@ -144,6 +143,5 @@ export function useEvaluateCryptoPolicy() {
           ? "No new violations"
           : `${result.newViolations} new ${result.newViolations === 1 ? "violation" : "violations"}`,
     "Could not evaluate the policy",
-    { manage: false },
   );
 }
