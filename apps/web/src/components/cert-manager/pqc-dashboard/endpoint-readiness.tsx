@@ -72,6 +72,12 @@ const AGENT_ALERTS: Record<string, { title: string; description: string }> = {
   },
 };
 
+function agentAlertFor(code: string | null | undefined) {
+  return code && Object.hasOwn(AGENT_ALERTS, code)
+    ? AGENT_ALERTS[code]
+    : undefined;
+}
+
 export function EndpointReadiness() {
   const canView = useAuthStore((state) => canViewCertificates(state.user));
   const canManage = useAuthStore((state) =>
@@ -96,7 +102,7 @@ export function EndpointReadiness() {
   // Until the list is fetched again, when an agent may have connected since.
   const agentAlert =
     checkEndpoints.submittedAt >= listQuery.dataUpdatedAt
-      ? AGENT_ALERTS[getApiErrorCode(checkEndpoints.error) ?? ""]
+      ? agentAlertFor(getApiErrorCode(checkEndpoints.error))
       : undefined;
   const runCheck = checkEndpoints.mutate;
   const checkingXrefs = checkEndpoints.isPending

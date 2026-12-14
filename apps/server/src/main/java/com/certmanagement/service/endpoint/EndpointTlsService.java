@@ -201,15 +201,15 @@ public class EndpointTlsService {
      * {@code AGENT_OFFLINE} when none has been seen recently and the targets would only sit pending.
      */
     public CheckResponse checkNow(Long organizationId, List<String> endpointXrefs) {
+        if (endpointXrefs != null && (endpointXrefs.size() > MAX_CHECK_XREFS
+                || endpointXrefs.stream().anyMatch(x -> x == null || x.isBlank()))) {
+            throw EndpointTlsException.invalid("Name at most " + MAX_CHECK_XREFS + " endpoints, none of them empty.");
+        }
         if (!agentTokens.hasValidToken(organizationId)) {
             throw EndpointTlsException.noAgent();
         }
         if (!agents.anyOnline(organizationId)) {
             throw EndpointTlsException.agentOffline();
-        }
-        if (endpointXrefs != null && (endpointXrefs.size() > MAX_CHECK_XREFS
-                || endpointXrefs.stream().anyMatch(x -> x == null || x.isBlank()))) {
-            throw EndpointTlsException.invalid("Name at most " + MAX_CHECK_XREFS + " endpoints, none of them empty.");
         }
         transactionTemplate.executeWithoutResult(status -> syncManaged(organizationId));
         List<String> wanted = endpointXrefs == null || endpointXrefs.isEmpty() ? null
