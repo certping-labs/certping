@@ -27,6 +27,8 @@ import com.certping.agent.model.credential.AzureKvDiscoveryCredential;
 import com.certping.agent.model.enums.TargetType;
 import com.certping.agent.model.message.CertDiscoveryMessage;
 import com.certping.agent.model.message.DiscoveredCertEntry;
+import com.certping.agent.ssl.CertificateKeyDetails;
+import com.certping.agent.ssl.CertificateKeyDetailsExtractor;
 import com.certping.agent.secrets.SecretStore;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -254,6 +256,7 @@ public class AzureKvDiscoveryAdapter implements DiscoveryAdapter {
         String serialNumber   = x509 != null
                 ? x509.getSerialNumber().toString(16).toUpperCase() : null;
         String signatureAlgo  = x509 != null ? x509.getSigAlgName() : null;
+        CertificateKeyDetails key = CertificateKeyDetailsExtractor.from(x509);
 
         return DiscoveredCertEntry.builder()
                 .resourceId(cert.getId())
@@ -262,6 +265,11 @@ public class AzureKvDiscoveryAdapter implements DiscoveryAdapter {
                 .sanDomains(sanList.isEmpty() ? null : sanList)
                 .keyAlgorithm(policy != null && policy.getKeyType() != null
                         ? policy.getKeyType().toString() : null)
+                .publicKeyAlgorithmOid(key.publicKeyAlgorithmOid())
+                .publicKeyParameterSet(key.publicKeyParameterSet())
+                .curveName(key.curveName())
+                .keySize(key.keySize())
+                .signatureHash(key.signatureHash())
                 .signatureAlgorithm(signatureAlgo)
                 .notBefore(notBefore)
                 .notAfter(notAfter)

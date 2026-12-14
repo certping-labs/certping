@@ -314,7 +314,7 @@ public class LetsEncryptManualService {
                     metadata.extendedKeyUsage(),
                     metadata.subjectKeyIdentifier(),
                     metadata.authorityKeyIdentifier(),
-                    CertType.DV);
+                    CertType.DV).withKeyDetails(metadata.keyDetails());
 
         } catch (AcmeNetworkException e) {
             throw new TransientAgentException("ACME_NETWORK_ERROR",

@@ -349,7 +349,8 @@ public class DigiCertIssuanceService {
                 metadata.extendedKeyUsage(),
                 metadata.subjectKeyIdentifier(),
                 metadata.authorityKeyIdentifier(),
-                null).withKeyCustody(KeyCustody.ofStoredKey(privateKeyPem));
+                null).withKeyCustody(KeyCustody.ofStoredKey(privateKeyPem))
+                .withKeyDetails(metadata.keyDetails());
     }
 
     private CaOrderPolling polling() {

@@ -30,6 +30,25 @@ public class DiscoveredCertEntry {
     /** Key algorithm reported by the provider (e.g. RSA-2048, EC_prime256v1). */
     String keyAlgorithm;
 
+    /**
+     * SubjectPublicKeyInfo algorithm OID (e.g. 2.16.840.1.101.3.4.3.18 for ML-DSA-65); null when the
+     * certificate could not be read. Added in {@link CertDiscoveryResponse#KEY_METADATA_VERSION}, with the
+     * four fields below.
+     */
+    String publicKeyAlgorithmOid;
+
+    /** Parameter set or curve (e.g. ML-DSA-65, P-256); null for RSA. */
+    String publicKeyParameterSet;
+
+    /** Curve name (e.g. secp256r1), not its OID. */
+    String curveName;
+
+    /** Key size in bits for RSA, EC and DSA. */
+    Integer keySize;
+
+    /** Digest of the issuer signature (e.g. SHA-256); null for ML-DSA and EdDSA. */
+    String signatureHash;
+
     /** Signature algorithm (e.g. SHA256WITHRSA). */
     String signatureAlgorithm;
 

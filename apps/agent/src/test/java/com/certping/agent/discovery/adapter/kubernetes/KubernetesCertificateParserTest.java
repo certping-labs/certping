@@ -4,6 +4,9 @@
 package com.certping.agent.discovery.adapter.kubernetes;
 
 import io.kubernetes.client.openapi.models.V1ObjectMeta;
+import com.certping.agent.model.message.DiscoveredCertEntry;
+import com.certping.agent.model.message.KubernetesCertificateData;
+import com.certping.agent.ssl.TestCertificates;
 import io.kubernetes.client.openapi.models.V1Secret;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.BasicConstraints;
@@ -75,6 +78,23 @@ class KubernetesCertificateParserTest {
             assertThat(metadata.domain()).isEqualTo("api.example.test");
             assertThat(metadata.sanDomains()).containsExactly("api.example.test");
             assertThat(metadata.certStatus()).isEqualTo("ISSUED");
+        });
+    }
+
+    @Test
+    void parseTlsSecrets_mlDsa65Certificate_entryCarriesTheMlDsa65Oid() {
+        X509Certificate mlDsa = TestCertificates.mlDsa65();
+        V1Secret secret = tlsSecret(TestCertificates.pem(mlDsa).getBytes(StandardCharsets.US_ASCII));
+
+        List<KubernetesParsedCertificate> parsed = parser.parseTlsSecrets("prod", List.of(secret));
+
+        assertThat(parsed).singleElement().satisfies(certificate -> {
+            KubernetesCertificateMetadata metadata = parser.metadataFor(certificate.certificate());
+            DiscoveredCertEntry entry = certificate.toEntry(
+                    KubernetesCertificateData.builder().clusterName("prod").build(), metadata, List.of());
+            assertThat(entry.getPublicKeyAlgorithmOid()).isEqualTo(TestCertificates.ML_DSA_65_OID);
+            assertThat(entry.getPublicKeyParameterSet()).isEqualTo("ML-DSA-65");
+            assertThat(entry.getSignatureHash()).isNull();
         });
     }
 

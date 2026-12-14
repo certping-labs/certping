@@ -20,6 +20,12 @@ import java.util.List;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class CertDiscoveryResponse {
 
+    /** The first version whose entries carry the public key OID, parameter set, curve name and signature hash. */
+    public static final int KEY_METADATA_VERSION = 2;
+
+    /** Message version; absent (null) from agents older than {@link #KEY_METADATA_VERSION}. */
+    private Integer messageVersion;
+
     private String requestId;
     private String correlationId;
     private String organizationId;

@@ -5,6 +5,7 @@ package com.certping.agent.processor;
 
 import com.certping.agent.model.enums.CaProvider;
 import com.certping.agent.model.message.CertIssuanceResponse;
+import com.certping.agent.ssl.CertificateKeyDetails;
 import com.certping.agent.ssl.IssuanceResult;
 
 import java.time.Clock;
@@ -26,7 +27,9 @@ final class IssuanceResponses {
     static CertIssuanceResponse of(String requestId, String correlationId, String organizationId,
                                    String certificateXref, String status, CaProvider caProvider,
                                    IssuanceResult result, Clock clock) {
+        CertificateKeyDetails key = result.keyDetails() != null ? result.keyDetails() : CertificateKeyDetails.NONE;
         return CertIssuanceResponse.builder()
+                .messageVersion(CertIssuanceResponse.KEY_METADATA_VERSION)
                 .requestId(requestId)
                 .correlationId(correlationId)
                 .organizationId(organizationId)
@@ -48,6 +51,10 @@ final class IssuanceResponses {
                 .publicKeyAlgorithm(result.publicKeyAlgorithm())
                 .keySize(result.keySize())
                 .publicKeyCurve(result.publicKeyCurve())
+                .publicKeyAlgorithmOid(key.publicKeyAlgorithmOid())
+                .publicKeyParameterSet(key.publicKeyParameterSet())
+                .curveName(key.curveName())
+                .signatureHash(key.signatureHash())
                 .keyUsage(result.keyUsage())
                 .extendedKeyUsage(result.extendedKeyUsage())
                 .subjectKeyIdentifier(result.subjectKeyIdentifier())

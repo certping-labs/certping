@@ -19,6 +19,8 @@ import com.certping.agent.exception.TransientAgentException;
 import com.certping.agent.model.enums.TargetType;
 import com.certping.agent.model.message.CertDiscoveryMessage;
 import com.certping.agent.model.message.DiscoveredCertEntry;
+import com.certping.agent.ssl.CertificateKeyDetails;
+import com.certping.agent.ssl.CertificateKeyDetailsExtractor;
 import com.certping.agent.ssl.CertificateMetadata;
 import com.certping.agent.ssl.CertificateMetadataExtractor;
 import com.certping.agent.secrets.SecretStore;
@@ -212,14 +214,17 @@ public class AwsAcmDiscoveryAdapter implements DiscoveryAdapter {
         List<String> sans    = detail.subjectAlternativeNames() != null
                 ? detail.subjectAlternativeNames() : List.of();
 
-        // ACM exposes keyAlgorithm directly for most certs, but leaves it empty for some
-        // (notably imported certs). When it's blank, fall back to fetching the leaf via
-        // GetCertificate and deriving the algorithm from the public key. The fallback is
-        // best-effort: any failure (e.g. missing acm:GetCertificate permission) leaves the
-        // value null rather than failing the scan.
+        // ACM's DescribeCertificate names the key algorithm (RSA_2048, EC_prime256v1) but not its OID, and
+        // leaves it empty for some imported certs. For an issued certificate the leaf is fetched with
+        // GetCertificate and read for the key OID, parameter set, curve and signature hash; the ACM name is
+        // kept as the raw key algorithm and the leaf fills it in when ACM left it empty. Best-effort: any
+        // failure (e.g. a role without acm:GetCertificate) leaves these null rather than failing the scan.
+        X509Certificate leaf = CertificateStatus.ISSUED.equals(detail.status())
+                ? fetchLeaf(acmClient, detail.certificateArn()) : null;
+        CertificateKeyDetails key = CertificateKeyDetailsExtractor.from(leaf);
         String keyAlgorithm = blankToNull(detail.keyAlgorithmAsString());
-        if (keyAlgorithm == null && CertificateStatus.ISSUED.equals(detail.status())) {
-            keyAlgorithm = resolveKeyAlgorithmFromLeaf(acmClient, detail.certificateArn());
+        if (keyAlgorithm == null && leaf != null) {
+            keyAlgorithm = keyAlgorithmOf(leaf);
         }
 
         String keyUsage = detail.keyUsages() != null
@@ -241,6 +246,11 @@ public class AwsAcmDiscoveryAdapter implements DiscoveryAdapter {
                 .subjectDn(detail.subject())
                 .sanDomains(sans.isEmpty() ? null : sans)
                 .keyAlgorithm(keyAlgorithm)
+                .publicKeyAlgorithmOid(key.publicKeyAlgorithmOid())
+                .publicKeyParameterSet(key.publicKeyParameterSet())
+                .curveName(key.curveName())
+                .keySize(key.keySize())
+                .signatureHash(key.signatureHash())
                 .signatureAlgorithm(detail.signatureAlgorithm())
                 .notBefore(detail.notBefore() != null ? detail.notBefore().toString() : null)
                 .notAfter(detail.notAfter() != null ? detail.notAfter().toString() : null)
@@ -258,37 +268,32 @@ public class AwsAcmDiscoveryAdapter implements DiscoveryAdapter {
         return (value == null || value.isBlank()) ? null : value;
     }
 
-    /**
-     * Best-effort derivation of the key algorithm from the issued leaf certificate, used
-     * when ACM's {@code keyAlgorithm} field is empty. Fetches the leaf via GetCertificate
-     * and reads the public key. Returns the ACM-style {@code ALGO_size} form (e.g.
-     * {@code RSA_2048}, matching ACM's native enum) when the size is known, or null on any
-     * failure — discovery must still succeed even if this org's role lacks
-     * {@code acm:GetCertificate}.
-     */
-    private String resolveKeyAlgorithmFromLeaf(AcmClient acmClient, String arn) {
+    /** The issued leaf from GetCertificate, or null on any failure (discovery must still succeed). */
+    private X509Certificate fetchLeaf(AcmClient acmClient, String arn) {
         try {
             String pem = acmClient.getCertificate(
                     GetCertificateRequest.builder().certificateArn(arn).build()).certificate();
             if (pem == null || pem.isBlank()) {
                 return null;
             }
-            X509Certificate leaf = (X509Certificate) CertificateFactory.getInstance("X.509")
+            return (X509Certificate) CertificateFactory.getInstance("X.509")
                     .generateCertificate(new ByteArrayInputStream(pem.getBytes(StandardCharsets.UTF_8)));
-            CertificateMetadata meta = CertificateMetadataExtractor.fromLeaf(leaf);
-            if (meta.publicKeyAlgorithm() == null) {
-                return null;
-            }
-            // Use the same ALGO_size shape ACM reports natively (e.g. RSA_2048) so the
-            // discovery table doesn't mix "RSA_2048" and "RSA-2048" for the same column.
-            return meta.keySize() != null
-                    ? meta.publicKeyAlgorithm() + "_" + meta.keySize()
-                    : meta.publicKeyAlgorithm();
         } catch (Exception e) {
-            log.debug("{}: could not derive keyAlgorithm from leaf for arn={}: {}",
-                    CTX, arn, e.getMessage());
+            log.debug("{}: could not read the leaf for arn={}: {}", CTX, arn, e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * The key algorithm from the leaf when ACM's {@code keyAlgorithm} field is empty, in the {@code ALGO_size}
+     * form ACM reports natively (e.g. {@code RSA_2048}) so the column doesn't mix "RSA_2048" and "RSA-2048".
+     */
+    private static String keyAlgorithmOf(X509Certificate leaf) {
+        CertificateMetadata meta = CertificateMetadataExtractor.fromLeaf(leaf);
+        if (meta.publicKeyAlgorithm() == null) {
+            return null;
+        }
+        return meta.keySize() != null ? meta.publicKeyAlgorithm() + "_" + meta.keySize() : meta.publicKeyAlgorithm();
     }
 
     private AwsAcmScope parseScope(String credentialScopeJson) {

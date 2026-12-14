@@ -22,6 +22,12 @@ import lombok.NoArgsConstructor;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class CertIssuanceResponse {
 
+    /** The first version that carries the public key OID, parameter set, curve name and signature hash. */
+    public static final int KEY_METADATA_VERSION = 2;
+
+    /** Message version; absent (null) from agents older than {@link #KEY_METADATA_VERSION}. */
+    private Integer messageVersion;
+
     private String requestId;
     private String correlationId;
     private String organizationId;
@@ -55,6 +61,18 @@ public class CertIssuanceResponse {
     private String publicKeyAlgorithm;
     private Integer keySize;
     private String publicKeyCurve;
+
+    /** SubjectPublicKeyInfo algorithm OID; from agents sending {@link #KEY_METADATA_VERSION} or later. */
+    private String publicKeyAlgorithmOid;
+
+    /** Parameter set or curve (ML-DSA-65, P-256); null for RSA. */
+    private String publicKeyParameterSet;
+
+    /** Curve name (secp256r1), not its OID. */
+    private String curveName;
+
+    /** Digest of the issuer signature (SHA-256); null for ML-DSA and EdDSA. */
+    private String signatureHash;
     private String keyUsage;
     private String extendedKeyUsage;
     private String subjectKeyIdentifier;

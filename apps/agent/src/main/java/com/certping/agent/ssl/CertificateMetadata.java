@@ -22,5 +22,6 @@ public record CertificateMetadata(
         String subjectKeyIdentifier,
         String authorityKeyIdentifier,
         List<String> certificatePolicyOids,
-        Boolean certificateAuthority
+        Boolean certificateAuthority,
+        CertificateKeyDetails keyDetails
 ) {}

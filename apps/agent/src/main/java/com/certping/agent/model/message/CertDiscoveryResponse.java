@@ -20,6 +20,14 @@ import java.util.List;
 @Value
 @Builder
 public class CertDiscoveryResponse {
+    /**
+     * Version 2 adds the key metadata of each {@link DiscoveredCertEntry} (public key OID, parameter set, curve
+     * name, key size, signature hash). Servers that predate it ignore the field and the new entry fields.
+     */
+    public static final int KEY_METADATA_VERSION = 2;
+
+    /** {@link #KEY_METADATA_VERSION} on every response this agent sends. */
+    Integer messageVersion;
     String requestId;
     String correlationId;
     String organizationId;

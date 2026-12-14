@@ -400,7 +400,8 @@ public class LetsEncryptAcmeService {
                     metadata.extendedKeyUsage(),
                     metadata.subjectKeyIdentifier(),
                     metadata.authorityKeyIdentifier(),
-                    CertType.DV).withKeyCustody(KeyCustody.ofStoredKey(privateKeyPem));
+                    CertType.DV).withKeyCustody(KeyCustody.ofStoredKey(privateKeyPem))
+                    .withKeyDetails(metadata.keyDetails());
 
         } catch (AcmeNetworkException e) {
             throw attachCheckpoint(new TransientAgentException("ACME_NETWORK_ERROR",
