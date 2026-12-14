@@ -21,6 +21,7 @@ import com.certping.agent.model.message.IotIntuneRevocationPollResponse;
 import com.certping.agent.model.message.IotIntuneRevocationUploadResponse;
 import com.certping.agent.model.message.DeviceSourceHealthMessage;
 import com.certping.agent.model.message.CertDiscoveryResponse;
+import com.certping.agent.model.message.EndpointTlsProbeResponse;
 import com.certping.agent.model.message.CertIssuanceResponse;
 import com.certping.agent.model.message.CertSecretDeleteResponse;
 import com.certping.agent.model.message.CertManualTxtResponse;
@@ -107,6 +108,10 @@ public class AgentMessageSender {
 
     public void sendDiscoveryResponse(CertDiscoveryResponse response) {
         send(response, "CERT_DISCOVERY_RESPONSE");
+    }
+
+    public void sendEndpointTlsProbeResponse(EndpointTlsProbeResponse response) {
+        send(response, "ENDPOINT_TLS_PROBE_RESPONSE");
     }
 
     public void sendIotDeviceSyncResponse(IotDeviceSyncResponse response) {

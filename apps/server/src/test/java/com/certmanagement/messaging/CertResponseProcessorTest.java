@@ -123,7 +123,8 @@ class CertResponseProcessorTest {
                 org.mockito.Mockito.mock(com.certmanagement.iot.revocation.IotRevocationResultService.class),
                 org.mockito.Mockito.mock(com.certmanagement.iot.revocation.IotIntuneRevocationWorkflow.class),
                 com.certmanagement.testing.Transactions.inline(), featureLifecycleLock, featureFlagResolver,
-                deploymentRepository, org.mockito.Mockito.mock(com.certmanagement.service.audit.CertificateAuditRecorder.class));
+                deploymentRepository, org.mockito.Mockito.mock(com.certmanagement.service.audit.CertificateAuditRecorder.class),
+                org.mockito.Mockito.mock(com.certmanagement.service.endpoint.EndpointTlsService.class));
         lenient().when(deploymentExecutionService.planAutoDeploy(any(), anyBoolean()))
                 .thenReturn(com.certmanagement.service.deployment.DeploymentExecutionService.AutoDeployOutcome.DISPATCHED);
 

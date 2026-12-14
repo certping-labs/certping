@@ -8,6 +8,7 @@ import com.certmanagement.exception.CertExportException;
 import com.certmanagement.exception.ConflictException;
 import com.certmanagement.exception.CredentialRejectedException;
 import com.certmanagement.exception.DuplicateResourceException;
+import com.certmanagement.exception.EndpointTlsException;
 import com.certmanagement.exception.FeatureDisabledException;
 import com.certmanagement.exception.FeatureInUseException;
 import com.certmanagement.exception.ForbiddenException;
@@ -101,6 +102,10 @@ public final class AuditReasons {
         }
         if (failure instanceof CredentialRejectedException rejected) {
             return AuditReason.of(rejected.getCode());
+        }
+        if (failure instanceof EndpointTlsException endpoint) {
+            return EndpointTlsException.ENDPOINT_EXISTS.equals(endpoint.getCode()) ? DUPLICATE
+                    : ofStatus(endpoint.getStatus().value());
         }
         if (isInvalidInput(failure)) {
             return INVALID_INPUT;

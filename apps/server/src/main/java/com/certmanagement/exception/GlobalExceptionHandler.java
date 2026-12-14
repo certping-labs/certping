@@ -125,6 +125,18 @@ public class GlobalExceptionHandler {
         return response.body(body);
     }
 
+    @ExceptionHandler(EndpointTlsException.class)
+    public ResponseEntity<Object> handleEndpointTls(EndpointTlsException ex, HttpServletRequest request) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("status", ex.getStatus().value());
+        body.put("error", ex.getStatus().getReasonPhrase());
+        body.put("code", ex.getCode());
+        body.put("message", ex.getMessage());
+        body.put("path", request.getRequestURI());
+        body.put("timestamp", Instant.now());
+        return ResponseEntity.status(ex.getStatus()).body(body);
+    }
+
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleResourceNotFound(
             ResourceNotFoundException ex, HttpServletRequest request) {

@@ -28,6 +28,7 @@ import com.certping.agent.processor.CertOwnSecretDeleteProcessor;
 import com.certping.agent.processor.CertRevocationProcessor;
 import com.certping.agent.processor.CertificateProfileProcessor;
 import com.certping.agent.processor.CertificateProfileSyncProcessor;
+import com.certping.agent.processor.EndpointTlsProbeProcessor;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -70,6 +71,7 @@ class AgentMessageListenerTest {
     @Mock private com.certping.agent.processor.IotIntuneRevocationProcessor iotIntuneRevocationProcessor;
     @Mock private CertificateProfileProcessor certificateProfileProcessor;
     @Mock private CertificateProfileSyncProcessor certificateProfileSyncProcessor;
+    @Mock private EndpointTlsProbeProcessor endpointTlsProbeProcessor;
     @Mock private ScheduledRetryService scheduledRetryService;
     @Mock private CheckpointStagingPurger checkpointStagingPurger;
     @Mock private AttemptRecords attemptRecords;
@@ -90,7 +92,7 @@ class AgentMessageListenerTest {
                 cadenceProcessor, deepHealthCheckProcessor, certKvDeleteProcessor,
                 certDiscoveryProcessor, deviceIdentitySyncProcessor, iotDeviceSyncProcessor,
                 iotCertificateRevocationProcessor, iotIntuneRevocationProcessor,
-                certificateProfileProcessor, certificateProfileSyncProcessor,
+                certificateProfileProcessor, certificateProfileSyncProcessor, endpointTlsProbeProcessor,
                 new SimpleMeterRegistry(), checkpointStagingPurger, attemptRecords);
 
         lenient().when(context.getMessage()).thenReturn(message);
@@ -337,6 +339,33 @@ class AgentMessageListenerTest {
         listener.onMessage(context);
 
         verify(certificateProfileSyncProcessor).process(any(), eq(context));
+    }
+
+    @Test
+    void onMessage_endpointTlsProbeRoutesToEndpointTlsProbeProcessor() {
+        givenMessageType("ENDPOINT_TLS_PROBE");
+        givenBody("""
+                {"organizationId":"organization-1","requestId":"etp_1",
+                 "probes":[{"endpointXref":"ept_1","host":"example.com","port":443}]}
+                """);
+
+        listener.onMessage(context);
+
+        verify(endpointTlsProbeProcessor).process(any(), eq(context));
+    }
+
+    @Test
+    void onMessage_endpointTlsProbeForAnotherOrganizationIsNotProbed() {
+        givenMessageType("ENDPOINT_TLS_PROBE");
+        givenBody("""
+                {"organizationId":"organization-2","requestId":"etp_1",
+                 "probes":[{"endpointXref":"ept_1","host":"intranet.corp","port":443}]}
+                """);
+
+        listener.onMessage(context);
+
+        verify(endpointTlsProbeProcessor, never()).process(any(), any());
+        verify(context).complete();
     }
 
     @Test

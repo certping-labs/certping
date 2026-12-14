@@ -74,6 +74,7 @@ class CertResponseProcessorMoreTest {
     @Mock private AgentHealthService                   agentHealthService;
     @Mock private AgentDeepHealthCheckService          agentDeepHealthCheckService;
     @Mock private DiscoveryService                     discoveryService;
+    @Mock private com.certmanagement.service.endpoint.EndpointTlsService endpointTlsService;
     @Mock private com.certmanagement.iot.messaging.IotIdentitySyncResponseHandler iotIdentitySyncResponseHandler;
     @Mock private com.certmanagement.iot.service.IotDeviceSourceHealthService iotDeviceSourceHealthService;
     @Mock private com.certmanagement.iot.profile.CertificateProfileResponseHandler certificateProfileResponseHandler;
@@ -120,7 +121,8 @@ class CertResponseProcessorMoreTest {
                 org.mockito.Mockito.mock(com.certmanagement.iot.revocation.IotRevocationResultService.class),
                 org.mockito.Mockito.mock(com.certmanagement.iot.revocation.IotIntuneRevocationWorkflow.class),
                 com.certmanagement.testing.Transactions.inline(), featureLifecycleLock, featureFlagResolver,
-                deploymentRepository, org.mockito.Mockito.mock(com.certmanagement.service.audit.CertificateAuditRecorder.class));
+                deploymentRepository, org.mockito.Mockito.mock(com.certmanagement.service.audit.CertificateAuditRecorder.class),
+                endpointTlsService);
         lenient().when(deploymentExecutionService.planAutoDeploy(any(), anyBoolean()))
                 .thenReturn(com.certmanagement.service.deployment.DeploymentExecutionService.AutoDeployOutcome.DISPATCHED);
     }
@@ -409,6 +411,18 @@ class CertResponseProcessorMoreTest {
         processor.process("CERT_DISCOVERY_RESPONSE", body, verifiedAs("42"), () -> {}, () -> {});
 
         verify(discoveryService).persistDiscoveryResults(any(), eq(42L));
+    }
+
+    @Test
+    void endpointTlsProbeResponse_isStoredForTheVerifiedOrganization() {
+        String body = "{\"organizationId\":\"42\",\"requestId\":\"etp_3f2c0a0b0c0d0e0f00112233\",\"results\":[]}";
+        boolean[] completed = {false};
+
+        processor.process("ENDPOINT_TLS_PROBE_RESPONSE", body, verifiedAs("42"), () -> completed[0] = true, () -> {});
+
+        verify(endpointTlsService).persistProbeResults(
+                argThat(node -> "etp_3f2c0a0b0c0d0e0f00112233".equals(node.path("requestId").asString())), eq(42L));
+        assertThat(completed[0]).isTrue();
     }
 
     @Test

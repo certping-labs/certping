@@ -84,6 +84,7 @@ import com.certmanagement.service.audit.CertificateAuditRecorder;
 import com.certmanagement.service.agent.AgentDeepHealthCheckService;
 import com.certmanagement.iot.service.IotDeviceSourceHealthService;
 import com.certmanagement.service.discovery.DiscoveryService;
+import com.certmanagement.service.endpoint.EndpointTlsService;
 import com.certmanagement.util.UserFacingErrorMessages;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -158,6 +159,7 @@ public class CertResponseProcessor {
      * redelivered response writes no second row.
      */
     private final CertificateAuditRecorder             certificateAudit;
+    private final EndpointTlsService                   endpointTlsService;
 
     /** Customer notification when a renewed cert was not deployed because deployment is off. */
     static final String CERT_RENEWED_NOT_DEPLOYED = "CERT_RENEWED_NOT_DEPLOYED";
@@ -398,6 +400,14 @@ public class CertResponseProcessor {
                             response.getDiscoveredCerts() != null ? response.getDiscoveredCerts().size() : 0);
                     discoveryService.persistDiscoveryResults(response,
                             organizationOf(response.getOrganizationId(), verified));
+                }
+                case "ENDPOINT_TLS_PROBE_RESPONSE" -> {
+                    JsonNode response = objectMapper.readTree(body);
+                    log.info("ENDPOINT_TLS_PROBE_RESPONSE arrived: organizationId={}, requestId={}, results={}",
+                            response.path("organizationId").asString(""), response.path("requestId").asString(""),
+                            response.path("results").size());
+                    endpointTlsService.persistProbeResults(response,
+                            organizationOf(response.path("organizationId").asString(null), verified));
                 }
                 case "CERT_DISCOVERY_COMPLETE" -> {
                     DiscoveryCompleteMessage msg = objectMapper.readValue(body, DiscoveryCompleteMessage.class);
@@ -1317,6 +1327,14 @@ public class CertResponseProcessor {
                     error.getSourceXref(), organizationOf(error.getOrganizationId(), verified),
                     error.getRequestId(), error.getErrorCode(), error.getErrorDetail(),
                     error.getRespondedAt());
+            return null;
+        }
+
+        if ("ENDPOINT_TLS_PROBE".equals(error.getOriginalMessageType())) {
+            log.warn("ENDPOINT_TLS_PROBE failed on the agent: requestId={}, code={}",
+                    error.getRequestId(), error.getErrorCode());
+            endpointTlsService.agentFailed(organizationOf(error.getOrganizationId(), verified), error.getRequestId(),
+                    error.getErrorCode());
             return null;
         }
 
