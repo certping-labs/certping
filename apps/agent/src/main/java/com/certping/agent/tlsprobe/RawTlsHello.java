@@ -83,6 +83,8 @@ final class RawTlsHello {
             0x0403, 0x0503, 0x0603, 0x0804, 0x0805, 0x0806, 0x0401, 0x0501, 0x0601, 0x0203, 0x0201};
     private static final int TLS_1_0 = 0x0301;
     private static final int MAX_RECORD = 16384 + 2048;
+    /** A ServerHello declaring more than this is not answered; a real one is a few kilobytes at most. */
+    static final int MAX_SERVER_HELLO = 65536;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     /** The server's answer: {@code cipherSuite} is set when it accepted. */
@@ -194,6 +196,9 @@ final class RawTlsHello {
             if (handshake.size() == 0) {
                 continue;
             }
+            if (handshake.size() > 4 + MAX_SERVER_HELLO || declaredLength(handshake.toByteArray()) > MAX_SERVER_HELLO) {
+                return notTls;
+            }
             T answer = parse.apply(handshake.toByteArray());
             if (answer != null) {
                 return answer;
@@ -220,6 +225,14 @@ final class RawTlsHello {
         }
         int suite = ((bytes[suiteAt] & 0xFF) << 8) | (bytes[suiteAt + 1] & 0xFF);
         return new Answer(Acceptance.ACCEPTED, suites(version).getOrDefault(suite, String.format("0x%04X", suite)));
+    }
+
+    /** A handshake message's declared body length, or 0 while its header is incomplete. */
+    static int declaredLength(byte[] message) {
+        if (message.length < 4) {
+            return 0;
+        }
+        return ((message[1] & 0xFF) << 16) | ((message[2] & 0xFF) << 8) | (message[3] & 0xFF);
     }
 
     private static Map<Integer, String> suites(Version version) {

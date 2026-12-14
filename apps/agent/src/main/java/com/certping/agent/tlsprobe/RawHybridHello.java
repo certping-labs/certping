@@ -152,7 +152,7 @@ final class RawHybridHello {
 
     /**
      * The answer a ServerHello or HelloRetryRequest gives, or null while more bytes are needed. A server that
-     * does not choose TLS 1.3 took none of the groups; one that chooses a group not offered says nothing.
+     * does not choose TLS 1.3, or chooses a group that was not offered, took none of the groups.
      */
     private static Answer serverHello(byte[] bytes, List<Group> offered) {
         if (bytes[0] != 0x02) {
@@ -161,7 +161,10 @@ final class RawHybridHello {
         if (bytes.length < 4) {
             return null;
         }
-        int length = ((bytes[1] & 0xFF) << 16) | ((bytes[2] & 0xFF) << 8) | (bytes[3] & 0xFF);
+        int length = RawTlsHello.declaredLength(bytes);
+        if (length > RawTlsHello.MAX_SERVER_HELLO) {
+            return Answer.NOT_TLS;
+        }
         if (bytes.length < 4 + length) {
             return null;
         }
@@ -194,7 +197,7 @@ final class RawHybridHello {
                     return new Answer(Acceptance.ACCEPTED, group, SUITES.getOrDefault(suite, String.format("0x%04X", suite)));
                 }
             }
-            return Answer.NOT_TLS;
+            return Answer.REFUSED;
         } catch (BufferUnderflowException | IllegalArgumentException e) {
             return Answer.NOT_TLS;
         }

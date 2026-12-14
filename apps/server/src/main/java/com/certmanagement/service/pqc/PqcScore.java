@@ -208,6 +208,10 @@ public final class PqcScore {
         }
 
         static Rated pqGroups(Result p) {
+            if (ACCEPTED.equals(p.getOtherPqGroups()) && REFUSED.equals(p.getPqKeyExchange())) {
+                return Rated.full(CheckId.PQ_GROUPS, "The server accepts " + otherGroup(p) + " but refused " + HYBRID
+                        + ", the hybrid browsers offer.", otherGroup(p));
+            }
             if (ACCEPTED.equals(p.getOtherPqGroups())) {
                 return Rated.full(CheckId.PQ_GROUPS, "The server accepts " + otherGroup(p)
                         + ", so clients that prefer another ML-KEM hybrid are protected too.", otherGroup(p));

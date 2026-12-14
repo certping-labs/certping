@@ -392,9 +392,9 @@ public class EndpointTlsService {
         return check.build();
     }
 
-    /** True when any hybrid was accepted, false when X25519MLKEM768 was refused and no other accepted, else null. */
+    /** By the rule that names the hybrid: true when one is named, false when X25519MLKEM768 was refused, else null. */
     static Boolean postQuantumKeyExchange(Result result) {
-        if (PqcScore.ACCEPTED.equals(result.getPqKeyExchange()) || PqcScore.ACCEPTED.equals(result.getOtherPqGroups())) {
+        if (PqcScore.postQuantum(result)) {
             return true;
         }
         return PqcScore.REFUSED.equals(result.getPqKeyExchange()) ? Boolean.FALSE : null;

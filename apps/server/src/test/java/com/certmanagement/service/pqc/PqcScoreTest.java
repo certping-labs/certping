@@ -449,6 +449,8 @@ class PqcScoreTest {
         assertThat(scored.score()).isEqualTo(100);
         assertThat(scored.gradeCap()).isNull();
         assertThat(check(scored, CheckId.PQ_KEY_EXCHANGE).detail()).contains("refused X25519MLKEM768");
+        assertThat(check(scored, CheckId.PQ_GROUPS).detail()).contains("refused X25519MLKEM768")
+                .doesNotContain("protected too");
     }
 
     @Test

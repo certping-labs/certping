@@ -106,14 +106,31 @@ class RawHybridHelloTest {
     }
 
     @Test
-    void aGroupThatWasNotOfferedOrAReplyThatIsNotTlsIsNotTested() throws IOException {
+    void aGroupThatWasNotOfferedIsARefusal() throws IOException {
+        assertThat(RawHybridHello.read(stream(serverHello(0x1301, TLS_1_3, 0x001D, 32)), BOTH).acceptance())
+                .isEqualTo(Acceptance.REFUSED);
+        assertThat(RawHybridHello.read(stream(serverHello(0x1301, TLS_1_3, 0x11ED, 0)),
+                List.of(Group.SECP256R1_MLKEM768)).acceptance()).isEqualTo(Acceptance.REFUSED);
+    }
+
+    @Test
+    void aReplyThatIsNotTlsIsNotTested() throws IOException {
         byte[] http = "HTTP/1.1 400 Bad Request\r\n\r\n".getBytes(StandardCharsets.US_ASCII);
 
-        assertThat(RawHybridHello.read(stream(serverHello(0x1301, TLS_1_3, 0x001D, 32)), BOTH).acceptance())
-                .isEqualTo(Acceptance.NOT_TESTED);
-        assertThat(RawHybridHello.read(stream(serverHello(0x1301, TLS_1_3, 0x11ED, 97 + 1568)),
-                List.of(Group.SECP256R1_MLKEM768)).acceptance()).isEqualTo(Acceptance.NOT_TESTED);
         assertThat(RawHybridHello.read(stream(http), BOTH).acceptance()).isEqualTo(Acceptance.NOT_TESTED);
+    }
+
+    @Test
+    void aServerHelloDeclaringMoreThan64KbIsNotRead() throws IOException {
+        ByteArrayOutputStream reply = new ByteArrayOutputStream();
+        reply.writeBytes(header(22, 4));
+        reply.writeBytes(new byte[] {0x02, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF});
+        reply.writeBytes(header(22, 16384));
+        reply.writeBytes(new byte[16384]);
+
+        assertThat(RawHybridHello.read(stream(reply.toByteArray()), BOTH).acceptance()).isEqualTo(Acceptance.NOT_TESTED);
+        assertThat(RawTlsHello.read(stream(reply.toByteArray()), RawTlsHello.Version.TLS_1_2).acceptance())
+                .isEqualTo(Acceptance.NOT_TESTED);
     }
 
     @Test

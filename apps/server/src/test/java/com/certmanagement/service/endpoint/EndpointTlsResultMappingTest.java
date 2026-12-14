@@ -133,6 +133,17 @@ class EndpointTlsResultMappingTest {
         assertThat(shown.postQuantumKeyExchange()).isEqualTo(postQuantum);
     }
 
+    @Test
+    void aHybridAcceptedOnlyBesideATls12HandshakeIsNeitherStoredNorNamed() {
+        EndpointTlsCheckEntity check = stored(completed().tlsVersion("TLS 1.2").pqKeyExchange("REFUSED")
+                .otherPqGroups("ACCEPTED").otherPqGroup("SecP256r1MLKEM768").build());
+        LastCheck shown = views.lastCheck(check);
+
+        assertThat(check.getPostQuantumKeyExchange()).isFalse();
+        assertThat(shown.keyExchange()).isNull();
+        assertThat(shown.postQuantumKeyExchange()).isFalse();
+    }
+
     @ParameterizedTest
     @CsvSource(nullValues = "null", value = {
             "TLS 1.3, REFUSED,    REFUSED,    true",
