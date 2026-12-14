@@ -694,7 +694,7 @@ without the CA/Browser Forum lifetime and CA key rules. A chain to no known root
 missing intermediate, or a private CA whose root was not added), or one that is expired, wrongly
 named or otherwise invalid, caps the grade at F. If the agent cannot run
 a check at all, for example an agent too old to know it, the host stops showing **Checking** and
-shows the agent's error code until its next result.
+shows the agent's error code until the next check is queued.
 
 Check now is refused when no agent of the organization is online by the Agents page's rule: a
 heartbeat or gateway poll within three heartbeat periods (15 minutes at the default 5 minute

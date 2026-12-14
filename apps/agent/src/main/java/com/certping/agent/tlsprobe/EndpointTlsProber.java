@@ -123,7 +123,11 @@ public class EndpointTlsProber {
     private final Supplier<ChainInspector.Anchors> trustAnchors;
     private final Budgets budgets;
 
-    /** Probes over the JVM's resolver, refusing local-only addresses, judging trust against the JVM's default trust store. */
+    /**
+     * Probes over the JVM's resolver, refusing local-only addresses. A chain is judged against the JVM's
+     * effective trust store, and one that reaches only a root added to it (CERTPING_EXTRA_CA_CERTS) shows as
+     * PRIVATE_CA.
+     */
     public EndpointTlsProber(Clock clock) {
         this(clock, InetAddress::getAllByName, EndpointTlsProber::connectSocket, EndpointTlsProber::dialable,
                 new JvmTrustAnchors(), Budgets.DEFAULT);
@@ -647,33 +651,50 @@ public class EndpointTlsProber {
         }
     }
 
-    /** The JDK's own roots and the JVM default trust store's, loaded once. */
+    /**
+     * The JDK's own roots and the JVM default trust store's, loaded once. When the JDK's own store cannot be
+     * read the effective store stands in for it, so a public chain is never reported as PRIVATE_CA.
+     */
     static final class JvmTrustAnchors implements Supplier<ChainInspector.Anchors> {
+        private final Path builtInStore;
+        private final Supplier<Set<TrustAnchor>> effectiveStore;
         private volatile ChainInspector.Anchors anchors;
+
+        JvmTrustAnchors() {
+            this(Path.of(System.getProperty("java.home"), "lib", "security", "cacerts"), JvmTrustAnchors::effective);
+        }
+
+        JvmTrustAnchors(Path builtInStore, Supplier<Set<TrustAnchor>> effectiveStore) {
+            this.builtInStore = builtInStore;
+            this.effectiveStore = effectiveStore;
+        }
 
         @Override
         public ChainInspector.Anchors get() {
             ChainInspector.Anchors loaded = anchors;
             if (loaded == null) {
-                loaded = new ChainInspector.Anchors(builtIn(), effective());
+                Set<TrustAnchor> effective = effectiveStore.get();
+                Set<TrustAnchor> builtIn = builtIn(builtInStore);
+                loaded = new ChainInspector.Anchors(builtIn == null ? effective : builtIn, effective);
                 anchors = loaded;
             }
             return loaded;
         }
 
-        private static Set<TrustAnchor> builtIn() {
+        /** Null when the store cannot be read. */
+        private static Set<TrustAnchor> builtIn(Path store) {
             Set<TrustAnchor> loaded = new HashSet<>();
             try {
-                KeyStore store = KeyStore.getInstance(
-                        Path.of(System.getProperty("java.home"), "lib", "security", "cacerts").toFile(), (char[]) null);
-                for (String alias : Collections.list(store.aliases())) {
-                    if (store.getCertificate(alias) instanceof X509Certificate root) {
+                KeyStore keyStore = KeyStore.getInstance(store.toFile(), (char[]) null);
+                for (String alias : Collections.list(keyStore.aliases())) {
+                    if (keyStore.getCertificate(alias) instanceof X509Certificate root) {
                         loaded.add(new TrustAnchor(root, null));
                     }
                 }
-            } catch (GeneralSecurityException | IOException e) {
-                log.warn("The JDK's own trust store could not be read; trusted endpoint chains will show PRIVATE_CA: {}",
-                        e.getMessage());
+            } catch (GeneralSecurityException | IOException | IllegalArgumentException e) {
+                log.warn("The JDK's own trust store could not be read; endpoint chains the JVM trusts will show TRUSTED, "
+                        + "including those from added private roots: {}", e.getMessage());
+                return null;
             }
             return Set.copyOf(loaded);
         }
