@@ -12,6 +12,7 @@ import {
   getOrganizationBySlug,
   listOrganizations,
   updateOrganization,
+  type UpdateOrganizationPayload,
 } from "@/lib/backend/organizations";
 import type { MessageResponse, Organization } from "@/types/auth";
 
@@ -100,11 +101,7 @@ export function useUpdateOrganization() {
       payload,
     }: {
       organizationId: string;
-      payload: {
-        name: string;
-        domain: string;
-        active?: boolean;
-      };
+      payload: UpdateOrganizationPayload;
     }) => updateOrganization(organizationId, payload),
     onSuccess: async () => {
       await queryClient.invalidateQueries({

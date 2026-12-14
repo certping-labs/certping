@@ -15,6 +15,7 @@ import com.certping.agent.model.enums.CertType;
 import com.certping.agent.ssl.CertificateMetadata;
 import com.certping.agent.ssl.CertificateMetadataExtractor;
 import com.certping.agent.ssl.CsrKeyPairService;
+import com.certping.agent.ssl.IssuanceKeyType;
 import com.certping.agent.ssl.IssuanceResult;
 import com.certping.agent.ssl.KeyCustody;
 import com.certping.agent.ssl.dns.DnsProvider;
@@ -89,7 +90,7 @@ public class LetsEncryptAcmeService {
             Integer validityDays) {
         return issue(organizationId, certificateXref, domain, wildcardPrimary, sanDomains,
                 rootDnsProvider, sanDnsProviders, acmeAccountHandle, validityDays, null, null, false,
-                CheckpointRecorder.NONE);
+                CheckpointRecorder.NONE, IssuanceKeyType.DEFAULT);
     }
 
     /** Overload that accepts a resume checkpoint from a prior failed attempt. */
@@ -106,7 +107,7 @@ public class LetsEncryptAcmeService {
             com.certping.agent.exception.IssuanceCheckpoint resumeCheckpoint) {
         return issue(organizationId, certificateXref, domain, wildcardPrimary, sanDomains,
                 rootDnsProvider, sanDnsProviders, acmeAccountHandle, validityDays, resumeCheckpoint, null, false,
-                CheckpointRecorder.NONE);
+                CheckpointRecorder.NONE, IssuanceKeyType.DEFAULT);
     }
 
     /**
@@ -116,6 +117,7 @@ public class LetsEncryptAcmeService {
      *
      * @param previousCertSecretHandle KV URI of the prior cert PEM, or null for first issuance / non-renewal.
      * @param finalPropagationWait     this attempt's DNS propagation wait is the last one allowed
+     * @param keyType                  key for a new certificate; a resumed order keeps its staged key
      */
     public IssuanceResult issue(
             String organizationId,
@@ -130,7 +132,8 @@ public class LetsEncryptAcmeService {
             com.certping.agent.exception.IssuanceCheckpoint resumeCheckpoint,
             String previousCertSecretHandle,
             boolean finalPropagationWait,
-            CheckpointRecorder recorder) {
+            CheckpointRecorder recorder,
+            IssuanceKeyType keyType) {
 
         if (validityDays != null) {
             log.warn("LE ignores requested validityDays={}; the ACME CA chooses the lifetime", validityDays);
@@ -150,7 +153,8 @@ public class LetsEncryptAcmeService {
         if (resumeCheckpoint == null || resumeCheckpoint.privateKeyKvPath() == null) {
             csrResult = csrKeyPairService.generateCsrAndKeyPair(
                     certificateDomains.get(0),
-                    certificateDomains.size() > 1 ? certificateDomains.subList(1, certificateDomains.size()) : List.of());
+                    certificateDomains.size() > 1 ? certificateDomains.subList(1, certificateDomains.size()) : List.of(),
+                    keyType);
             privateKeyKvPath = keyStagingHelper.stage(certificateXref,
                     csrResult.privateKeyPem(), csrResult.csrPem());
         } else {

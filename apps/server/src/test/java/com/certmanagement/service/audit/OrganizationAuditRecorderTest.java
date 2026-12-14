@@ -6,6 +6,7 @@ package com.certmanagement.service.audit;
 import com.certmanagement.audit.AuditChange;
 import com.certmanagement.audit.AuditEventRow;
 import com.certmanagement.audit.AuditRecorder;
+import com.certmanagement.enums.IssuanceKeyType;
 import com.certmanagement.audit.AuditVisibility;
 import com.certmanagement.entity.Organization;
 import com.certmanagement.security.GatewayRequestContext;
@@ -58,12 +59,14 @@ class OrganizationAuditRecorderTest {
 
     @Test
     void anUpdateKeepsTheAllowListedChangesAndARenameByFieldNameOnly() {
-        audit.organizationUpdated(ORG_ID, true, "old.test", "new.test", true, false);
+        audit.organizationUpdated(ORG_ID, true, "old.test", "new.test", true, false,
+                IssuanceKeyType.ECDSA_P256, IssuanceKeyType.RSA_3072);
 
         AuditEventRow row = recorded();
         assertThat(row.event()).isEqualTo("organization.updated");
         assertThat(row.details().changes()).containsExactly(new AuditChange("name", null, null),
-                new AuditChange("domain", "old.test", "new.test"), new AuditChange("active", "true", "false"));
+                new AuditChange("domain", "old.test", "new.test"), new AuditChange("active", "true", "false"),
+                new AuditChange("issuanceKeyType", "ECDSA_P256", "RSA_3072"));
     }
 
     @Test

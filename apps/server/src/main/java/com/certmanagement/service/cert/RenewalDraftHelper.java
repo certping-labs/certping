@@ -7,6 +7,7 @@ import com.certmanagement.entity.CertificateEntity;
 import com.certmanagement.entity.CredentialReferenceEntity;
 import com.certmanagement.entity.RenewalScheduleEntity;
 import com.certmanagement.enums.CertificateStatus;
+import com.certmanagement.enums.IssuanceKeyType;
 import com.certmanagement.exception.MissingDnsCredentialConfigurationException;
 import com.certmanagement.messaging.model.CertRenewalCommand;
 import org.springframework.stereotype.Component;
@@ -141,7 +142,8 @@ public class RenewalDraftHelper {
             String requestId,
             String correlationId,
             CredentialReferenceEntity primaryDnsCred,
-            List<CertRenewalCommand.SanDomainEntry> sanEntries) {
+            List<CertRenewalCommand.SanDomainEntry> sanEntries,
+            IssuanceKeyType keyType) {
         return CertRenewalCommand.builder()
                 .organizationId(organizationId != null ? organizationId.toString() : "")
                 .orgType(orgType)
@@ -163,6 +165,7 @@ public class RenewalDraftHelper {
                 .currentValidTo(cert.getValidTo() != null ? cert.getValidTo().toString() : null)
                 .orderId(schedule.getOrderId())
                 .renewalWindowDays(schedule.getRenewalWindowDays())
+                .keyType(keyType)
                 .build();
     }
 }

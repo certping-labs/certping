@@ -13,6 +13,7 @@ import com.certping.agent.model.enums.CertType;
 import com.certping.agent.ssl.CertificateMetadata;
 import com.certping.agent.ssl.CertificateMetadataExtractor;
 import com.certping.agent.ssl.CsrKeyPairService;
+import com.certping.agent.ssl.IssuanceKeyType;
 import com.certping.agent.ssl.IssuanceResult;
 import com.certping.agent.ssl.KeyCustody;
 import com.certping.agent.ssl.KeyStagingHelper;
@@ -67,7 +68,8 @@ public class GlobalSignIssuanceService {
                                 Map<String, DnsProvider> sanDnsProviders,
                                 Integer validityDays) {
         return issue(certificateXref, domain, wildcardPrimary, sanDomains,
-                rootDnsProvider, sanDnsProviders, validityDays, null, false, CheckpointRecorder.NONE);
+                rootDnsProvider, sanDnsProviders, validityDays, null, false, CheckpointRecorder.NONE,
+                IssuanceKeyType.DEFAULT);
     }
 
     /** Overload that accepts a resume checkpoint from a prior failed attempt. */
@@ -80,7 +82,8 @@ public class GlobalSignIssuanceService {
                                 Integer validityDays,
                                 IssuanceCheckpoint resumeCheckpoint,
                                 boolean finalPropagationWait,
-                                CheckpointRecorder recorder) {
+                                CheckpointRecorder recorder,
+                                IssuanceKeyType keyType) {
         log.info("GlobalSign issuance started: domain={}, xref={}, validityDays={}, resumeStep={}",
                 domain, certificateXref, validityDays,
                 resumeCheckpoint == null ? "none" : resumeCheckpoint.step());
@@ -104,7 +107,7 @@ public class GlobalSignIssuanceService {
             log.warn("GlobalSign validationpolicy fetch failed before CSR generation, using defaults: {}", e.getMessage());
         }
 
-        CsrPolicy csrPolicy = resolveCsrPolicy(validationPolicy);
+        CsrPolicy csrPolicy = resolveCsrPolicy(validationPolicy, keyType);
         CsrKeyPairService.CsrKeyPairResult csrResult;
         String privateKeyKvPath;
         if (resumeCheckpoint == null || resumeCheckpoint.privateKeyKvPath() == null) {
@@ -440,13 +443,13 @@ public class GlobalSignIssuanceService {
         return "globalsign-domain-verification=" + token;
     }
 
-    private CsrPolicy resolveCsrPolicy(JsonNode policy) {
-        // Safe defaults compatible with most GlobalSign DV policies.
-        String keyType = "RSA";
-        int keySize = 2048;
-
+    /**
+     * The organization's key type, unless the account's validation policy demands another type or size; then the
+     * policy's type at its preferred size.
+     */
+    private CsrPolicy resolveCsrPolicy(JsonNode policy, IssuanceKeyType preferred) {
         if (policy == null) {
-            return new CsrPolicy(keyType, keySize);
+            return new CsrPolicy(preferred.algorithm(), preferred.keySize());
         }
 
         JsonNode publicKey = policy.path("public_key");
@@ -456,40 +459,32 @@ public class GlobalSignIssuanceService {
                     "GlobalSign policy key_format='" + keyFormat + "' is not supported by agent CSR flow (requires PKCS10)");
         }
 
-        String policyKeyType = publicKey.path("key_type").asString("");
-        if (!policyKeyType.isBlank()) {
-            keyType = policyKeyType.toUpperCase(Locale.ROOT);
-        }
+        String policyKeyType = publicKey.path("key_type").asString("").toUpperCase(Locale.ROOT);
+        String keyType = policyKeyType.isBlank() ? preferred.algorithm() : policyKeyType;
 
-        JsonNode allowedLengths = publicKey.path("allowed_lengths");
-        if (allowedLengths.isArray() && allowedLengths.size() > 0) {
-            List<Integer> lengths = new ArrayList<>();
-            for (JsonNode n : allowedLengths) {
-                if (n.canConvertToInt()) {
-                    lengths.add(n.asInt());
-                }
-            }
-            if (!lengths.isEmpty()) {
-                keySize = pickBestKeySize(keyType, lengths);
+        List<Integer> lengths = new ArrayList<>();
+        for (JsonNode n : publicKey.path("allowed_lengths")) {
+            if (n.canConvertToInt()) {
+                lengths.add(n.asInt());
             }
         }
 
+        if (keyType.equals(preferred.algorithm())
+                && (lengths.isEmpty() || lengths.contains(preferred.keySize()))) {
+            return new CsrPolicy(keyType, preferred.keySize());
+        }
+        int keySize = pickBestKeySize(keyType, lengths);
+        log.info("GlobalSign validation policy allows {} {}, not the organization's {}; using it",
+                keyType, keySize, preferred);
         return new CsrPolicy(keyType, keySize);
     }
 
     private int pickBestKeySize(String keyType, List<Integer> lengths) {
-        if ("ECDSA".equalsIgnoreCase(keyType)) {
-            if (lengths.contains(256)) return 256;
-            if (lengths.contains(384)) return 384;
-            if (lengths.contains(521)) return 521;
-            return lengths.get(0);
+        List<Integer> preference = "ECDSA".equalsIgnoreCase(keyType) ? List.of(256, 384, 521) : List.of(3072, 4096, 2048);
+        if (lengths.isEmpty()) {
+            return preference.get(0);
         }
-
-        // Default RSA preference: 2048 for compatibility and speed.
-        if (lengths.contains(2048)) return 2048;
-        if (lengths.contains(3072)) return 3072;
-        if (lengths.contains(4096)) return 4096;
-        return lengths.get(0);
+        return preference.stream().filter(lengths::contains).findFirst().orElse(lengths.get(0));
     }
 
     private record CsrPolicy(String keyType, int keySize) {}

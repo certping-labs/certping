@@ -4,6 +4,7 @@
 package com.certmanagement.messaging.model;
 
 import com.certmanagement.enums.CaProvider;
+import com.certmanagement.enums.IssuanceKeyType;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Builder;
 import lombok.extern.jackson.Jacksonized;
@@ -70,6 +71,9 @@ public class CertIssuanceCommand {
 
     /** Optional CA-specific options forwarded from the issuance request. */
     private Map<String, String> caOptions;
+
+    /** Key the agent generates for the certificate. Older agents ignore it and keep their own default. */
+    private IssuanceKeyType keyType;
 
     /**
      * Non-null when the cert being issued is a CDN-special cert.

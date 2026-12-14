@@ -20,6 +20,7 @@ import {
 import { PageHeader } from "@/components/ui/page-header";
 import { Unauthorised } from "@/components/common/unautorised";
 import { AgentTokensCard } from "@/components/settings/organizations/agent-tokens-card";
+import { CertificateKeyTypeCard } from "@/components/settings/organizations/certificate-key-type-card";
 import { useAgentTransport } from "@/hooks/use-deployment-mode";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -287,6 +288,13 @@ export default function OrganizationDetailPage({
         </Card>
 
         <DataRetentionCard canManage={canEditOrganization} />
+
+        <CertificateKeyTypeCard
+          organizationId={getOrganizationIdValue(organization)}
+          keyType={organization.issuanceKeyType}
+          canManage={canEditOrganization}
+          onSaved={() => organizationQuery.refetch()}
+        />
 
         {isEnterpriseAppMode() && agentTransport === "GATEWAY" && (
           <AgentTokensCard

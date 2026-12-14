@@ -4,6 +4,7 @@
 package com.certmanagement.messaging.model;
 
 import com.certmanagement.enums.CaProvider;
+import com.certmanagement.enums.IssuanceKeyType;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Builder;
 import lombok.extern.jackson.Jacksonized;
@@ -57,6 +58,9 @@ public class CertManualValidateCommand {
      * The agent uses these for DNS pre-verification before resuming the ACME challenge.
      */
     private List<TxtRecord> txtRecords;
+
+    /** Key the agent generates for the certificate. Older agents ignore it and keep their own default. */
+    private IssuanceKeyType keyType;
 
     @Builder.Default
     private String requestedAt = OffsetDateTime.now(ZoneOffset.UTC).toString();

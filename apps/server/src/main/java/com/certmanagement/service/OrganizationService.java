@@ -6,6 +6,7 @@ package com.certmanagement.service;
 import com.certmanagement.dto.organization.OrganizationDto;
 import com.certmanagement.dto.organization.UpdateOrganizationRequest;
 import com.certmanagement.entity.Organization;
+import com.certmanagement.enums.IssuanceKeyType;
 import com.certmanagement.exception.DuplicateResourceException;
 import com.certmanagement.exception.ResourceNotFoundException;
 import com.certmanagement.repository.*;
@@ -69,6 +70,7 @@ public class OrganizationService {
             .active(dto.getActive() != null ? dto.getActive() : true)
             .agentHeartbeatCadenceMinutes(
                 dto.getAgentHeartbeatCadenceMinutes() != null ? dto.getAgentHeartbeatCadenceMinutes() : 5)
+            .issuanceKeyType(dto.getIssuanceKeyType() != null ? dto.getIssuanceKeyType() : IssuanceKeyType.DEFAULT)
             .build();
 
         Organization saved = organizationRepository.save(organization);
@@ -120,6 +122,7 @@ public class OrganizationService {
 
         String domainBefore = existing.getDomain();
         Boolean activeBefore = existing.getActive();
+        IssuanceKeyType keyTypeBefore = existing.getIssuanceKeyType();
         boolean renamed = false;
 
         if (request.getName() != null && !request.getName().equals(existing.getName())) {
@@ -141,10 +144,14 @@ public class OrganizationService {
             existing.setActive(request.getActive());
         }
 
+        if (request.getIssuanceKeyType() != null) {
+            existing.setIssuanceKeyType(request.getIssuanceKeyType());
+        }
+
         Organization updated = organizationRepository.save(existing);
 
         organizationAudit.organizationUpdated(id, renamed, domainBefore, updated.getDomain(), activeBefore,
-            updated.getActive());
+            updated.getActive(), keyTypeBefore, updated.getIssuanceKeyType());
 
         contextLogger().info("Updated organization: {}", id);
         return mapToDto(updated);
@@ -214,6 +221,7 @@ public class OrganizationService {
             .orgType(organization.getOrgType())
             .agentHeartbeatCadenceMinutes(organization.getAgentHeartbeatCadenceMinutes())
             .softDeleteRetentionDays(organization.getSoftDeleteRetentionDays())
+            .issuanceKeyType(organization.getIssuanceKeyType())
             .createdAt(organization.getCreatedAt())
             .updatedAt(organization.getUpdatedAt())
             .build();

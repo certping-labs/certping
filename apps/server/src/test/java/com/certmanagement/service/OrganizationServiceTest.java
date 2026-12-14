@@ -9,6 +9,7 @@ import org.mockito.InOrder;
 import com.certmanagement.dto.organization.OrganizationDto;
 import com.certmanagement.dto.organization.UpdateOrganizationRequest;
 import com.certmanagement.entity.Organization;
+import com.certmanagement.enums.IssuanceKeyType;
 import com.certmanagement.exception.DuplicateResourceException;
 import com.certmanagement.exception.ResourceNotFoundException;
 import com.certmanagement.interceptor.RequestContextInterceptor;
@@ -169,6 +170,7 @@ class OrganizationServiceTest {
         req.setName("New Corp");
         req.setDomain("new.com");
         req.setActive(false);
+        req.setIssuanceKeyType(IssuanceKeyType.RSA_3072);
         RequestContextInterceptor.setCurrentClientIp("203.0.113.9");
 
         OrganizationDto result = organizationService.updateOrganization(1L, req);
@@ -176,9 +178,10 @@ class OrganizationServiceTest {
         assertThat(result.getName()).isEqualTo("New Corp");
         assertThat(result.getDomain()).isEqualTo("new.com");
         assertThat(result.getActive()).isFalse();
-        // organization.updated: the rename by field name only, the domain and active flag with their values.
+        assertThat(result.getIssuanceKeyType()).isEqualTo(IssuanceKeyType.RSA_3072);
+        // organization.updated: the rename by field name only, the other settings with their values.
         verify(organizationAuditRecorder).organizationUpdated(eq(1L), eq(true), eq("old.com"), eq("new.com"),
-                eq(Boolean.TRUE), eq(Boolean.FALSE));
+                eq(Boolean.TRUE), eq(Boolean.FALSE), eq(IssuanceKeyType.ECDSA_P256), eq(IssuanceKeyType.RSA_3072));
     }
 
     @AfterEach

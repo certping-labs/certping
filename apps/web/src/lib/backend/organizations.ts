@@ -4,9 +4,18 @@
 import { apiClient, apiRoutes } from "@/lib/api";
 import type {
   AuthTokenResponse,
+  IssuanceKeyType,
   MessageResponse,
   Organization,
 } from "@/types/auth";
+
+/** Fields left out stay as they are. */
+export interface UpdateOrganizationPayload {
+  name?: string;
+  domain?: string;
+  active?: boolean;
+  issuanceKeyType?: IssuanceKeyType;
+}
 
 interface OrganizationPurgeResult {
   organizationId: number;
@@ -63,11 +72,7 @@ export const createOrganization = async (payload: {
 
 export const updateOrganization = async (
   organizationId: string,
-  payload: {
-    name: string;
-    domain: string;
-    active?: boolean;
-  },
+  payload: UpdateOrganizationPayload,
 ): Promise<Organization> => {
   const response = await apiClient.put<Organization>(
     apiRoutes.mutation.organization.update(organizationId),

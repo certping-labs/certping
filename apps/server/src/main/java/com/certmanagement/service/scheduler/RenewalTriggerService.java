@@ -26,6 +26,7 @@ import com.certmanagement.repository.RenewalScheduleRepository;
 import com.certmanagement.repository.UserDomainCertRepository;
 import com.certmanagement.service.FeatureFlagResolver;
 import com.certmanagement.service.FeatureFlagService;
+import com.certmanagement.service.IssuanceKeyTypeResolver;
 import com.certmanagement.service.OrgTypeResolver;
 import com.certmanagement.service.audit.CertificateAuditRecorder;
 import com.certmanagement.exception.MissingDnsCredentialConfigurationException;
@@ -108,6 +109,7 @@ public class RenewalTriggerService implements DrainableCron {
     private final FeatureFlagResolver featureFlagResolver;
     private final AbandonedRenewalCleanup abandonedRenewalCleanup;
     private final CertPingDnsKeys certPingDnsKeys;
+    private final IssuanceKeyTypeResolver issuanceKeyTypeResolver;
 
     /**
      * Claims one eligible row and processes it in a single transaction. Called repeatedly
@@ -333,7 +335,8 @@ public class RenewalTriggerService implements DrainableCron {
             CertRenewalCommand command = renewalDraftHelper.buildRenewalCommand(
                     cert, renewedDraft, schedule, primaryDomain, organizationId,
                     orgTypeResolver.resolve(organizationId),
-                    requestId, correlationId, primaryDnsCred, sanEntries);
+                    requestId, correlationId, primaryDnsCred, sanEntries,
+                    issuanceKeyTypeResolver.resolve(organizationId));
             publishing = true;
             publisher.publishRenewal(command);
 

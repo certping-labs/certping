@@ -240,7 +240,7 @@ class CertManualIssuanceProcessorTest {
         CertManualValidateMessage msg = validValidateMessage();
         when(letsEncryptManualService.completeValidation(
                 anyString(), anyString(), anyString(), anyBoolean(), anyBoolean(),
-                any(), anyString(), anyString(), any()))
+                any(), anyString(), anyString(), any(), any()))
                 .thenReturn(ISSUANCE_RESULT);
 
         processor.processManualDnsValidation(msg, context);
@@ -264,7 +264,7 @@ class CertManualIssuanceProcessorTest {
         CertManualValidateMessage msg = validValidateMessage();
         when(letsEncryptManualService.completeValidation(
                 anyString(), anyString(), anyString(), anyBoolean(), anyBoolean(),
-                any(), anyString(), anyString(), any()))
+                any(), anyString(), anyString(), any(), any()))
                 .thenThrow(new PermanentAgentException("DNS_PROPAGATION_TIMEOUT", "not visible"));
 
         assertThatThrownBy(() -> processor.processManualDnsValidation(msg, context))
@@ -278,7 +278,7 @@ class CertManualIssuanceProcessorTest {
         when(scheduledRetryService.retriesUsedUp(any(), eq("DNS_PROPAGATION_PENDING"))).thenReturn(true);
         when(letsEncryptManualService.completeValidation(
                 anyString(), anyString(), anyString(), anyBoolean(), anyBoolean(),
-                any(), anyString(), anyString(), any()))
+                any(), anyString(), anyString(), any(), any()))
                 .thenThrow(new PermanentAgentException("DNS_PROPAGATION_TIMEOUT", "not visible"));
 
         assertThatThrownBy(() -> processor.processManualDnsValidation(msg, context))
@@ -298,7 +298,7 @@ class CertManualIssuanceProcessorTest {
 
         verify(letsEncryptManualService, never()).completeValidation(
                 anyString(), anyString(), anyString(), anyBoolean(), anyBoolean(),
-                any(), anyString(), anyString(), any());
+                any(), anyString(), anyString(), any(), any());
     }
 
     @Test
@@ -306,7 +306,7 @@ class CertManualIssuanceProcessorTest {
         CertManualValidateMessage msg = validValidateMessage();
         when(letsEncryptManualService.completeValidation(
                 anyString(), anyString(), anyString(), anyBoolean(), anyBoolean(),
-                any(), anyString(), anyString(), any()))
+                any(), anyString(), anyString(), any(), any()))
                 .thenReturn(ISSUANCE_RESULT);
         doThrow(new TransientAgentException("SEND_FAILED", "bus down"))
                 .when(sender).sendIssuanceResponse(any());
@@ -329,7 +329,7 @@ class CertManualIssuanceProcessorTest {
         processor.processManualDnsValidation(msg, context);
 
         verify(letsEncryptManualService, never()).completeValidation(
-                any(), any(), any(), anyBoolean(), anyBoolean(), any(), any(), any(), any());
+                any(), any(), any(), anyBoolean(), anyBoolean(), any(), any(), any(), any(), any());
         verify(sender).sendIssuanceResponse(any());
         verify(context).complete();
     }
@@ -346,7 +346,7 @@ class CertManualIssuanceProcessorTest {
 
         verify(letsEncryptManualService, never()).completeValidation(
                 anyString(), anyString(), anyString(), anyBoolean(), anyBoolean(),
-                any(), anyString(), anyString(), any());
+                any(), anyString(), anyString(), any(), any());
         verify(sender, never()).sendIssuanceResponse(any());
     }
 

@@ -31,6 +31,8 @@ public class CertManualValidateMessage {
     private List<SanDomainEntry> sanDomainEntries;
     private List<TxtRecordEntry> txtRecords;
     private String requestedAt;
+    /** Key for the new certificate, e.g. ECDSA_P256 or RSA_3072. Absent from older servers: the agent default. */
+    private String keyType;
 
     @Data
     @NoArgsConstructor

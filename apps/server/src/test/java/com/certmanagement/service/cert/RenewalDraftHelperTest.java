@@ -7,6 +7,7 @@ import com.certmanagement.entity.CertificateEntity;
 import com.certmanagement.entity.CredentialReferenceEntity;
 import com.certmanagement.entity.RenewalScheduleEntity;
 import com.certmanagement.enums.CaProvider;
+import com.certmanagement.enums.IssuanceKeyType;
 import com.certmanagement.exception.MissingDnsCredentialConfigurationException;
 import com.certmanagement.dto.cert.CertIssuanceRequest;
 import com.certmanagement.messaging.model.CertRenewalCommand;
@@ -39,6 +40,7 @@ class RenewalDraftHelperTest {
 
         assertThat(command.getOrderId()).isEqualTo(ORDER);
         assertThat(command.getRenewalWindowDays()).isEqualTo(45);
+        assertThat(command.getKeyType()).isEqualTo(IssuanceKeyType.RSA_3072);
     }
 
     @Test
@@ -182,7 +184,7 @@ class RenewalDraftHelperTest {
         CredentialReferenceEntity dns = CredentialReferenceEntity.builder()
                 .provider("CLOUDFLARE").secretHandle("kv://dns").build();
         return helper.buildRenewalCommand(certificate, draft, schedule, "example.com", 7L, "B2B", "req-1",
-                "corr-1", dns, sanEntries);
+                "corr-1", dns, sanEntries, IssuanceKeyType.RSA_3072);
     }
 
     private static CertificateEntity certificate(CaProvider ca, String... sans) {

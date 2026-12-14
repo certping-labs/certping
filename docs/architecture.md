@@ -248,7 +248,10 @@ read them. Use a separate agent for stronger isolation.
 
 The agent generates every private key, on the machine or pod where it runs, when it builds the
 certificate signing request. The server never generates a key and never receives one in a job
-result. ACME and DigiCert orders use RSA 2048.
+result. The key type is an organization setting, **Certificate key type** on the organization's
+page: ECDSA P-256 (the default) or RSA 3072, for every CA. A GlobalSign account whose validation
+policy allows only another type or size gets the closest one it allows. An agent older than this
+setting keeps generating RSA 2048.
 
 ### Where keys are staged and stored
 

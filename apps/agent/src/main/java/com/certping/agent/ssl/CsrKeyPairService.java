@@ -5,43 +5,41 @@ package com.certping.agent.ssl;
 
 import com.certping.agent.exception.PermanentAgentException;
 import lombok.extern.slf4j.Slf4j;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.shredzone.acme4j.util.CSRBuilder;
 import org.shredzone.acme4j.util.KeyPairUtils;
 import org.springframework.stereotype.Service;
 
 import java.io.StringWriter;
+import java.security.GeneralSecurityException;
 import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.Provider;
+import java.security.spec.ECGenParameterSpec;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Generates RSA-2048 key pairs and PKCS10 CSRs for certificate issuance.
- * Generates CSR key pairs. No entity or repository dependencies.
- *
- * Used by both LetsEncryptAcmeService (ACME finalize) and DigiCertIssuanceService.
+ * Generates key pairs and PKCS10 CSRs for certificate issuance, by the ACME, DigiCert and GlobalSign services.
  */
 @Slf4j
 @Service
 public class CsrKeyPairService {
 
     private static final int MAX_COMMON_NAME_LENGTH = 64;
-
-    /** Generate a new RSA-2048 key pair (for the certificate, not the ACME account). */
-    public KeyPair generateKeyPair() {
-        return KeyPairUtils.createKeyPair(2048);
-    }
+    private static final Provider BOUNCY_CASTLE = new BouncyCastleProvider();
 
     /**
      * Generate a key pair based on policy-derived key type and size.
      * Supports RSA and ECDSA.
      */
     public KeyPair generateKeyPair(String keyType, Integer keySize) {
-        String normalizedType = keyType != null ? keyType.trim().toUpperCase() : "RSA";
-        int size = keySize != null ? keySize : 2048;
+        String normalizedType = keyType != null ? keyType.trim().toUpperCase() : IssuanceKeyType.DEFAULT.algorithm();
+        int size = keySize != null ? keySize : defaultSizeFor(normalizedType);
 
         return switch (normalizedType) {
             case "RSA" -> KeyPairUtils.createKeyPair(size);
-            case "ECDSA" -> KeyPairUtils.createECKeyPair(ecCurveForSize(size));
+            case "ECDSA" -> ecKeyPair(ecCurveForSize(size));
             default -> throw new PermanentAgentException("CSR_KEYTYPE_UNSUPPORTED",
                     "Unsupported key type for CSR generation: " + normalizedType);
         };
@@ -72,37 +70,8 @@ public class CsrKeyPairService {
         }
     }
 
-    /**
-     * Generate a key pair and signed CSR in one call.
-     *
-     * @param commonName primary domain (CN)
-     * @param sanDomains optional SANs
-     * @return {@link CsrKeyPairResult} with PEM-serialized CSR and private key
-     */
-    public CsrKeyPairResult generateCsrAndKeyPair(String commonName, List<String> sanDomains) {
-        List<String> domains = new ArrayList<>();
-        domains.add(commonName);
-        if (sanDomains != null && !sanDomains.isEmpty()) {
-            domains.addAll(sanDomains);
-        }
-
-        KeyPair keyPair = generateKeyPair();
-        CSRBuilder csrBuilder = buildCsr(domains, keyPair);
-
-        try {
-            StringWriter csrWriter = new StringWriter();
-            csrBuilder.write(csrWriter);
-
-            StringWriter keyWriter = new StringWriter();
-            KeyPairUtils.writeKeyPair(keyPair, keyWriter);
-
-            log.debug("Generated CSR + KeyPair for CN={}, SANs={}", commonName, sanDomains);
-            return new CsrKeyPairResult(csrBuilder.getEncoded(), csrWriter.toString(), keyWriter.toString());
-
-        } catch (Exception e) {
-            throw new PermanentAgentException("CSR_SERIALIZE_FAILED",
-                    "Failed to serialize CSR/key: " + e.getMessage(), e);
-        }
+    public CsrKeyPairResult generateCsrAndKeyPair(String commonName, List<String> sanDomains, IssuanceKeyType keyType) {
+        return generateCsrAndKeyPair(commonName, sanDomains, keyType.algorithm(), keyType.keySize());
     }
 
     /**
@@ -136,6 +105,24 @@ public class CsrKeyPairService {
             throw new PermanentAgentException("CSR_SERIALIZE_FAILED",
                     "Failed to serialize CSR/key: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * acme4j's createECKeyPair needs BouncyCastle registered, which only the SCEP setup does; the JDK's own EC keys
+     * lose their curve when written as SEC1 PEM. BouncyCastle passed as an instance has neither problem.
+     */
+    private static KeyPair ecKeyPair(String curve) {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("EC", BOUNCY_CASTLE);
+            generator.initialize(new ECGenParameterSpec(curve));
+            return generator.generateKeyPair();
+        } catch (GeneralSecurityException e) {
+            throw new PermanentAgentException("CSR_KEYGEN_FAILED", "Failed to generate an EC key on " + curve, e);
+        }
+    }
+
+    private static int defaultSizeFor(String keyType) {
+        return "RSA".equals(keyType) ? IssuanceKeyType.RSA_3072.keySize() : IssuanceKeyType.ECDSA_P256.keySize();
     }
 
     private String ecCurveForSize(int keySize) {

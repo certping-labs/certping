@@ -27,7 +27,8 @@ class CertRenewalMessageJsonTest {
                   "certificateXref": "cert-1",
                   "domain": "example.com",
                   "caProvider": "LETS_ENCRYPT",
-                  "previousCertSecretHandle": "https://kv.vault.azure.net/secrets/cert-old/abc"
+                  "previousCertSecretHandle": "https://kv.vault.azure.net/secrets/cert-old/abc",
+                  "keyType": "RSA_3072"
                 }
                 """;
 
@@ -35,5 +36,6 @@ class CertRenewalMessageJsonTest {
 
         assertThat(msg.getPreviousCertSecretHandle())
                 .isEqualTo("https://kv.vault.azure.net/secrets/cert-old/abc");
+        assertThat(msg.getKeyType()).isEqualTo("RSA_3072");
     }
 }

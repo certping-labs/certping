@@ -3,6 +3,7 @@
 
 package com.certmanagement.messaging;
 
+import com.certmanagement.enums.IssuanceKeyType;
 import com.certmanagement.messaging.transport.TransportMessage;
 import com.certmanagement.messaging.transport.MessageSender;
 import com.certmanagement.messaging.transport.InboundSenders;
@@ -269,11 +270,11 @@ class CertAgentPublisherMoreTest {
                         + "\"recordValue\":\"digest\",\"domain\":\"example.com\"}]")
                 .build();
 
-        publisher.publishManualDnsValidate(buildCert(), "B2B", state, "req-11", "corr-11");
+        publisher.publishManualDnsValidate(buildCert(), "B2B", state, IssuanceKeyType.RSA_3072, "req-11", "corr-11");
 
         TransportMessage msg = captureSent();
         assertThat(msg.getApplicationProperties()).containsEntry("MessageType", "CERT_MANUAL_DNS_VALIDATE");
-        assertThat(msg.getBody().toString()).contains("_acme-challenge.example.com");
+        assertThat(msg.getBody().toString()).contains("_acme-challenge.example.com").contains("\"keyType\":\"RSA_3072\"");
     }
 
     @Test
@@ -282,7 +283,7 @@ class CertAgentPublisherMoreTest {
                 .txtRecords("not-json")
                 .build();
 
-        assertThatThrownBy(() -> publisher.publishManualDnsValidate(buildCert(), "B2B", state, "r", "c"))
+        assertThatThrownBy(() -> publisher.publishManualDnsValidate(buildCert(), "B2B", state, null, "r", "c"))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("Failed to deserialize txtRecords");
     }
@@ -295,7 +296,7 @@ class CertAgentPublisherMoreTest {
                 .txtRecords("[]")
                 .build();
 
-        publisher.publishManualDnsValidate(cert, "B2B", state, "req-12", "corr-12");
+        publisher.publishManualDnsValidate(cert, "B2B", state, IssuanceKeyType.DEFAULT, "req-12", "corr-12");
 
         assertThat(captureSent().getApplicationProperties()).containsEntry("MessageType", "CERT_MANUAL_DNS_VALIDATE");
     }
