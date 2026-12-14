@@ -44,7 +44,8 @@ public class AgentInboundMessageRouting {
                 MessageType.IOT_INTUNE_REVOCATION_POLL_COMMAND,
                 MessageType.IOT_INTUNE_REVOCATION_UPLOAD_COMMAND,
                 MessageType.IOT_CERTIFICATE_PROFILE_COMMAND,
-                MessageType.IOT_CERTIFICATE_PROFILE_SYNC_COMMAND
+                MessageType.IOT_CERTIFICATE_PROFILE_SYNC_COMMAND,
+                MessageType.ENDPOINT_TLS_PROBE
         );
 
         log.info("Inbound routing configured organizationId={}", configuredOrganizationId());
