@@ -105,6 +105,9 @@ public final class Paths {
 	// PQC readiness endpoint
 	public static final String PQC_READINESS = "/api/v1/pqc-readiness";
 	public static final String PQC_READINESS_CERTIFICATES = "/api/v1/pqc-readiness/certificates";
+	public static final String PQC_READINESS_ENDPOINTS = "/api/v1/pqc-readiness/endpoints";
+	public static final String PQC_READINESS_ENDPOINT = "/api/v1/pqc-readiness/endpoints/{endpointXref}";
+	public static final String PQC_READINESS_ENDPOINTS_CHECK = "/api/v1/pqc-readiness/endpoints/check";
 
 	// CertCredentialController — credential references of the caller's organization
 	public static final String CERT_CREDS_BASE = "/api/v1/credentials";
