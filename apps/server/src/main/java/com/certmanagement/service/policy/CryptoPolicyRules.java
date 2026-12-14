@@ -1,0 +1,192 @@
+// Copyright Seaionl Inc. and CertPing contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.certmanagement.service.policy;
+
+import com.certmanagement.dto.pqc.PqcScoring.Grade;
+import com.certmanagement.messaging.model.EndpointTlsProbeResponse.Handshake;
+import com.certmanagement.messaging.model.EndpointTlsProbeResponse.Result;
+import com.certmanagement.service.cbom.pqc.AlgorithmCatalog;
+import com.certmanagement.service.cbom.pqc.AlgorithmFamily;
+import com.certmanagement.service.cbom.pqc.AlgorithmInfo;
+import com.certmanagement.service.cbom.pqc.CertificateAlgorithms;
+import com.certmanagement.service.cbom.pqc.Classification;
+import com.certmanagement.service.pqc.PqcScore;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+import static com.certmanagement.service.policy.CryptoPolicyParams.HYBRID;
+import static com.certmanagement.service.policy.CryptoPolicyParams.RSA;
+import static com.certmanagement.service.policy.CryptoPolicyParams.TLS_VERSIONS;
+
+/**
+ * What each rule kind says and how it judges one asset. A check returns why the asset breaks the rule, or empty
+ * when it complies. A fact the rule needs but the inventory does not hold is a violation: compliance that
+ * cannot be shown is not assumed.
+ */
+public final class CryptoPolicyRules {
+
+    private CryptoPolicyRules() {
+    }
+
+    /** The rule as one line, for the rule list and the alert. */
+    public static String describe(CryptoPolicyRuleKind kind, CryptoPolicyParams p) {
+        return switch (kind) {
+            case CERT_MIN_KEY_SIZE -> p.family() + " keys of at least " + p.minBits() + " bits";
+            case CERT_FORBIDDEN_QUANTUM_STATUS -> "No certificate with quantum status " + String.join(" or ", p.values());
+            case CERT_ALLOWED_KEY_ALGORITHMS -> "Certificate keys are " + names(p.values());
+            case CERT_ALLOWED_SIGNATURE_ALGORITHMS -> "Certificates are signed with " + names(p.values());
+            case CERT_ALLOWED_SIGNATURE_HASHES -> "Certificate signatures use " + String.join(", ", p.values());
+            case ENDPOINT_PQ_KEY_EXCHANGE -> HYBRID.equals(p.minimum())
+                    ? "Endpoints accept a post-quantum hybrid key exchange"
+                    : "Endpoints accept an ML-KEM-1024 key exchange";
+            case ENDPOINT_MIN_TLS_VERSION -> "Endpoints use " + p.minimum() + " or later, and nothing older";
+            case ENDPOINT_MIN_GRADE -> "Endpoints grade " + p.minimum() + " or better";
+            case ENDPOINT_ALLOWED_CIPHER_SUITES -> "Endpoints negotiate " + String.join(", ", p.values());
+        };
+    }
+
+    /** Why the certificate breaks the rule, or empty. Endpoint rules never apply. */
+    public static Optional<String> certificate(CryptoPolicyRuleKind kind, CryptoPolicyParams p,
+                                               CertificateAlgorithms cert, Classification classification) {
+        AlgorithmInfo key = classification.publicKey();
+        return switch (kind) {
+            case CERT_MIN_KEY_SIZE -> keySize(p, cert, key);
+            case CERT_FORBIDDEN_QUANTUM_STATUS -> p.values().contains(classification.status().name())
+                    ? Optional.of("Quantum status " + classification.status()
+                            + (classification.reference() == null ? "" : " (" + classification.reference() + ")"))
+                    : Optional.empty();
+            case CERT_ALLOWED_KEY_ALGORITHMS -> !key.known() ? Optional.of("Key algorithm not recorded")
+                    : allowed(key, p.values()) ? Optional.empty() : Optional.of(label(key) + " key");
+            case CERT_ALLOWED_SIGNATURE_ALGORITHMS -> {
+                AlgorithmInfo signature = signature(cert);
+                yield !signature.known() ? Optional.of("Signature algorithm not recorded")
+                        : allowed(signature, p.values()) ? Optional.empty()
+                        : Optional.of("Signed with " + (cert.signatureAlgorithm() != null
+                                ? cert.signatureAlgorithm() : label(signature)));
+            }
+            case CERT_ALLOWED_SIGNATURE_HASHES -> {
+                AlgorithmInfo signature = signature(cert);
+                String hash = cert.signatureHash() != null ? cert.signatureHash() : signature.hash();
+                if (hash == null) {
+                    yield signature.known() ? Optional.empty() : Optional.of("Signature hash not recorded");
+                }
+                String wanted = CryptoPolicyParams.hashKey(hash);
+                yield p.values().stream().anyMatch(v -> CryptoPolicyParams.hashKey(v).equals(wanted))
+                        ? Optional.empty() : Optional.of("Signed with " + hash);
+            }
+            default -> Optional.empty();
+        };
+    }
+
+    /**
+     * Why the endpoint's last completed check breaks the rule, or empty. {@code grade} is the stored
+     * pqc-score-v1 grade. Certificate rules never apply.
+     */
+    public static Optional<String> endpoint(CryptoPolicyRuleKind kind, CryptoPolicyParams p, Result result,
+                                            String grade) {
+        return switch (kind) {
+            case ENDPOINT_PQ_KEY_EXCHANGE -> keyExchange(p.minimum(), result);
+            case ENDPOINT_MIN_TLS_VERSION -> tlsVersion(p.minimum(), result);
+            case ENDPOINT_MIN_GRADE -> {
+                int have = gradeRank(grade);
+                if (have < 0) yield Optional.of("No grade recorded");
+                yield have > gradeRank(p.minimum()) ? Optional.of("Grade " + grade) : Optional.empty();
+            }
+            case ENDPOINT_ALLOWED_CIPHER_SUITES -> {
+                String suite = result.getCipherSuite();
+                if (suite == null) yield Optional.of("Cipher suite not recorded");
+                yield p.values().contains(suite.toUpperCase(Locale.ROOT)) ? Optional.empty()
+                        : Optional.of("Negotiated " + suite);
+            }
+            default -> Optional.empty();
+        };
+    }
+
+    private static Optional<String> keySize(CryptoPolicyParams p, CertificateAlgorithms cert, AlgorithmInfo key) {
+        boolean rsa = RSA.equals(p.family());
+        if (rsa ? key.family() != AlgorithmFamily.RSA && key.family() != AlgorithmFamily.RSA_PSS
+                : key.family() != AlgorithmFamily.ECDSA) {
+            return Optional.empty();
+        }
+        Integer bits = rsa ? cert.keySize() : curveBits(key.parameterSet(), cert.keySize());
+        if (bits == null) return Optional.of(p.family() + " key size not recorded");
+        if (bits >= p.minBits()) return Optional.empty();
+        return Optional.of(rsa ? "RSA " + bits + "-bit key"
+                : key.parameterSet() != null ? "EC key on " + key.parameterSet() : "EC " + bits + "-bit key");
+    }
+
+    private static Integer curveBits(String curve, Integer keySize) {
+        if (curve == null) return keySize;
+        return switch (curve) {
+            case "P-192" -> 192;
+            case "P-224" -> 224;
+            case "P-256" -> 256;
+            case "P-384" -> 384;
+            case "P-521" -> 521;
+            default -> keySize;
+        };
+    }
+
+    private static Optional<String> keyExchange(String minimum, Result r) {
+        boolean x25519 = PqcScore.ACCEPTED.equals(r.getPqKeyExchange());
+        boolean others = PqcScore.ACCEPTED.equals(r.getOtherPqGroups());
+        if (HYBRID.equals(minimum)) {
+            if (x25519 || others) return Optional.empty();
+            return Optional.of(PqcScore.REFUSED.equals(r.getPqKeyExchange())
+                    ? "Accepts no post-quantum hybrid key exchange"
+                    : "Post-quantum key exchange not tested");
+        }
+        // The probe offers SecP256r1MLKEM768 and SecP384r1MLKEM1024 together, so it cannot show ML-KEM-1024 alone.
+        return Optional.of(others ? "Accepts SecP256r1MLKEM768 or SecP384r1MLKEM1024; ML-KEM-1024 not confirmed"
+                : x25519 ? "Accepts X25519MLKEM768 (ML-KEM-768), not ML-KEM-1024"
+                : "No ML-KEM-1024 key exchange found");
+    }
+
+    private static Optional<String> tlsVersion(String minimum, Result r) {
+        int floor = TLS_VERSIONS.indexOf(minimum);
+        int negotiated = TLS_VERSIONS.indexOf(r.getTlsVersion());
+        if (negotiated < 0) return Optional.of("TLS version not recorded");
+        if (negotiated < floor) return Optional.of("Negotiated " + r.getTlsVersion());
+        if (floor > TLS_VERSIONS.indexOf("TLS 1.2") && accepted(r.getTls12())) {
+            return Optional.of("Also accepts TLS 1.2");
+        }
+        if (floor >= TLS_VERSIONS.indexOf("TLS 1.2") && accepted(r.getLegacyTls())) {
+            return Optional.of("Also accepts TLS 1.0 or 1.1");
+        }
+        return Optional.empty();
+    }
+
+    private static boolean accepted(Handshake handshake) {
+        return handshake != null && PqcScore.ACCEPTED.equals(handshake.getAcceptance());
+    }
+
+    /** 0 for A+, higher is worse; -1 for none. */
+    private static int gradeRank(String grade) {
+        List<String> labels = Arrays.stream(Grade.values()).map(Grade::label).toList();
+        return grade == null ? -1 : labels.indexOf(grade);
+    }
+
+    private static AlgorithmInfo signature(CertificateAlgorithms cert) {
+        AlgorithmInfo info = AlgorithmCatalog.byOid(cert.signatureAlgorithmOid());
+        return info.known() ? info : AlgorithmCatalog.byName(cert.signatureAlgorithm());
+    }
+
+    private static boolean allowed(AlgorithmInfo info, List<String> values) {
+        return values.stream().anyMatch(v -> v.equals(info.family().name())
+                || v.equalsIgnoreCase(info.parameterSet()));
+    }
+
+    private static String label(AlgorithmInfo info) {
+        String family = info.family().name().replace('_', '-');
+        if (info.parameterSet() == null) return family;
+        return info.family() == AlgorithmFamily.ECDSA ? "ECDSA " + info.parameterSet() : info.parameterSet();
+    }
+
+    private static String names(List<String> values) {
+        return String.join(", ", values.stream().map(v -> v.replace('_', '-')).toList());
+    }
+}

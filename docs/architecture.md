@@ -757,3 +757,37 @@ above, which the hosted check, seeing only public hosts, does not have. The X255
 most, and the A grades need it. The certificate keeps its NIST IR 8547 status: under the
 final report every classical key, P-384 and RSA 2048 alike, is `DEPRECATED_2030`. A leaf key of ECDSA P-384 or RSA 3072 bits or more also
 gets a note that NSA's interim CNSA 1.0 approves it for now; it is classical, not post-quantum.
+
+#### Crypto policy
+
+The **Policy** tab holds rules an organization sets over the same certificates the readiness
+report counts (current managed certificates and unmanaged discovered ones) and over the last check
+of each endpoint. A rule is one of:
+
+| Rule | Over | Fails when |
+| --- | --- | --- |
+| Minimum key size | Certificates | An RSA or EC key is smaller than the size set, for example RSA under 3072 bits |
+| Forbidden quantum status | Certificates | The certificate's status is one listed, for example `DEPRECATED_2030` |
+| Allowed key algorithms | Certificates | The key's family (`ML_DSA`), parameter set (`ML-DSA-87`) or curve (`P-384`) is not listed |
+| Allowed signature algorithms | Certificates | The issuer's signature is not listed |
+| Allowed signature hashes | Certificates | The signature's hash is not listed; a signature without one, such as ML-DSA, passes |
+| Post-quantum key exchange | Endpoints | The host accepts no post-quantum hybrid, or no ML-KEM-1024 group |
+| Minimum TLS version | Endpoints | The host negotiates an older version, or still accepts one |
+| Minimum grade | Endpoints | The `pqc-score-v1` grade is lower |
+| Allowed cipher suites | Endpoints | The negotiated suite is not listed |
+
+A fact a rule needs but the inventory does not hold, such as an RSA key size that was never
+recorded, counts as a violation: compliance that cannot be shown is not assumed. An endpoint whose
+last check did not complete keeps the violations it had.
+
+**Add CNSA 2.0 rules** adds NSA's CNSA 2.0 profile as six rules: ML-DSA-87 or ML-KEM-1024 keys,
+ML-DSA-87 signatures, SHA-384 or SHA-512, TLS 1.3 only, an ML-KEM-1024 key exchange and
+`TLS_AES_256_GCM_SHA384`. Few public CAs issue ML-DSA certificates yet, and the endpoint check
+offers SecP256r1MLKEM768 and SecP384r1MLKEM1024 together, so it cannot confirm ML-KEM-1024: expect
+most assets to fail the profile today.
+
+Rules are evaluated when one is added, changed or turned on, on **Evaluate now**, and every hour
+(`CERTPING_JOBS_CRYPTO_POLICY_EVALUATION_CRON`). Each violation is stored once per rule and asset;
+an evaluation that finds new ones raises one in-app alert per rule, listing the first few assets.
+A violation that persists does not alert again; once the asset complies the violation is removed,
+so a later breach is new. Changing the rules needs `organization:manage`.

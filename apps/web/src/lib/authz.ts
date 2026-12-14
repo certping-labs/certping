@@ -264,6 +264,13 @@ export const canManageEndpointChecks = (
   return hasOrganizationScopedPermission(user, PERMISSIONS.certificatesDeploy);
 };
 
+/** Crypto policy rules are organization policy, so changing them needs `organization:manage`. */
+export const canManageCryptoPolicy = (
+  user: SsoUser | null | undefined,
+): boolean => {
+  return hasOrganizationScopedPermission(user, PERMISSIONS.organizationManage);
+};
+
 /** Removing a saved discovery configuration requires `certificate:delete`. */
 export const canDeleteDiscoveryConfigs = (
   user: SsoUser | null | undefined,

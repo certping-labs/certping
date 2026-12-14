@@ -338,8 +338,18 @@ public class PqcReadinessService {
                 + Objects.toString(key.curve(), "");
     }
 
+    /** What the classifier reads from a managed row. */
+    public static CertificateAlgorithms algorithms(PqcAlgorithmColumns row) {
+        return managed(row).algorithms();
+    }
+
+    /** What the classifier reads from a discovered row. */
+    public static CertificateAlgorithms algorithms(PqcDiscoveredAlgorithmColumns row) {
+        return discovered(row).algorithms();
+    }
+
     /** Mirrors {@link CertificateRepository#PQC_ALGORITHM_KEY}. */
-    private static String algorithmKey(PqcAlgorithmColumns row) {
+    public static String algorithmKey(PqcAlgorithmColumns row) {
         return String.join("|", Objects.toString(row.getPublicKeyAlgorithm(), ""),
                 row.getKeySize() == null ? "" : row.getKeySize().toString(),
                 Objects.toString(row.getCurve(), ""), Objects.toString(row.getPublicKeyAlgorithmOid(), ""),
@@ -349,7 +359,7 @@ public class PqcReadinessService {
     }
 
     /** Mirrors {@link DiscoveredCertRepository#PQC_DISCOVERED_KEY}. */
-    private static String discoveredKey(PqcDiscoveredAlgorithmColumns row) {
+    public static String discoveredKey(PqcDiscoveredAlgorithmColumns row) {
         return String.join("|", Objects.toString(row.getKeyAlgorithm(), ""),
                 Objects.toString(row.getPublicKeyAlgorithmOid(), ""),
                 Objects.toString(row.getPublicKeyParameterSet(), ""), Objects.toString(row.getCurveName(), ""),
