@@ -263,6 +263,15 @@ class EndpointTlsControllerTest {
         }
 
         @Test
+        void checkNowWithNoAgentSeenRecentlyIs409AgentOffline() throws Exception {
+            when(service.checkNow(eq(ORG_ID), isNull())).thenThrow(EndpointTlsException.agentOffline());
+
+            mvc.perform(post("/api/v1/pqc-readiness/endpoints/check"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("AGENT_OFFLINE"));
+        }
+
+        @Test
         void theListCarriesTheSummary() throws Exception {
             when(service.list(ORG_ID)).thenReturn(new EndpointList(List.of(), new Summary(12, 10, 4, 3, 78)));
 

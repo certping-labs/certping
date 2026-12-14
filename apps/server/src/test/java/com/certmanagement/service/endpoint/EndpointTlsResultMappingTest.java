@@ -34,7 +34,7 @@ class EndpointTlsResultMappingTest {
     private final ObjectMapper json = JsonMapper.builder().build();
     private final EndpointTlsViews views = new EndpointTlsViews(new PqcReadinessService(null, null), json);
     private final EndpointTlsService service = new EndpointTlsService(null, null, null, views, null,
-            new EndpointTlsProperties(), null, null, null, null, null, json, Clock.fixed(NOW, ZoneOffset.UTC));
+            new EndpointTlsProperties(), null, null, null, null, null, null, json, Clock.fixed(NOW, ZoneOffset.UTC));
     private final EndpointTlsTargetEntity target = EndpointTlsTargetEntity.builder().id(7L)
             .endpointXref("ept_9a1b2c3d4e5f60718293a4b5").organizationId(42L).host("example.com").port(443)
             .source("MANAGED").build();
