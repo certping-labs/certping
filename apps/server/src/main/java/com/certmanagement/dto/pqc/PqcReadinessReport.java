@@ -114,7 +114,7 @@ public record PqcReadinessReport(Summary summary, List<AlgorithmGroup> algorithm
      *                          it is due now (REPLACE_NOW)
      * @param deadlineReference the rule behind {@code deadline}
      * @param federalDeadline   the US federal date for the same fix (OMB M-26-15: post-quantum key establishment
-     *                          for high-value assets by 31 Dec 2030, post-quantum signatures by 31 Dec 2031); null
+     *                          for high-value assets by 31 Dec 2030; post-quantum signatures in 2031, read as 31 Dec 2031); null
      *                          when none applies
      * @param federalReference  the rule behind {@code federalDeadline}
      */

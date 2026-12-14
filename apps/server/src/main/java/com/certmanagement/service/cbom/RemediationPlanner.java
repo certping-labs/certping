@@ -24,7 +24,8 @@ import java.time.LocalDate;
  *
  * <p>Deadlines: NIST IR 8547 (the schedule's deprecation and disallowance years, read as the last day of the
  * year), and for US federal systems OMB M-26-15: post-quantum key establishment for high-value assets by
- * 31 December 2030 and post-quantum signatures by 31 December 2031.
+ * 31 December 2030 and post-quantum signatures in 2031 (its Phase 4, which names the year only; read as the
+ * last day of 2031).
  */
 public final class RemediationPlanner {
 
@@ -32,7 +33,7 @@ public final class RemediationPlanner {
     static final LocalDate FEDERAL_SIGNATURES = LocalDate.of(2031, 12, 31);
     static final String FEDERAL_KEY_ESTABLISHMENT_REF =
             "OMB M-26-15: post-quantum key establishment for high-value assets";
-    static final String FEDERAL_SIGNATURES_REF = "OMB M-26-15: post-quantum signatures";
+    static final String FEDERAL_SIGNATURES_REF = "OMB M-26-15 Phase 4: post-quantum signatures in 2031";
 
     private static final String KEY_EXCHANGE_NOW = " Its key is also used for key exchange, so traffic recorded "
             + "with it can be decrypted later: give the replacement a signature-only key usage and move the "
@@ -119,7 +120,7 @@ public final class RemediationPlanner {
                         + "is used for signatures, so nothing recorded today can be decrypted with it: reissue it "
                         + "with ML-DSA (FIPS 204) or SLH-DSA (FIPS 205), or a composite ML-DSA certificate while "
                         + "clients still need the classical algorithm, before " + deadline.getYear() + " ends. US "
-                        + "federal systems need post-quantum signatures by 31 December 2031 (OMB M-26-15)."
+                        + "federal systems need post-quantum signatures in 2031 (OMB M-26-15, Phase 4)."
                         + sizeNote);
     }
 

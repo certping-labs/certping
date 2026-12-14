@@ -73,7 +73,7 @@ class RemediationPlannerTest {
         assertThat(keyExchange.advice()).startsWith("Key-exchange fix.").contains("ML-KEM")
                 .contains("31 December 2030 (OMB M-26-15)");
         assertThat(signature.advice()).startsWith("Certificate signature fix.").contains("ML-DSA")
-                .contains("31 December 2031 (OMB M-26-15)").doesNotContain("ML-KEM");
+                .contains("in 2031 (OMB M-26-15, Phase 4)").doesNotContain("ML-KEM");
         assertThat(keyExchange.action().deadlineReference()).isEqualTo("NIST IR 8547 (final, Oct 2026): "
                 + "deprecated after 2030");
     }

@@ -667,7 +667,7 @@ depends on what the key is used for:
 `deadline` is the NIST IR 8547 date (31 December of the year after which the algorithm is
 deprecated, or disallowed when there is no deprecation step), and `federalDeadline` the US federal
 one from OMB memorandum M-26-15: post-quantum key establishment for high-value assets by
-31 December 2030, post-quantum signatures by 31 December 2031. The remediation advice starts with
+31 December 2030; post-quantum signatures in 2031 (Phase 4 names the year only, so the date shown is 31 December 2031). The remediation advice starts with
 the kind of fix ("Key-exchange fix." or "Certificate signature fix.").
 
 `GET /api/v1/pqc-readiness?format=csv` exports the whole list as CSV, one row per certificate with

@@ -65,7 +65,7 @@ describe("CertificateDetailsDialog", () => {
             deadline: "2030-12-31",
             deadlineReference: "NIST IR 8547: deprecated after 2030",
             federalDeadline: "2031-12-31",
-            federalReference: "OMB M-26-15: post-quantum signatures",
+            federalReference: "OMB M-26-15 Phase 4: post-quantum signatures in 2031",
           },
         }}
         onOpenChange={jest.fn()}
