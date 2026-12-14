@@ -15,6 +15,7 @@ import com.certmanagement.repository.EndpointTlsCheckRepository;
 import com.certmanagement.repository.EndpointTlsTargetRepository;
 import com.certmanagement.service.FeatureFlagService;
 import com.certmanagement.service.OrgTypeResolver;
+import com.certmanagement.service.agent.AgentDirectoryService;
 import com.certmanagement.service.audit.EndpointTlsAuditRecorder;
 import com.certmanagement.service.cbom.PqcReadinessService;
 import com.certmanagement.testing.Transactions;
@@ -61,6 +62,7 @@ class EndpointTlsServiceTest {
     private final EndpointTlsAuditRecorder audit = mock(EndpointTlsAuditRecorder.class);
     private final CertAgentPublisher publisher = mock(CertAgentPublisher.class);
     private final AgentTokenService agentTokens = mock(AgentTokenService.class);
+    private final AgentDirectoryService agents = mock(AgentDirectoryService.class);
     private final OrgTypeResolver orgTypes = mock(OrgTypeResolver.class);
     private final ObjectMapper json = JsonMapper.builder().build();
     private EndpointTlsService service;
@@ -69,10 +71,11 @@ class EndpointTlsServiceTest {
     void setUp() {
         service = new EndpointTlsService(targets, checks, store,
                 new EndpointTlsViews(new PqcReadinessService(null, null, null), json), audit, new EndpointTlsProperties(),
-                publisher, orgTypes, agentTokens, mock(FeatureFlagService.class), Transactions.inline(), json,
+                publisher, orgTypes, agentTokens, agents, mock(FeatureFlagService.class), Transactions.inline(), json,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         when(orgTypes.resolve(ORG)).thenReturn("B2B");
         when(agentTokens.hasValidToken(ORG)).thenReturn(true);
+        when(agents.anyOnline(ORG)).thenReturn(true);
         when(targets.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
     }
 
@@ -255,6 +258,18 @@ class EndpointTlsServiceTest {
     }
 
     @Test
+    void withAValidTokenButNoAgentSeenRecentlyNothingIsQueued() {
+        when(agents.anyOnline(ORG)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.checkNow(ORG, List.of("ept_a")))
+                .isInstanceOfSatisfying(EndpointTlsException.class, e -> {
+                    assertThat(e.getCode()).isEqualTo("AGENT_OFFLINE");
+                    assertThat(e.getMessage()).contains("Start the agent or reconnect it");
+                });
+        verifyNoInteractions(store, publisher);
+    }
+
+    @Test
     void aTargetOfAnotherOrganizationIsNotFound() {
         when(targets.findAllByOrganizationIdAndEndpointXrefIn(ORG, List.of("ept_mine", "ept_theirs")))
                 .thenReturn(List.of(target("mine.example.com", "MANUAL")));
@@ -295,5 +310,14 @@ class EndpointTlsServiceTest {
         assertThat(service.queueDaily(ORG)).isZero();
         verify(store, never()).claimDue(anyLong(), any(), any(), any());
         verify(store, never()).release(anyCollection());
+    }
+
+    @Test
+    void theDailyRecheckSkipsAnOrganizationWhoseAgentIsNotSeenRecently() {
+        when(agents.anyOnline(ORG)).thenReturn(false);
+
+        assertThat(service.queueDaily(ORG)).isZero();
+        verify(store, never()).claimDue(anyLong(), any(), any(), any());
+        verifyNoInteractions(publisher);
     }
 }

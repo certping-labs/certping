@@ -31,6 +31,7 @@ export const pqcEndpointKeys = {
 export const ENDPOINT_PENDING_POLL_MS = 5_000;
 
 export const NO_AGENT_ERROR_CODE = "NO_AGENT";
+export const AGENT_OFFLINE_ERROR_CODE = "AGENT_OFFLINE";
 
 function assertCanManage() {
   if (!canManageEndpointChecks(useAuthStore.getState().user)) {
@@ -126,8 +127,11 @@ export function useCheckPqcEndpoints() {
       void queryClient.invalidateQueries({ queryKey: pqcEndpointKeys.all });
     },
     onError: (error) => {
-      // The view shows NO_AGENT inline, with what to do next.
-      if (getApiErrorCode(error) === NO_AGENT_ERROR_CODE) return;
+      // The view shows these inline, with what to do next.
+      const code = getApiErrorCode(error);
+      if (code === NO_AGENT_ERROR_CODE || code === AGENT_OFFLINE_ERROR_CODE) {
+        return;
+      }
       toast.error(getApiErrorMessage(error, "Could not start the check"));
     },
   });

@@ -71,6 +71,13 @@ public class AgentDirectoryService {
                 .map(row -> view(row, cadenceMinutes(organizationId), OffsetDateTime.now(clock)));
     }
 
+    /** Whether any agent of the organization is ONLINE, as the Agents page shows it. */
+    public boolean anyOnline(long organizationId) {
+        int cadence = cadenceMinutes(organizationId);
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        return store.list(organizationId).stream().anyMatch(row -> "ONLINE".equals(status(row, cadence, now)));
+    }
+
     private int cadenceMinutes(long organizationId) {
         try {
             return agentHealthService.getHeartbeatCadenceMinutes(organizationId);
@@ -81,18 +88,9 @@ public class AgentDirectoryService {
     }
 
     static AgentView view(AgentInfoStore.AgentRow row, int cadenceMinutes, OffsetDateTime now) {
-        boolean expired = row.tokenExpiresAt() != null && !row.tokenExpiresAt().isAfter(now);
-        boolean revoked = row.revokedAt() != null || expired;
+        boolean revoked = revoked(row, now);
         OffsetDateTime lastSeen = latest(row.lastHeartbeatAt(), row.lastUsedAt());
-        String status;
-        if (revoked) {
-            status = "OFFLINE";
-        } else if (lastSeen == null) {
-            status = "NEVER_SEEN";
-        } else {
-            Duration window = Duration.ofMinutes((long) Math.max(1, cadenceMinutes) * ONLINE_PERIODS);
-            status = lastSeen.isAfter(now.minus(window)) ? "ONLINE" : "OFFLINE";
-        }
+        String status = status(row, cadenceMinutes, now);
 
         AgentInfo info = AgentInfoSanitizer.sanitize(row.agentInfo());
         AgentInfo.Capabilities caps = info == null ? null : info.getCapabilities();
@@ -124,6 +122,22 @@ public class AgentDirectoryService {
                         caps == null ? List.of() : caps.getDeploymentTargets(),
                         caps == null ? List.of() : caps.getDiscoveryTargets(),
                         caps == null ? List.of() : caps.getDnsProviders()));
+    }
+
+    private static boolean revoked(AgentInfoStore.AgentRow row, OffsetDateTime now) {
+        return row.revokedAt() != null || (row.tokenExpiresAt() != null && !row.tokenExpiresAt().isAfter(now));
+    }
+
+    private static String status(AgentInfoStore.AgentRow row, int cadenceMinutes, OffsetDateTime now) {
+        if (revoked(row, now)) {
+            return "OFFLINE";
+        }
+        OffsetDateTime lastSeen = latest(row.lastHeartbeatAt(), row.lastUsedAt());
+        if (lastSeen == null) {
+            return "NEVER_SEEN";
+        }
+        Duration window = Duration.ofMinutes((long) Math.max(1, cadenceMinutes) * ONLINE_PERIODS);
+        return lastSeen.isAfter(now.minus(window)) ? "ONLINE" : "OFFLINE";
     }
 
     private static OffsetDateTime latest(OffsetDateTime a, OffsetDateTime b) {

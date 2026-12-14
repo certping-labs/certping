@@ -241,6 +241,11 @@ a private CA), give it as a PEM file:
   the PEM, set `CERTPING_EXTRA_CA_CERTS` to the PEM's path in the container, and start with
   `--entrypoint /bin/sh` and the script's path as the command.
 
+Add private roots only this way, not to the image's operating system trust store. On the UBI9
+runtime the JDK's own trust store is the operating system bundle, so a root added with
+`update-ca-trust` counts as public: an endpoint check reports its chains as trusted rather than
+private CA.
+
 ## Sizing and concurrency
 
 | Setting | Default | Notes |

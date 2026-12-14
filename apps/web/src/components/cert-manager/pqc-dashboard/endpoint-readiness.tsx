@@ -30,6 +30,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CustomTable } from "@/components/ui/custom-table";
 import {
+  AGENT_OFFLINE_ERROR_CODE,
   NO_AGENT_ERROR_CODE,
   useCheckPqcEndpoints,
   useDeletePqcEndpoint,
@@ -58,6 +59,25 @@ const EMPTY_ENDPOINTS: PqcEndpoint[] = [];
 
 const endpointName = endpointLabel;
 
+const AGENT_ALERTS: Record<string, { title: string; description: string }> = {
+  [NO_AGENT_ERROR_CODE]: {
+    title: "No agent can run the check",
+    description:
+      "Checks run from a CertPing agent in your network. Start an agent for this organization, then try again.",
+  },
+  [AGENT_OFFLINE_ERROR_CODE]: {
+    title: "No agent is connected",
+    description:
+      "No agent of this organization has been seen recently, so the check would not run. Start the agent or reconnect it, then try again. The Agents page shows when each agent was last seen.",
+  },
+};
+
+function agentAlertFor(code: string | null | undefined) {
+  return code && Object.hasOwn(AGENT_ALERTS, code)
+    ? AGENT_ALERTS[code]
+    : undefined;
+}
+
 export function EndpointReadiness() {
   const canView = useAuthStore((state) => canViewCertificates(state.user));
   const canManage = useAuthStore((state) =>
@@ -80,9 +100,10 @@ export function EndpointReadiness() {
     setChecksFinished(prevPendingCount > 0 && pendingCount === 0);
   }
   // Until the list is fetched again, when an agent may have connected since.
-  const noAgent =
-    getApiErrorCode(checkEndpoints.error) === NO_AGENT_ERROR_CODE &&
-    checkEndpoints.submittedAt >= listQuery.dataUpdatedAt;
+  const agentAlert =
+    checkEndpoints.submittedAt >= listQuery.dataUpdatedAt
+      ? agentAlertFor(getApiErrorCode(checkEndpoints.error))
+      : undefined;
   const runCheck = checkEndpoints.mutate;
   const checkingXrefs = checkEndpoints.isPending
     ? (checkEndpoints.variables ?? null)
@@ -303,17 +324,14 @@ export function EndpointReadiness() {
         ) : null}
       </div>
 
-      {noAgent ? (
+      {agentAlert ? (
         <Alert
           variant="destructive"
           className="border-danger-border bg-danger-soft text-foreground"
         >
           <WarningIcon aria-hidden="true" className="size-4" />
-          <AlertTitle>No agent can run the check</AlertTitle>
-          <AlertDescription>
-            Checks run from a CertPing agent in your network. Start an agent for
-            this organization, then try again.
-          </AlertDescription>
+          <AlertTitle>{agentAlert.title}</AlertTitle>
+          <AlertDescription>{agentAlert.description}</AlertDescription>
         </Alert>
       ) : null}
 
