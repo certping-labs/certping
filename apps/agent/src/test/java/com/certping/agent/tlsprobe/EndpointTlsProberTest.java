@@ -25,6 +25,7 @@ import java.net.ServerSocket;
 import java.net.SocketException;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.security.cert.TrustAnchor;
 import java.security.cert.X509Certificate;
 import java.time.Clock;
@@ -453,6 +454,16 @@ class EndpointTlsProberTest {
         assertThat(anchors.builtIn()).isNotEmpty();
         assertThat(anchors.effective()).extracting(TrustAnchor::getTrustedCert)
                 .containsAll(anchors.builtIn().stream().map(TrustAnchor::getTrustedCert).toList());
+    }
+
+    @Test
+    void anUnreadableBuiltInStoreDoesNotMakeAPublicChainAPrivateCa() {
+        Set<TrustAnchor> effective = Set.of(new TrustAnchor(ca.chain()[0], null));
+        ChainInspector.Anchors anchors = new EndpointTlsProber.JvmTrustAnchors(
+                Path.of("does-not-exist", "cacerts"), () -> effective).get();
+
+        assertThat(ChainInspector.judge(List.of(localhost.chain()), "localhost", Instant.now(), anchors))
+                .isEqualTo(ChainTrust.TRUSTED);
     }
 
     @Test

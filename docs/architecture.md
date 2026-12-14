@@ -694,7 +694,7 @@ without the CA/Browser Forum lifetime and CA key rules. A chain to no known root
 missing intermediate, or a private CA whose root was not added), or one that is expired, wrongly
 named or otherwise invalid, caps the grade at F. If the agent cannot run
 a check at all, for example an agent too old to know it, the host stops showing **Checking** and
-shows the agent's error code until its next result.
+shows the agent's error code until the next check is queued.
 
 Each result is scored with `pqc-score-v1`, the method of the certping.com post-quantum check: 14
 checks, a score from 0 to 100 and a grade from A+ to F. The one difference is the private CA state
