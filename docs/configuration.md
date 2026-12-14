@@ -225,6 +225,8 @@ Cron expressions have six fields (the first is seconds) and run in UTC. The jobs
 | `CERTPING_JOBS_EXPIRY_CLEANUP_CRON` | `0 0 4 * * *` | Soft-deletes `EXPIRED` and `REVOKED` certificates older than 24 hours. |
 | `CERTPING_JOBS_QUEUE_ALERT_CRON` | `0 */5 * * * *` | Checks queue and dead-letter depth ([operations.md](operations.md#watch-the-queue-and-the-agents)). |
 | `CERTPING_JOBS_AUDIT_PARTITIONS_CRON` | `0 17 */6 * * *` | Keeps audit table partitions three months ahead. |
+| `CERTPING_ENDPOINT_TLS_DAILY_CRON` | `0 30 3 * * *` | Refreshes the PQC readiness endpoints from the managed certificates and queues a TLS check of every endpoint ([Endpoint TLS checks](architecture.md#endpoint-tls-checks)). `CERTPING_ENDPOINT_TLS_ENABLED=false` turns the daily run off; Check now keeps working. |
+| `CERTPING_ENDPOINT_TLS_PROBE_TTL` | `30m` | An endpoint TLS check no agent picks up in this time expires, and its endpoints stop showing as checking. |
 | `CERTPING_JOBS_AUDIT_RETENTION_CRON` | `0 30 4 * * *` | Drops audit months older than the retention a Platform Super Admin confirmed. Nothing is dropped until then. |
 | `CERTPING_JOBS_DRAIN_BUDGET_MAX_ROWS_PER_RUN`, `CERTPING_JOBS_DRAIN_BUDGET_MAX_RUN_DURATION` | `10000`, `30m` | Most rows and longest time one job run handles; the rest continues on the next five-minute tick. |
 | `CERTPING_JOBS_TRIGGER_IOT_*` | see `application.yaml` | Machine identity jobs (experimental). |

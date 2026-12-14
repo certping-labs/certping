@@ -175,8 +175,9 @@ downloads, image references and corresponding source bundles.
 - **DNS validation only:** to renew a name on its own, CertPing needs API access to that name's
   DNS zone.
 - **Discovery reads certificate stores.** It does not scan your endpoints.
-- **PQC readiness is a planning tool.** It classifies the certificates you have; it does not issue
-  post-quantum certificates or test your endpoints' TLS key exchange.
+- **PQC readiness is a planning tool.** It classifies the certificates you have and checks the TLS
+  of the hosts you choose (TLS 1.3 only, the X25519MLKEM768 key exchange); it does not issue
+  post-quantum certificates.
 - **The bundled agent shares storage with the server,** so the server host can read the keys it
   holds. Run a separate agent to keep keys away from the server
   ([key custody](docs/architecture.md#key-custody-and-trust)).

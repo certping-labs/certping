@@ -21,7 +21,8 @@ interface PqcSummaryCardsProps {
   summary?: PqcReadinessSummary;
 }
 
-type MetricTone = "danger" | "neutral" | "primary" | "success" | "warning";
+export type MetricTone =
+  "danger" | "neutral" | "primary" | "success" | "warning";
 
 const TONE_CLASSES: Record<MetricTone, string> = {
   danger: "border-danger-border bg-danger-soft text-danger-foreground",
@@ -83,7 +84,7 @@ export function PqcSummaryCards({ isLoading, summary }: PqcSummaryCardsProps) {
   );
 }
 
-function SummaryCard({
+export function SummaryCard({
   description,
   icon: Icon,
   isLoading,
@@ -96,7 +97,7 @@ function SummaryCard({
   isLoading: boolean;
   label: string;
   tone: MetricTone;
-  value: number;
+  value: number | string;
 }) {
   return (
     <Card className="flex min-h-32 items-start gap-3 p-4">
@@ -111,7 +112,7 @@ function SummaryCard({
           <Skeleton className="mt-2 h-8 w-20" />
         ) : (
           <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
-            {value.toLocaleString()}
+            {typeof value === "number" ? value.toLocaleString() : value}
           </p>
         )}
         <p className="mt-1 text-xs leading-4 text-muted-foreground">

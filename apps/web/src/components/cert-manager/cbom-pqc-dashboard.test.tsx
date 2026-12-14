@@ -87,6 +87,10 @@ jest.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries }),
 }));
 
+jest.mock("@/components/cert-manager/pqc-dashboard/endpoint-readiness", () => ({
+  EndpointReadiness: () => <p>Endpoint readiness view</p>,
+}));
+
 jest.mock("@/hooks/use-cbom-pqc-dashboard", () => ({
   cbomPqcDashboardKeys: { pqcReadiness: ["cert-manager", "pqc-readiness"] },
   useCbomDownload: jest.fn(),
@@ -379,6 +383,20 @@ describe("CbomPqcDashboard", () => {
       screen.getByText(/CBOM document could not be generated/i),
     ).toBeInTheDocument();
     expect(screen.getByText("api.example.com")).toBeInTheDocument();
+  });
+
+  it("shows endpoints in their own tab", async () => {
+    const user = userEvent.setup();
+
+    render(<CbomPqcDashboard />);
+
+    expect(
+      screen.queryByText("Endpoint readiness view"),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Endpoints" }));
+
+    expect(screen.getByText("Endpoint readiness view")).toBeInTheDocument();
+    expect(screen.queryByText("api.example.com")).not.toBeInTheDocument();
   });
 
   it("reports a PQC readiness failure independently", () => {
