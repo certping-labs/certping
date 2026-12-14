@@ -114,12 +114,18 @@ class EndpointTlsResultMappingTest {
 
     @ParameterizedTest
     @CsvSource(nullValues = "null", value = {
-            "ACCEPTED,   X25519MLKEM768, true",
-            "REFUSED,    null,           false",
-            "NOT_TESTED, null,           null",
+            "ACCEPTED,   NOT_TESTED, null,               X25519MLKEM768,     true",
+            "ACCEPTED,   ACCEPTED,   SecP256r1MLKEM768,  X25519MLKEM768,     true",
+            "REFUSED,    ACCEPTED,   SecP384r1MLKEM1024, SecP384r1MLKEM1024, true",
+            "NOT_TESTED, ACCEPTED,   SecP256r1MLKEM768,  SecP256r1MLKEM768,  true",
+            "REFUSED,    REFUSED,    null,               null,               false",
+            "REFUSED,    NOT_TESTED, null,               null,               false",
+            "NOT_TESTED, NOT_TESTED, null,               null,               null",
     })
-    void theKeyExchangeIsNamedOnlyWhenTheHybridWasAccepted(String pq, String keyExchange, Boolean postQuantum) {
-        EndpointTlsCheckEntity check = stored(completed().pqKeyExchange(pq).build());
+    void theKeyExchangeIsNamedOnlyWhenAHybridWasAccepted(String pq, String other, String otherGroup, String keyExchange,
+                                                        Boolean postQuantum) {
+        EndpointTlsCheckEntity check = stored(completed().pqKeyExchange(pq).otherPqGroups(other)
+                .otherPqGroup(otherGroup).build());
         LastCheck shown = views.lastCheck(check);
 
         assertThat(check.getPostQuantumKeyExchange()).isEqualTo(postQuantum);

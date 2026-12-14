@@ -718,7 +718,9 @@ reached first, within 12 seconds; the follow-ups (2 to 5) run in parallel:
    gives the version, the cipher suite and the certificate chain.
 2. **Hybrid only:** TLS 1.3 offering only X25519MLKEM768. Java does not report which group a
    handshake agreed, so this handshake is what proves the server accepts the hybrid.
-3. **Other hybrids:** TLS 1.3 offering only SecP256r1MLKEM768 and SecP384r1MLKEM1024.
+3. **Other hybrids:** TLS 1.3 offering only SecP256r1MLKEM768 and SecP384r1MLKEM1024, with a
+   ClientHello of the agent's own carrying a key share for each, since Java offers neither. The
+   group in the server's reply names the hybrid it accepted.
 4. **TLS 1.2 only**, and 5. **TLS 1.0 and 1.1 only**: whether the server still accepts them. TLS 1.0
    and 1.1 are tested with a ClientHello of the agent's own, read up to the server's reply, so the
    agent's other connections keep the JDK's protocol limits. TLS 1.2 falls back to the same kind of
@@ -752,8 +754,10 @@ cadence). The page then says to start or reconnect the agent, and the daily run 
 organization rather than leave its hosts **Checking**.
 
 Each result is scored with `pqc-score-v1`, the method of the certping.com post-quantum check: 14
-checks, a score from 0 to 100 and a grade from A+ to F. The one difference is the private CA state
-above, which the hosted check, seeing only public hosts, does not have. The X25519MLKEM768 key exchange is worth the
+checks, a score from 0 to 100 and a grade from A+ to F. It differs in two ways: the private CA state
+above, which the hosted check, seeing only public hosts, does not have, and a server that accepts
+SecP256r1MLKEM768 or SecP384r1MLKEM1024 but not X25519MLKEM768 is credited with a post-quantum key
+exchange. That key exchange is worth the
 most, and the A grades need it. The certificate keeps its NIST IR 8547 status: under the
 final report every classical key, P-384 and RSA 2048 alike, is `DEPRECATED_2030`. A leaf key of ECDSA P-384 or RSA 3072 bits or more also
 gets a note that NSA's interim CNSA 1.0 approves it for now; it is classical, not post-quantum.

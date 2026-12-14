@@ -115,18 +115,25 @@ class PqcScoreTest {
 
     static Stream<Arguments> checks() {
         return Stream.of(
-                arguments("hybrid refused", perfect().pqKeyExchange("REFUSED"),
+                arguments("hybrid refused", perfect().pqKeyExchange("REFUSED").otherPqGroups("REFUSED"),
                         CheckId.PQ_KEY_EXCHANGE, CheckStatus.FAIL, 0, "none"),
-                arguments("hybrid not tested", perfect().pqKeyExchange("NOT_TESTED"),
+                arguments("hybrid not tested", perfect().pqKeyExchange("NOT_TESTED").otherPqGroups("NOT_TESTED"),
                         CheckId.PQ_KEY_EXCHANGE, CheckStatus.NOT_TESTED, 0, null),
-                arguments("hybrid not reported", perfect().pqKeyExchange(null),
+                arguments("hybrid not reported", perfect().pqKeyExchange(null).otherPqGroups(null),
                         CheckId.PQ_KEY_EXCHANGE, CheckStatus.NOT_TESTED, 0, null),
                 arguments("hybrid key exchange", perfect(), CheckId.PQ_KEY_EXCHANGE, CheckStatus.PASS, 25,
                         "X25519MLKEM768"),
+                arguments("only a SecP hybrid", perfect().pqKeyExchange("REFUSED").otherPqGroup("SecP384r1MLKEM1024"),
+                        CheckId.PQ_KEY_EXCHANGE, CheckStatus.PASS, 25, "SecP384r1MLKEM1024"),
+                arguments("a SecP hybrid, X25519MLKEM768 not tested",
+                        perfect().pqKeyExchange("NOT_TESTED").otherPqGroup("SecP256r1MLKEM768"),
+                        CheckId.PQ_KEY_EXCHANGE, CheckStatus.PASS, 25, "SecP256r1MLKEM768"),
                 arguments("hybrid accepted but TLS 1.2 to a browser", perfect().tlsVersion("TLS 1.2"),
                         CheckId.PQ_KEY_EXCHANGE, CheckStatus.FAIL, 0, "none"),
                 arguments("other hybrids accepted", perfect(), CheckId.PQ_GROUPS, CheckStatus.PASS, 5,
                         "SecP256r1MLKEM768 or SecP384r1MLKEM1024"),
+                arguments("the other hybrid named", perfect().otherPqGroup("SecP256r1MLKEM768"), CheckId.PQ_GROUPS,
+                        CheckStatus.PASS, 5, "SecP256r1MLKEM768"),
                 arguments("only X25519MLKEM768", perfect().otherPqGroups("REFUSED"), CheckId.PQ_GROUPS,
                         CheckStatus.WARN, 0, "none"),
                 arguments("no hybrid at all", perfect().pqKeyExchange("REFUSED").otherPqGroups("REFUSED"),
@@ -425,11 +432,23 @@ class PqcScoreTest {
 
     @Test
     void anUntestedHybrid_earnsNothing_neverAPlus_andCapsNothing() {
-        Scored scored = PqcScore.score(perfect().pqKeyExchange("NOT_TESTED").build(), NOW);
+        Scored scored = PqcScore.score(perfect().pqKeyExchange("NOT_TESTED").otherPqGroups("NOT_TESTED").build(), NOW);
 
-        assertThat(scored.score()).isEqualTo(75);
+        assertThat(scored.score()).isEqualTo(70);
         assertThat(scored.grade()).isEqualTo(Grade.C);
         assertThat(scored.gradeCap()).isNull();
+    }
+
+    @Test
+    void aServerWithOnlyASecPHybrid_isPostQuantum() {
+        Result probed = perfect().pqKeyExchange("REFUSED").otherPqGroup("SecP256r1MLKEM768").build();
+        Scored scored = PqcScore.score(probed, NOW);
+
+        assertThat(PqcScore.postQuantum(probed)).isTrue();
+        assertThat(PqcScore.keyExchangeGroup(probed)).isEqualTo("SecP256r1MLKEM768");
+        assertThat(scored.score()).isEqualTo(100);
+        assertThat(scored.gradeCap()).isNull();
+        assertThat(check(scored, CheckId.PQ_KEY_EXCHANGE).detail()).contains("refused X25519MLKEM768");
     }
 
     @Test

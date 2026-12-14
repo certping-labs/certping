@@ -23,6 +23,8 @@ import javax.net.ssl.X509ExtendedTrustManager;
 import javax.net.ssl.X509TrustManager;
 import java.io.EOFException;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.ConnectException;
 import java.net.Inet4Address;
 import java.net.InetAddress;
@@ -67,16 +69,16 @@ import java.util.function.Supplier;
  * the certificates. If it completes, the follow-ups run in parallel at the address it reached, each
  * with its own budget, and one the server reset is tried again alone afterwards:
  * X25519MLKEM768 alone over TLS 1.3 (JSSE cannot say which group a handshake used, so this is how the
- * hybrid is proven), the two other ML-KEM hybrids alone, TLS 1.2 alone, and TLS 1.0 and 1.1 alone. If the
- * server refuses it, hand-built hellos still ask about TLS 1.2 and the legacy versions, since the refusal
- * may only mean JSSE does not offer what the server needs. Nothing is sent after a handshake. Safe for
- * concurrent use.
+ * hybrid is proven), the two other ML-KEM hybrids alone in a hand-built TLS 1.3 hello (JSSE offers neither),
+ * TLS 1.2 alone, and TLS 1.0 and 1.1 alone. If the server refuses it, hand-built hellos still ask about TLS
+ * 1.2 and the legacy versions, since the refusal may only mean JSSE does not offer what the server needs.
+ * Nothing is sent after a handshake. Safe for concurrent use.
  */
 @Slf4j
 public class EndpointTlsProber {
 
     static final String HYBRID = "X25519MLKEM768";
-    static final List<String> OTHER_HYBRIDS = List.of("SecP256r1MLKEM768", "SecP384r1MLKEM1024");
+    static final List<RawHybridHello.Group> OTHER_HYBRIDS = List.of(RawHybridHello.Group.values());
     static final List<String> CLASSIC_GROUPS = List.of("x25519", "secp256r1", "secp384r1");
     /** Includes the FFDHE groups so the JDK still offers its DHE suites. */
     static final List<String> TLS12_GROUPS = List.of(
@@ -276,42 +278,48 @@ public class EndpointTlsProber {
                 .chainTruncated(first.chain().size() > ChainInspector.MAX_CHAIN)
                 .chainTrust(ChainInspector.judge(first.chain(), sniName == null ? name : sniName, checkedAt, trustAnchors.get()));
 
-        List<String> otherHybrids = OTHER_HYBRIDS.stream().filter(NamedGroupSupport::offers).toList();
-        List<FollowUp> followUps = inParallel(List.of(
+        List<Attempt> followUps = inParallel(List.of(
                 () -> NamedGroupSupport.offers(HYBRID)
                         ? followUp(at, name, hostDeadline, TLS_13, List.of(HYBRID)) : Attempt.NOT_TESTED,
-                () -> otherHybrids.isEmpty()
-                        ? Attempt.NOT_TESTED : followUp(at, name, hostDeadline, TLS_13, otherHybrids),
+                () -> rawHybridFollowUp(at, name, hostDeadline),
                 () -> {
                     Attempt jsse = followUp(at, name, hostDeadline, TLS_12, TLS12_GROUPS);
                     return jsse.reset() || jsse.followUp().getAcceptance() != Acceptance.REFUSED
                             ? jsse : rawFollowUp(at, name, hostDeadline, RawTlsHello.Version.TLS_1_2);
                 },
                 () -> rawFollowUp(at, name, hostDeadline, RawTlsHello.Version.LEGACY)));
-        return result.pqKeyExchange(followUps.get(0).getAcceptance()).otherPqGroups(followUps.get(1).getAcceptance())
-                .tls12(followUps.get(2)).legacyTls(followUps.get(3)).build();
+        return result.pqKeyExchange(followUps.get(0).followUp().getAcceptance())
+                .otherPqGroups(followUps.get(1).followUp().getAcceptance()).otherPqGroup(followUps.get(1).group())
+                .tls12(followUps.get(2).followUp()).legacyTls(followUps.get(3).followUp()).build();
     }
 
-    /** A follow-up's answer, and whether it was a connection reset, which may only mean too many connections at once. */
-    private record Attempt(FollowUp followUp, boolean reset) {
+    /**
+     * A follow-up's answer, the hybrid group the server chose when one was asked about, and whether it was a
+     * connection reset, which may only mean too many connections at once.
+     */
+    private record Attempt(FollowUp followUp, String group, boolean reset) {
         static final Attempt NOT_TESTED = new Attempt(new FollowUp(Acceptance.NOT_TESTED, null), false);
+
+        Attempt(FollowUp followUp, boolean reset) {
+            this(followUp, null, reset);
+        }
     }
 
     /**
      * Runs the checks at once, each with its own budget, so a slow host does not run the last ones out of
      * time. A check the server reset is run again alone, and that answer stands.
      */
-    private static List<FollowUp> inParallel(List<Supplier<Attempt>> checks) {
+    private static List<Attempt> inParallel(List<Supplier<Attempt>> checks) {
         List<Future<Attempt>> running = new ArrayList<>();
         try (ExecutorService tasks = Executors.newVirtualThreadPerTaskExecutor()) {
             for (Supplier<Attempt> check : checks) {
                 running.add(tasks.submit(check::get));
             }
         }
-        List<FollowUp> answers = new ArrayList<>();
+        List<Attempt> answers = new ArrayList<>();
         for (int i = 0; i < checks.size(); i++) {
             Attempt attempt = running.get(i).resultNow();
-            answers.add((attempt.reset() ? checks.get(i).get() : attempt).followUp());
+            answers.add(attempt.reset() ? checks.get(i).get() : attempt);
         }
         return answers;
     }
@@ -322,11 +330,11 @@ public class EndpointTlsProber {
      */
     private EndpointTlsProbeResult refused(EndpointTlsProbeResult.EndpointTlsProbeResultBuilder result, Handshake first,
                                            InetSocketAddress at, String name, long hostDeadline) {
-        List<FollowUp> followUps = inParallel(List.of(
+        List<Attempt> followUps = inParallel(List.of(
                 () -> rawFollowUp(at, name, hostDeadline, RawTlsHello.Version.TLS_1_2),
                 () -> rawFollowUp(at, name, hostDeadline, RawTlsHello.Version.LEGACY)));
-        FollowUp tls12 = followUps.get(0);
-        FollowUp legacy = followUps.get(1);
+        FollowUp tls12 = followUps.get(0).followUp();
+        FollowUp legacy = followUps.get(1).followUp();
         result.tls12(tls12).legacyTls(legacy);
         if (tls12.getAcceptance() == Acceptance.ACCEPTED) {
             return failed(result, Outcome.HANDSHAKE_FAILED, "CLIENT_SUITES_DISABLED",
@@ -366,6 +374,38 @@ public class EndpointTlsProber {
     }
 
     private Attempt rawFollowUp(InetSocketAddress at, String name, long hostDeadline, RawTlsHello.Version version) {
+        return rawFollowUp(at, hostDeadline, (out, in) -> {
+            out.write(RawTlsHello.clientHello(serverName(name), version));
+            out.flush();
+            RawTlsHello.Answer answer = RawTlsHello.read(in, version);
+            return new Attempt(new FollowUp(answer.acceptance(), answer.cipherSuite()), false);
+        });
+    }
+
+    private Attempt rawHybridFollowUp(InetSocketAddress at, String name, long hostDeadline) {
+        byte[] hello;
+        try {
+            hello = RawHybridHello.clientHello(serverName(name), OTHER_HYBRIDS);
+        } catch (GeneralSecurityException e) {
+            log.debug("No key share for the ML-KEM hybrids: {}", e.getMessage());
+            return Attempt.NOT_TESTED;
+        }
+        return rawFollowUp(at, hostDeadline, (out, in) -> {
+            out.write(hello);
+            out.flush();
+            RawHybridHello.Answer answer = RawHybridHello.read(in, OTHER_HYBRIDS);
+            return new Attempt(new FollowUp(answer.acceptance(), answer.cipherSuite()),
+                    answer.group() == null ? null : answer.group().ianaName, false);
+        });
+    }
+
+    @FunctionalInterface
+    private interface Exchange {
+        Attempt run(OutputStream out, InputStream in) throws IOException;
+    }
+
+    /** Sends one hand-built hello over a fresh connection and reads the first answer. */
+    private Attempt rawFollowUp(InetSocketAddress at, long hostDeadline, Exchange exchange) {
         long deadline = Math.min(System.nanoTime() + budgets.followUp().toNanos(), hostDeadline);
         Socket raw = connectForFollowUp(at, deadline);
         if (raw == null) {
@@ -375,10 +415,7 @@ public class EndpointTlsProber {
         ScheduledFuture<?> alarm = closeAt(raw, deadline, expired);
         try {
             raw.setSoTimeout(millisLeft(deadline));
-            raw.getOutputStream().write(RawTlsHello.clientHello(serverName(name), version));
-            raw.getOutputStream().flush();
-            RawTlsHello.Answer answer = RawTlsHello.read(raw.getInputStream(), version);
-            return new Attempt(new FollowUp(answer.acceptance(), answer.cipherSuite()), false);
+            return exchange.run(raw.getOutputStream(), raw.getInputStream());
         } catch (IOException e) {
             boolean refused = !expired.get() && !(e instanceof SocketTimeoutException) && refusedByServer(e);
             return refused ? new Attempt(new FollowUp(Acceptance.REFUSED, null), connectionReset(e)) : Attempt.NOT_TESTED;

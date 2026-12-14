@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * Asks a server whether it accepts a TLS version with a hand-built ClientHello and reads only its first
@@ -155,20 +156,28 @@ final class RawTlsHello {
      * server choosing a version {@code version} does not cover did not take it, so that is a refusal too.
      */
     static Answer read(InputStream in, Version version) throws IOException {
+        return firstServerHello(in, bytes -> serverHello(bytes, version), Answer.REFUSED, Answer.NOT_TLS);
+    }
+
+    /**
+     * Reads records until {@code parse}, given the handshake bytes so far, returns an answer, or until a fatal
+     * alert or the end of the stream ({@code refused}). {@code parse} returns null while it needs more bytes.
+     */
+    static <T> T firstServerHello(InputStream in, Function<byte[], T> parse, T refused, T notTls) throws IOException {
         ByteArrayOutputStream handshake = new ByteArrayOutputStream();
         while (true) {
             byte[] header = in.readNBytes(5);
             if (header.length < 5) {
-                return Answer.REFUSED;
+                return refused;
             }
             int type = header[0] & 0xFF;
             int length = ((header[3] & 0xFF) << 8) | (header[4] & 0xFF);
             if (type < 20 || type > 23 || header[1] != 3 || length > MAX_RECORD) {
-                return Answer.NOT_TLS;
+                return notTls;
             }
             byte[] fragment = in.readNBytes(length);
             if (fragment.length < length) {
-                return Answer.REFUSED;
+                return refused;
             }
             if (type == 21) {
                 // A warning other than close_notify, such as unrecognized_name, comes before the ServerHello.
@@ -176,13 +185,16 @@ final class RawTlsHello {
                 if (warning) {
                     continue;
                 }
-                return Answer.REFUSED;
+                return refused;
             }
             if (type != 22) {
-                return Answer.NOT_TLS;
+                return notTls;
             }
             handshake.writeBytes(fragment);
-            Answer answer = serverHello(handshake.toByteArray(), version);
+            if (handshake.size() == 0) {
+                continue;
+            }
+            T answer = parse.apply(handshake.toByteArray());
             if (answer != null) {
                 return answer;
             }
@@ -191,9 +203,6 @@ final class RawTlsHello {
 
     /** The answer a ServerHello gives, or null while more bytes are needed. */
     private static Answer serverHello(byte[] bytes, Version version) {
-        if (bytes.length < 1) {
-            return null;
-        }
         if (bytes[0] != 0x02) {
             return Answer.NOT_TLS;
         }

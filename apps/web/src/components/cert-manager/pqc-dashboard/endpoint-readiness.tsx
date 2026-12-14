@@ -382,7 +382,7 @@ export function EndpointReadiness() {
           label="Post-quantum key exchange"
           tone="success"
           value={summary?.postQuantumKeyExchange ?? 0}
-          description="Accept X25519MLKEM768"
+          description="Accept an ML-KEM hybrid"
           isLoading={listQuery.isPending}
         />
         <SummaryCard

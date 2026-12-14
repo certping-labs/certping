@@ -104,6 +104,7 @@ export interface EndpointHistoryEntry {
   score: number | null;
   grade: string | null;
   tlsVersion: string | null;
+  keyExchange: string | null;
   postQuantumKeyExchange: boolean | null;
 }
 

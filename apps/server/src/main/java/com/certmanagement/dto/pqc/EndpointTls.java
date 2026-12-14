@@ -45,8 +45,9 @@ public final class EndpointTls {
     /**
      * @param tls13Only   TLS 1.3 with TLS 1.2 and 1.0/1.1 both refused; false when either was accepted; null when
      *                    either was not tested
-     * @param keyExchange {@code X25519MLKEM768} when the server accepted it, otherwise {@code null}: the classical
-     *                    group cannot be read
+     * @param keyExchange the hybrid the server accepted: {@code X25519MLKEM768} when it did, otherwise
+     *                    {@code SecP256r1MLKEM768} or {@code SecP384r1MLKEM1024}; {@code null} when none: the
+     *                    classical group cannot be read
      * @param certificate the leaf; {@code null} when there was none
      */
     public record LastCheck(
@@ -106,6 +107,7 @@ public final class EndpointTls {
             @Schema(nullable = true) Integer score,
             @Schema(nullable = true) String grade,
             @Schema(nullable = true) String tlsVersion,
+            @Schema(example = "X25519MLKEM768", nullable = true) String keyExchange,
             @Schema(nullable = true) Boolean postQuantumKeyExchange) {
     }
 

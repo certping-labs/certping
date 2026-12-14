@@ -11,7 +11,7 @@ import type {
 export const HYBRID_GROUP = "X25519MLKEM768";
 
 export const CLASSICAL_HELP =
-  "Classical: the server did not accept X25519MLKEM768, so traffic recorded today could be decrypted later by a quantum computer.";
+  "Classical: the server accepted no ML-KEM hybrid, so traffic recorded today could be decrypted later by a quantum computer.";
 
 export const OUTCOME_LABEL: Record<EndpointOutcome, string> = {
   HANDSHAKE_COMPLETED: "Checked",

@@ -24,6 +24,7 @@ import type {
 } from "@/types/pqc-endpoints";
 import {
   CHECK_STATUS_COPY,
+  HYBRID_GROUP,
   OUTCOME_LABEL,
   checkName,
   cnsaNote,
@@ -327,7 +328,7 @@ function HistoryTable({ history }: { history: EndpointHistoryEntry[] }) {
               </td>
               <td className="px-3 py-2">
                 {entry.postQuantumKeyExchange
-                  ? "X25519MLKEM768"
+                  ? (entry.keyExchange ?? HYBRID_GROUP)
                   : entry.postQuantumKeyExchange === false
                     ? "Classical"
                     : "Not tested"}

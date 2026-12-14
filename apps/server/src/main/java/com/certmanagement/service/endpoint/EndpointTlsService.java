@@ -382,7 +382,7 @@ public class EndpointTlsService {
         if (EndpointTlsViews.COMPLETED.equals(result.getOutcome())) {
             PqcScore.Scored scored = PqcScore.score(result, checkedAt.toInstant());
             check.tlsVersion(truncate(result.getTlsVersion(), 20))
-                    .postQuantumKeyExchange(postQuantumKeyExchange(result.getPqKeyExchange()))
+                    .postQuantumKeyExchange(postQuantumKeyExchange(result))
                     .score(scored.score())
                     .grade(scored.grade().label())
                     .gradeCap(scored.gradeCap() == null ? null : scored.gradeCap().name())
@@ -392,12 +392,12 @@ public class EndpointTlsService {
         return check.build();
     }
 
-    /** True for ACCEPTED, false for REFUSED, null when not tested. */
-    static Boolean postQuantumKeyExchange(String pqKeyExchange) {
-        if (PqcScore.ACCEPTED.equals(pqKeyExchange)) {
+    /** True when any hybrid was accepted, false when X25519MLKEM768 was refused and no other accepted, else null. */
+    static Boolean postQuantumKeyExchange(Result result) {
+        if (PqcScore.ACCEPTED.equals(result.getPqKeyExchange()) || PqcScore.ACCEPTED.equals(result.getOtherPqGroups())) {
             return true;
         }
-        return PqcScore.REFUSED.equals(pqKeyExchange) ? Boolean.FALSE : null;
+        return PqcScore.REFUSED.equals(result.getPqKeyExchange()) ? Boolean.FALSE : null;
     }
 
     /** The agent's time, unless it is missing, unreadable or ahead of the arrival by more than {@link #CLOCK_SKEW}. */
