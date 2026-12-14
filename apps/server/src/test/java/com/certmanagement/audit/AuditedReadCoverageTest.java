@@ -41,6 +41,7 @@ class AuditedReadCoverageTest {
 
     private static final Map<String, AuditEventType> ALLOW_LIST = Map.of(
             "CbomController.downloadCbom", AuditEventType.ACCESS_CBOM_DOWNLOADED,
+            "PqcReadinessController.exportCsv", AuditEventType.ACCESS_PQC_READINESS_EXPORTED,
             "AuditController.queryAuditLogs", AuditEventType.ACCESS_AUDIT_LOG_VIEWED,
             "AuditController.queryAccessLogs", AuditEventType.ACCESS_AUDIT_LOG_VIEWED);
 

@@ -47,8 +47,35 @@ export interface PqcReadinessCertificate {
   disallowedYear: number | null;
   complianceRef: string;
   remediationAdvice: string;
-  /** DISCOVERED: found by a discovery scan, not managed by CertPing; certificateXref is where it was found. */
-  source?: "MANAGED" | "DISCOVERED";
+  /**
+   * DISCOVERED: found by a discovery scan, not managed by CertPing; certificateXref is where it was found.
+   * IOT: a device certificate CertPing issued; certificateXref is the device certificate's reference.
+   */
+  source?: "MANAGED" | "DISCOVERED" | "IOT";
+  /** What to do about this certificate; absent from servers that predate it. */
+  action?: PqcAction | null;
+}
+
+/** Certificate signature fix vs key-exchange fix, as the server plans it per certificate. */
+export type PqcActionKind =
+  | "NONE"
+  | "REPLACE_NOW"
+  | "MIGRATE_KEY_EXCHANGE"
+  | "MIGRATE_SIGNATURE"
+  | "PLAN_PURE_PQC"
+  | "COLLECT_METADATA";
+
+export type PqcActionPriority = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "NONE";
+
+export interface PqcAction {
+  kind: PqcActionKind;
+  priority: PqcActionPriority;
+  /** ISO date of the NIST IR 8547 deadline; null when the algorithm is already disallowed or has none. */
+  deadline: string | null;
+  deadlineReference: string | null;
+  /** ISO date of the US federal (OMB M-26-15) deadline, when one applies. */
+  federalDeadline: string | null;
+  federalReference: string | null;
 }
 
 export interface PqcAlgorithmGroup {

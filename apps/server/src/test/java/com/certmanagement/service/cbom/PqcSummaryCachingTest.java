@@ -4,6 +4,7 @@
 package com.certmanagement.service.cbom;
 
 import com.certmanagement.config.CacheConfig;
+import com.certmanagement.iot.certificate.IotDeviceCertificateRepository;
 import com.certmanagement.repository.CertificateRepository;
 import com.certmanagement.repository.DiscoveredCertRepository;
 import com.github.benmanes.caffeine.cache.Cache;
@@ -50,6 +51,9 @@ class PqcSummaryCachingTest {
         @Bean RecordingTransactionManager transactionManager() { return new RecordingTransactionManager(); }
         @Bean CertificateRepository certificateRepository() { return mock(CertificateRepository.class); }
         @Bean DiscoveredCertRepository discoveredCertRepository() { return mock(DiscoveredCertRepository.class); }
+        @Bean IotDeviceCertificateRepository iotCertificateRepository() {
+            return mock(IotDeviceCertificateRepository.class);
+        }
     }
 
     static class RecordingTransactionManager extends AbstractPlatformTransactionManager {

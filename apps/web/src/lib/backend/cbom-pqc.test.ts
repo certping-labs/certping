@@ -13,8 +13,10 @@ jest.mock("@/lib/api", () => {
 
 import { apiClient, apiRoutes } from "@/lib/api";
 import {
+  countCsvRows,
   getCbomDocument,
   getPqcReadinessCertificates,
+  getPqcReadinessCsv,
   getPqcReadinessReport,
 } from "@/lib/backend/cbom-pqc";
 
@@ -227,5 +229,95 @@ describe("cbom-pqc adapter", () => {
         complianceRef: "",
       }),
     );
+  });
+
+  it("keeps the per-certificate action and an IoT source", async () => {
+    const action = {
+      kind: "MIGRATE_KEY_EXCHANGE",
+      priority: "HIGH",
+      deadline: "2030-12-31",
+      deadlineReference: "NIST IR 8547: deprecated after 2030",
+      federalDeadline: "2030-12-31",
+      federalReference: "OMB M-26-15",
+    };
+    mockedApiClient.get.mockResolvedValue({
+      data: {
+        content: [
+          {
+            certificateXref: "iotc_1",
+            commonName: "sensor-1",
+            signatureAlgorithm: "SHA256withECDSA",
+            publicKeyAlgorithm: "EC",
+            keySize: 256,
+            curve: "secp256r1",
+            quantumStatus: "DEPRECATED_2030",
+            hndlRisk: "HIGH",
+            deprecationYear: 2030,
+            disallowedYear: 2035,
+            complianceRef: "NIST IR 8547",
+            remediationAdvice: "Key-exchange fix.",
+            source: "IOT",
+            action,
+          },
+          {
+            certificateXref: "old-server",
+            commonName: "a.example.com",
+            signatureAlgorithm: null,
+            publicKeyAlgorithm: null,
+            keySize: null,
+            curve: null,
+            quantumStatus: "UNKNOWN",
+            hndlRisk: "UNKNOWN",
+            deprecationYear: null,
+            disallowedYear: null,
+            complianceRef: null,
+            remediationAdvice: "",
+          },
+        ],
+        totalElements: 2,
+        totalPages: 1,
+        size: 15,
+        number: 0,
+      },
+    });
+
+    const result = await getPqcReadinessCertificates();
+
+    expect(result.content[0]).toEqual(
+      expect.objectContaining({ source: "IOT", action }),
+    );
+    expect(result.content[1].action).toBeNull();
+  });
+
+  it("downloads the readiness CSV with format=csv", async () => {
+    const csv = "source,reference\r\nMANAGED,a\r\nIOT,b\r\n";
+    mockedApiClient.get.mockResolvedValue({
+      data: new Blob([csv], { type: "text/csv" }),
+      headers: { "x-pqc-export-rows": "2" },
+    });
+
+    const result = await getPqcReadinessCsv();
+
+    expect(mockedApiClient.get).toHaveBeenCalledWith(
+      apiRoutes.query.certs.pqcReadiness,
+      { params: { format: "csv" }, responseType: "blob" },
+    );
+    expect(result.fileName).toMatch(
+      /^certping-pqc-readiness-\d{4}-\d{2}-\d{2}\.csv$/,
+    );
+  });
+
+  it("refuses a CSV with fewer rows than the server announced", async () => {
+    mockedApiClient.get.mockResolvedValue({
+      data: new Blob(["source,reference\r\nMANAGED,a\r\n"]),
+      headers: { "x-pqc-export-rows": "2" },
+    });
+
+    await expect(getPqcReadinessCsv()).rejects.toThrow(/ended before/);
+  });
+
+  it("counts CSV rows without splitting quoted line breaks", () => {
+    expect(countCsvRows('h\r\n"a\r\nb",c\r\nd,e\r\n')).toBe(2);
+    expect(countCsvRows("h\r\n")).toBe(0);
   });
 });

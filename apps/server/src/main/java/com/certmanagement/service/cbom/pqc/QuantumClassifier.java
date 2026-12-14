@@ -60,8 +60,11 @@ public final class QuantumClassifier {
                 disallowedYear(result.status()), result.reference(), key);
     }
 
-    /** The public key from its OID, else its name, refined by the reported parameter set and curve. */
-    AlgorithmInfo publicKey(CertificateAlgorithms cert) {
+    /**
+     * The public key from its OID, else its name, refined by the reported parameter set and curve; the CBOM
+     * describes keys with this, so its algorithm components say what the report classified.
+     */
+    public AlgorithmInfo publicKey(CertificateAlgorithms cert) {
         AlgorithmInfo info = AlgorithmCatalog.byOid(cert.publicKeyAlgorithmOid());
         if (!info.known()) info = AlgorithmCatalog.byName(stripSize(cert.publicKeyAlgorithm()));
         if (info.known() && info.parameterSet() == null && cert.publicKeyParameterSet() != null) {

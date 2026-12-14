@@ -58,7 +58,7 @@ class PqcFeatureGateTest {
     void pqcReadinessSummary_isRefusedWhenFlagOff() {
         PqcReadinessController controller = gated(new PqcReadinessController(pqcReadinessService));
 
-        assertThatThrownBy(controller::getPqcReadiness).isInstanceOf(FeatureDisabledException.class);
+        assertThatThrownBy(() -> controller.getPqcReadiness(null)).isInstanceOf(FeatureDisabledException.class);
         verifyNoInteractions(pqcReadinessService);
     }
 
@@ -67,6 +67,15 @@ class PqcFeatureGateTest {
         PqcReadinessController controller = gated(new PqcReadinessController(pqcReadinessService));
 
         assertThatThrownBy(() -> controller.listCertificates(null, Pageable.ofSize(15)))
+                .isInstanceOf(FeatureDisabledException.class);
+        verifyNoInteractions(pqcReadinessService);
+    }
+
+    @Test
+    void pqcReadinessCsvExport_isRefusedWhenFlagOff() {
+        PqcReadinessController controller = gated(new PqcReadinessController(pqcReadinessService));
+
+        assertThatThrownBy(() -> controller.exportCsv(mock(HttpServletResponse.class)))
                 .isInstanceOf(FeatureDisabledException.class);
         verifyNoInteractions(pqcReadinessService);
     }

@@ -18,7 +18,7 @@ const rsa4096: PqcAlgorithmGroup = {
 };
 
 describe("PQC dashboard model", () => {
-  it("groups algorithms and keeps the earliest, highest-risk milestone", () => {
+  it("groups algorithms and keeps the earliest, most urgent milestone", () => {
     const groups = buildAlgorithmGroups([
       rsa4096,
       {
@@ -70,7 +70,7 @@ describe("PQC dashboard model", () => {
         deprecationYear: 2030,
         disallowedYear: 2035,
         keyDetails: "4096-bit, 2048-bit",
-        quantumStatus: "DISALLOWED_2035",
+        quantumStatus: "DEPRECATED_2030",
       }),
       expect.objectContaining({
         algorithm: "ECDSA",
@@ -160,6 +160,45 @@ describe("PQC dashboard model", () => {
 
     expect(groups).toEqual([
       expect.objectContaining({ count: 4, quantumStatus: "DISALLOWED_NOW" }),
+    ]);
+  });
+
+  it("ranks the 2030 deadline above 2035, so a mixed algorithm shows 2030 and sorts before a 2035 one", () => {
+    const groups = buildAlgorithmGroups([
+      {
+        publicKeyAlgorithm: "EC",
+        keySize: 384,
+        curve: "secp384r1",
+        quantumStatus: "DISALLOWED_2035",
+        deprecationYear: null,
+        disallowedYear: 2035,
+        certificates: 9,
+      },
+      {
+        publicKeyAlgorithm: "RSA",
+        keySize: 3072,
+        curve: null,
+        quantumStatus: "DISALLOWED_2035",
+        deprecationYear: null,
+        disallowedYear: 2035,
+        certificates: 2,
+      },
+      {
+        publicKeyAlgorithm: "RSA",
+        keySize: 2048,
+        curve: null,
+        quantumStatus: "DEPRECATED_2030",
+        deprecationYear: 2030,
+        disallowedYear: 2035,
+        certificates: 1,
+      },
+    ]);
+
+    expect(
+      groups.map((group) => [group.algorithm, group.quantumStatus]),
+    ).toEqual([
+      ["RSA", "DEPRECATED_2030"],
+      ["ECDSA", "DISALLOWED_2035"],
     ]);
   });
 });

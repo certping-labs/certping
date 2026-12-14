@@ -3,138 +3,362 @@
 
 package com.certmanagement.service.cert;
 
+import com.certmanagement.entity.EndpointTlsCheckEntity;
+import com.certmanagement.entity.EndpointTlsTargetEntity;
 import com.certmanagement.enums.CaProvider;
+import com.certmanagement.iot.certificate.IotDeviceCertificateRepository;
+import com.certmanagement.iot.certificate.IotDeviceCertificateRepository.CbomIotRow;
 import com.certmanagement.repository.CertificateRepository;
 import com.certmanagement.repository.CertificateRepository.CbomCertificateRow;
+import com.certmanagement.repository.DiscoveredCertRepository;
+import com.certmanagement.repository.DiscoveredCertRepository.CbomDiscoveredRow;
+import com.certmanagement.repository.EndpointTlsCheckRepository;
+import com.certmanagement.repository.EndpointTlsTargetRepository;
 import com.certmanagement.service.cbom.CbomProjectionService;
+import com.certmanagement.service.cbom.PqcReadinessService;
 import org.cyclonedx.Version;
 import org.cyclonedx.exception.ParseException;
 import org.cyclonedx.model.Bom;
 import org.cyclonedx.model.Component;
+import org.cyclonedx.model.Dependency;
 import org.cyclonedx.model.component.crypto.AlgorithmProperties;
+import org.cyclonedx.model.component.crypto.CertificateProperties;
+import org.cyclonedx.model.component.crypto.CipherSuite;
+import org.cyclonedx.model.component.crypto.ProtocolProperties;
 import org.cyclonedx.model.component.crypto.enums.AssetType;
 import org.cyclonedx.model.component.crypto.enums.Primitive;
+import org.cyclonedx.model.component.crypto.enums.ProtocolType;
+import org.cyclonedx.model.component.crypto.enums.RelatedCryptoMaterialType;
 import org.cyclonedx.parsers.JsonParser;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 @ExtendWith(MockitoExtension.class)
 class CbomProjectionServiceTest {
 
-    @Mock
-    private CertificateRepository certificateRepository;
-
-    @InjectMocks
-    private CbomProjectionService cbomProjectionService;
-
     private static final Long ORG_ID = 1L;
+    private static final String FINGERPRINT = "ab".repeat(32);
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    // -------------------------------------------------------------------------
-    // writeCbom — document structure
-    // -------------------------------------------------------------------------
+    @Mock private CertificateRepository certificateRepository;
+    @Mock private DiscoveredCertRepository discoveredCertRepository;
+    @Mock private IotDeviceCertificateRepository iotCertificateRepository;
+    @Mock private EndpointTlsTargetRepository endpointTargets;
+    @Mock private EndpointTlsCheckRepository endpointChecks;
+
+    private CbomProjectionService service;
+    private List<CbomCertificateRow> managed = List.of();
+    private List<CbomDiscoveredRow> discovered = List.of();
+    private List<CbomIotRow> iot = List.of();
+
+    @BeforeEach
+    void setUp() {
+        service = new CbomProjectionService(certificateRepository, discoveredCertRepository, iotCertificateRepository,
+                endpointTargets, endpointChecks, new PqcReadinessService(null, null, null), JSON,
+                Clock.fixed(Instant.parse("2026-12-14T10:00:00Z"), ZoneOffset.UTC));
+        // Each pass scrolls the rows again, so each call returns a fresh stream.
+        lenient().when(certificateRepository.streamCbomRowsByOrganizationId(ORG_ID))
+                .thenAnswer(call -> managed.stream());
+        lenient().when(discoveredCertRepository.streamCbomRowsByOrganizationId(ORG_ID))
+                .thenAnswer(call -> discovered.stream());
+        lenient().when(iotCertificateRepository.streamCbomRowsByOrganizationId(ORG_ID))
+                .thenAnswer(call -> iot.stream());
+    }
+
+    // ── Document ─────────────────────────────────────────────────────────
 
     @Test
-    void writeCbom_emptyOrg_writesValidBomWithNoComponents() throws IOException {
-        byte[] json = writeCbom();
+    void anEmptyOrganizationGetsAValidBomWithASerialNumberAndNoComponents() throws IOException {
+        byte[] json = write();
 
         assertThat(validate(json)).isEmpty();
         Bom bom = parse(json);
         assertThat(bom.getComponents()).isNullOrEmpty();
         assertThat(bom.getSpecVersion()).isEqualTo("1.6");
         assertThat(bom.getVersion()).isEqualTo(1);
-        assertThat(bom.getMetadata().getTimestamp()).isNotNull();
+        assertThat(bom.getSerialNumber()).matches("urn:uuid:[0-9a-f-]{36}");
+        assertThat(bom.getMetadata().getTimestamp().toInstant()).isEqualTo(Instant.parse("2026-12-14T10:00:00Z"));
     }
 
+    /** Proof 1 (CER-164): every kind of asset the CBOM writes, validated against the CycloneDX 1.6 JSON schema. */
     @Test
-    void writeCbom_singleCertWithCryptoMetadata_producesCertAndAlgoComponent() throws IOException {
-        Bom bom = parse(writeCbom(rsaCert("cert-1", 2048, "CN=example.com", "secp256r1")));
+    void theWholeInventoryValidatesAgainstTheCycloneDx16Schema() throws IOException {
+        CbomCertificateRow rsa = managedRow("cert-rsa", "SHA256withRSA", "RSA", 2048);
+        when(rsa.getFingerprintSha256()).thenReturn(colons(FINGERPRINT));
+        when(rsa.getSignatureAlgorithmOid()).thenReturn("1.2.840.113549.1.1.11");
+        when(rsa.getPublicKeyAlgorithmOid()).thenReturn("1.2.840.113549.1.1.1");
+        when(rsa.getValidFrom()).thenReturn(OffsetDateTime.parse("2026-01-01T00:00:00Z"));
+        when(rsa.getValidTo()).thenReturn(OffsetDateTime.parse("2027-01-01T00:00:00Z"));
+        when(rsa.getKeyUsage()).thenReturn("digitalSignature, keyEncipherment");
+        when(rsa.getSubjectKeyIdentifier()).thenReturn("SKI");
+        CbomCertificateRow mlDsa = managedRow("cert-mldsa", "ML-DSA-65", "ML-DSA", null);
+        when(mlDsa.getPublicKeyAlgorithmOid()).thenReturn("2.16.840.1.101.3.4.3.18");
+        when(mlDsa.getSignatureAlgorithmOid()).thenReturn("2.16.840.1.101.3.4.3.18");
+        managed = List.of(rsa, mlDsa, managedRow("cert-old", null, null, null));
+        discovered = List.of(discoveredRow(41L, "arn:aws:acm:eu-west-1:1:certificate/x", "EC_prime256v1"));
+        iot = List.of(iotRow("iot_1", "EC", 384, "1.3.132.0.34"));
+        endpoint("ept_1", "a.example.com", "TLS 1.3", "TLS_AES_256_GCM_SHA384", "ACCEPTED", "ACCEPTED",
+                "ACCEPTED", "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256", FINGERPRINT.toUpperCase());
 
-        assertThat(bom.getComponents()).hasSize(2);
-
-        Component certComp = bom.getComponents().get(0);
-        assertThat(certComp.getCryptoProperties().getAssetType()).isEqualTo(AssetType.CERTIFICATE);
-        assertThat(certComp.getBomRef()).isEqualTo("cert-1");
-
-        Component algoComp = bom.getComponents().get(1);
-        assertThat(algoComp.getCryptoProperties().getAssetType()).isEqualTo(AssetType.ALGORITHM);
-        assertThat(algoComp.getBomRef()).startsWith("algo-");
-    }
-
-    @Test
-    void writeCbom_outputValidatesAgainstCycloneDx16Schema() throws IOException {
-        CbomCertificateRow full = rsaCert("cert-1", 2048, "CN=example.com", null);
-        when(full.getFingerprintSha256()).thenReturn("aa".repeat(32));
-        when(full.getValidFrom()).thenReturn(OffsetDateTime.parse("2026-01-01T00:00:00Z"));
-        when(full.getValidTo()).thenReturn(OffsetDateTime.parse("2027-01-01T00:00:00Z"));
-        when(full.getSignatureAlgorithmOid()).thenReturn("1.2.840.113549.1.1.11");
-        when(full.getKeyUsage()).thenReturn("digitalSignature, keyEncipherment");
-        when(full.getExtendedKeyUsage()).thenReturn("serverAuth");
-        when(full.getSubjectKeyIdentifier()).thenReturn("SKI");
-        when(full.getAuthorityKeyIdentifier()).thenReturn("AKI");
-        when(full.getSerialNumber()).thenReturn("01AB");
-
-        byte[] json = writeCbom(full, ecCert("cert-2", 256), certNoAlgo("cert-old"));
+        byte[] json = write();
 
         assertThat(validate(json)).isEmpty();
-        assertThat(new String(json, StandardCharsets.UTF_8)).contains("\"bomFormat\" : \"CycloneDX\"");
+        Bom bom = parse(json);
+        Map<AssetType, Long> byType = bom.getComponents().stream()
+                .collect(Collectors.groupingBy(c -> c.getCryptoProperties().getAssetType(), Collectors.counting()));
+        assertThat(byType).containsEntry(AssetType.CERTIFICATE, 5L)
+                .containsEntry(AssetType.RELATED_CRYPTO_MATERIAL, 5L)
+                .containsEntry(AssetType.PROTOCOL, 1L);
+        assertThat(new String(json, StandardCharsets.UTF_8)).doesNotContain("pkg:x509");
+    }
+
+    // ── Certificates and their keys ──────────────────────────────────────
+
+    @Test
+    void aCertificateNamesItsSignatureAlgorithmAndItsPublicKeySeparately() throws IOException {
+        managed = List.of(managedRow("cert-1", "SHA256withRSA", "RSA", 4096));
+
+        Bom bom = parse(write());
+
+        CertificateProperties cert = component(bom, "cert-1").getCryptoProperties().getCertificateProperties();
+        assertThat(cert.getSignatureAlgorithmRef()).isEqualTo("algorithm/signature/SHA256withRSA");
+        assertThat(cert.getSubjectPublicKeyRef()).isEqualTo("cert-1/public-key");
+
+        Component key = component(bom, "cert-1/public-key");
+        assertThat(key.getCryptoProperties().getAssetType()).isEqualTo(AssetType.RELATED_CRYPTO_MATERIAL);
+        assertThat(key.getCryptoProperties().getRelatedCryptoMaterialProperties().getType())
+                .isEqualTo(RelatedCryptoMaterialType.PUBLIC_KEY);
+        assertThat(key.getCryptoProperties().getRelatedCryptoMaterialProperties().getSize()).isEqualTo(4096);
+        assertThat(key.getCryptoProperties().getRelatedCryptoMaterialProperties().getAlgorithmRef())
+                .isEqualTo("algorithm/public-key/RSA-4096");
+
+        AlgorithmProperties signature = algorithm(bom, "algorithm/signature/SHA256withRSA");
+        assertThat(signature.getPrimitive()).isEqualTo(Primitive.SIGNATURE);
+        assertThat(signature.getNistQuantumSecurityLevel()).isZero();
+        AlgorithmProperties rsa = algorithm(bom, "algorithm/public-key/RSA-4096");
+        assertThat(rsa.getParameterSetIdentifier()).isEqualTo("4096");
+        assertThat(rsa.getClassicalSecurityLevel()).isEqualTo(128);
+        assertThat(rsa.getNistQuantumSecurityLevel()).isZero();
     }
 
     @Test
-    void writeCbom_twoCertsWithSameAlgo_deduplicatesAlgorithmComponent() throws IOException {
-        Bom bom = parse(writeCbom(rsaCert("cert-1", 2048), rsaCert("cert-2", 2048)));
+    void certificatesSharingAnAlgorithmShareItsComponents() throws IOException {
+        managed = List.of(managedRow("cert-1", "SHA256withRSA", "RSA", 2048),
+                managedRow("cert-2", "SHA256withRSA", "RSA", 2048));
 
-        assertThat(bom.getComponents()).hasSize(3);
-        assertThat(bom.getComponents().stream()
-                .filter(c -> c.getCryptoProperties().getAssetType() == AssetType.ALGORITHM))
-                .hasSize(1);
+        Bom bom = parse(write());
+
+        assertThat(ofType(bom, AssetType.ALGORITHM)).extracting(Component::getBomRef)
+                .containsExactly("algorithm/signature/SHA256withRSA", "algorithm/public-key/RSA-2048");
+        assertThat(ofType(bom, AssetType.CERTIFICATE)).hasSize(2);
     }
 
     @Test
-    void writeCbom_twoCertsWithDifferentAlgos_createsTwoAlgorithmComponents() throws IOException {
-        Bom bom = parse(writeCbom(rsaCert("cert-1", 2048), ecCert("cert-2", 256)));
+    void anEcKeyIsNamedByItsCurveFromTheCatalog() throws IOException {
+        CbomCertificateRow ec = managedRow("cert-1", "SHA384withECDSA", "EC", 256);
+        when(ec.getCurve()).thenReturn("1.2.840.10045.3.1.7");
+        managed = List.of(ec);
 
-        assertThat(bom.getComponents()).hasSize(4);
-        assertThat(bom.getComponents().stream()
-                .filter(c -> c.getCryptoProperties().getAssetType() == AssetType.ALGORITHM))
-                .hasSize(2);
+        AlgorithmProperties key = algorithm(parse(write()), "algorithm/public-key/ECDSA-P-256");
+
+        assertThat(key.getCurve()).isEqualTo("P-256");
+        assertThat(key.getParameterSetIdentifier()).isEqualTo("256");
+        assertThat(key.getClassicalSecurityLevel()).isEqualTo(128);
     }
 
     @Test
-    void writeCbom_repositoryThrows_propagatesInsteadOfWritingAHalfEmptyBom() {
-        when(certificateRepository.streamCbomRowsByOrganizationId(ORG_ID))
-                .thenThrow(new RuntimeException("DB unavailable"));
+    void postQuantumLevelsAndPrimitivesComeFromTheCatalog() throws IOException {
+        CbomCertificateRow mlDsa = managedRow("cert-1", "ML-DSA-87", "ML-DSA", null);
+        when(mlDsa.getPublicKeyAlgorithmOid()).thenReturn("2.16.840.1.101.3.4.3.19");
+        when(mlDsa.getSignatureAlgorithmOid()).thenReturn("2.16.840.1.101.3.4.3.18");
+        CbomCertificateRow slhDsa = managedRow("cert-2", null, "SLH-DSA", null);
+        when(slhDsa.getPublicKeyParameterSet()).thenReturn("SLH-DSA-SHA2-192s");
+        CbomCertificateRow mlKem = managedRow("cert-3", null, "ML-KEM", null);
+        when(mlKem.getPublicKeyAlgorithmOid()).thenReturn("2.16.840.1.101.3.4.4.3");
+        CbomCertificateRow bare = managedRow("cert-4", null, "ML-DSA", null);
+        managed = List.of(mlDsa, slhDsa, mlKem, bare);
 
-        assertThatThrownBy(() -> cbomProjectionService.writeCbom(ORG_ID, new ByteArrayOutputStream()))
-                .hasMessage("DB unavailable");
+        Bom bom = parse(write());
+
+        AlgorithmProperties signature = algorithm(bom, "algorithm/signature/ML-DSA-65");
+        assertThat(signature.getParameterSetIdentifier()).isEqualTo("ML-DSA-65");
+        assertThat(signature.getNistQuantumSecurityLevel()).isEqualTo(3);
+        assertThat(algorithm(bom, "algorithm/public-key/ML-DSA-87").getNistQuantumSecurityLevel()).isEqualTo(5);
+        assertThat(algorithm(bom, "algorithm/public-key/SLH-DSA-SHA2-192s").getNistQuantumSecurityLevel())
+                .isEqualTo(3);
+        AlgorithmProperties kem = algorithm(bom, "algorithm/public-key/ML-KEM-1024");
+        assertThat(kem.getPrimitive()).isEqualTo(Primitive.KEM);
+        assertThat(kem.getNistQuantumSecurityLevel()).isEqualTo(5);
+        assertThat(algorithm(bom, "algorithm/public-key/ML-DSA").getNistQuantumSecurityLevel())
+                .as("a key known only by its family has no level").isNull();
     }
 
     @Test
-    void writeCbom_failureMidStream_leavesTheDocumentVisiblyTruncated() {
-        CbomCertificateRow first = rsaCert("cert-1", 2048);
-        CbomCertificateRow poisoned = rsaCert("cert-2", 2048);
+    void aCertificateWithoutAlgorithmDataStillHasItsPublicKeyButNoAlgorithm() throws IOException {
+        managed = List.of(managedRow("cert-old", null, null, null));
+
+        Bom bom = parse(write());
+
+        assertThat(component(bom, "cert-old").getCryptoProperties().getCertificateProperties()
+                .getSignatureAlgorithmRef()).isNull();
+        assertThat(component(bom, "cert-old/public-key").getCryptoProperties().getRelatedCryptoMaterialProperties()
+                .getAlgorithmRef()).isNull();
+        assertThat(ofType(bom, AssetType.ALGORITHM)).isEmpty();
+    }
+
+    @Test
+    void certificatePropertiesNameTheSourceAndStatusAndThereIsNoPurl() throws IOException {
+        CbomCertificateRow cert = managedRow("cert-1", "SHA256withRSA", "RSA", 2048);
+        when(cert.getSerialNumber()).thenReturn("01AB");
+        when(cert.getKeyUsage()).thenReturn("keyEncipherment");
+        when(cert.getFingerprintSha256()).thenReturn(colons(FINGERPRINT).toUpperCase());
+        managed = List.of(cert);
+        discovered = List.of(discoveredRow(9L, "k8s/default/web-tls", "RSA_2048"));
+        iot = List.of(iotRow("iot_7", "RSA", 2048, null));
+
+        Bom bom = parse(write());
+
+        Component managedCert = component(bom, "cert-1");
+        assertThat(managedCert.getPurl()).isNull();
+        assertThat(managedCert.getHashes()).singleElement()
+                .satisfies(hash -> assertThat(hash.getValue()).isEqualTo(FINGERPRINT));
+        assertThat(properties(managedCert)).containsEntry("certping:source", "MANAGED")
+                .containsEntry("certping:quantumStatus", "DEPRECATED_2030")
+                .containsEntry("certping:serialNumber", "01AB")
+                .containsEntry("certping:caProvider", "LETS_ENCRYPT");
+        assertThat(properties(component(bom, "discovered/9"))).containsEntry("certping:source", "DISCOVERED")
+                .containsEntry("certping:resourceId", "k8s/default/web-tls");
+        assertThat(properties(component(bom, "iot/iot_7"))).containsEntry("certping:source", "IOT");
+    }
+
+    // ── Endpoints ────────────────────────────────────────────────────────
+
+    @Test
+    void anEndpointIsAProtocolAssetWithItsVersionSuitesAndHybridGroups() throws IOException {
+        CbomCertificateRow leaf = managedRow("cert-1", "SHA256withRSA", "RSA", 2048);
+        when(leaf.getFingerprintSha256()).thenReturn(FINGERPRINT);
+        managed = List.of(leaf);
+        endpoint("ept_1", "a.example.com", "TLS 1.3", "TLS_AES_128_GCM_SHA256", "ACCEPTED", "ACCEPTED", "ACCEPTED",
+                "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256", colons(FINGERPRINT));
+
+        Bom bom = parse(write());
+
+        Component protocol = component(bom, "protocol/ept_1");
+        assertThat(protocol.getName()).isEqualTo("TLS a.example.com:443");
+        ProtocolProperties tls = protocol.getCryptoProperties().getProtocolProperties();
+        assertThat(tls.getType()).isEqualTo(ProtocolType.TLS);
+        assertThat(tls.getVersion()).isEqualTo("1.3");
+        assertThat(tls.getCipherSuites()).extracting(CipherSuite::getName)
+                .containsExactly("TLS_AES_128_GCM_SHA256", "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256");
+        assertThat(tls.getCryptoRefArray()).containsExactly("algorithm/tls-group/X25519MLKEM768",
+                "algorithm/tls-group/SecP256r1MLKEM768", "algorithm/tls-group/SecP384r1MLKEM1024", "cert-1");
+        assertThat(properties(protocol)).containsEntry("certping:postQuantumKeyExchange", "true")
+                .containsEntry("certping:tlsGroups", "X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024");
+
+        AlgorithmProperties group = algorithm(bom, "algorithm/tls-group/X25519MLKEM768");
+        assertThat(group.getPrimitive()).isEqualTo(Primitive.KEM);
+        assertThat(group.getParameterSetIdentifier()).isEqualTo("ML-KEM-768");
+        assertThat(group.getNistQuantumSecurityLevel()).isEqualTo(3);
+        assertThat(algorithm(bom, "algorithm/tls-group/SecP384r1MLKEM1024").getNistQuantumSecurityLevel())
+                .isEqualTo(5);
+    }
+
+    @Test
+    void anEndpointThatRefusedTheHybridHasNoGroupsAndAFailedCheckIsLeftOut() throws IOException {
+        endpoint("ept_1", "classic.example.com", "TLS 1.2", "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256", "REFUSED",
+                "REFUSED", null, null, null);
+        EndpointTlsTargetEntity down = EndpointTlsTargetEntity.builder().id(2L).endpointXref("ept_2")
+                .host("down.example.com").port(443).organizationId(ORG_ID).build();
+        EndpointTlsCheckEntity unreachable = EndpointTlsCheckEntity.builder().targetId(2L).outcome("UNREACHABLE")
+                .resultJson(JSON.readTree("{\"outcome\":\"UNREACHABLE\"}")).build();
+        when(endpointTargets.findAllByOrganizationIdOrderByHostAscPortAsc(ORG_ID))
+                .thenReturn(List.of(targets.get(0), down));
+        when(endpointChecks.findLatestPerTarget(ORG_ID)).thenReturn(List.of(checks.get(0), unreachable));
+
+        Bom bom = parse(write());
+
+        assertThat(ofType(bom, AssetType.PROTOCOL)).singleElement().satisfies(protocol -> {
+            assertThat(protocol.getCryptoProperties().getProtocolProperties().getVersion()).isEqualTo("1.2");
+            assertThat(protocol.getCryptoProperties().getProtocolProperties().getCryptoRefArray()).isNull();
+            assertThat(properties(protocol)).containsEntry("certping:postQuantumKeyExchange", "false");
+        });
+        assertThat(ofType(bom, AssetType.ALGORITHM)).isEmpty();
+    }
+
+    // ── Dependencies ─────────────────────────────────────────────────────
+
+    @Test
+    void dependenciesLinkCertificatesKeysAlgorithmsAndProtocols() throws IOException {
+        CbomCertificateRow leaf = managedRow("cert-1", "SHA256withRSA", "RSA", 2048);
+        when(leaf.getFingerprintSha256()).thenReturn(FINGERPRINT);
+        managed = List.of(leaf, managedRow("cert-old", null, null, null));
+        endpoint("ept_1", "a.example.com", "TLS 1.3", "TLS_AES_128_GCM_SHA256", "ACCEPTED", "REFUSED", "REFUSED",
+                null, FINGERPRINT);
+
+        Bom bom = parse(write());
+
+        Map<String, List<String>> dependsOn = bom.getDependencies().stream().collect(Collectors.toMap(
+                Dependency::getRef, d -> d.getDependencies() == null ? List.of()
+                        : d.getDependencies().stream().map(Dependency::getRef).toList()));
+        assertThat(dependsOn).containsEntry("cert-1",
+                        List.of("algorithm/signature/SHA256withRSA", "cert-1/public-key"))
+                .containsEntry("cert-1/public-key", List.of("algorithm/public-key/RSA-2048"))
+                .containsEntry("cert-old", List.of("cert-old/public-key"))
+                .containsEntry("protocol/ept_1", List.of("algorithm/tls-group/X25519MLKEM768", "cert-1"))
+                .doesNotContainKey("cert-old/public-key");
+    }
+
+    @Test
+    void bothPassesCloseTheirRowStreams() throws IOException {
+        @SuppressWarnings("unchecked")
+        Stream<CbomCertificateRow> first = mock(Stream.class);
+        @SuppressWarnings("unchecked")
+        Stream<CbomCertificateRow> second = mock(Stream.class);
+        when(first.iterator()).thenReturn(List.<CbomCertificateRow>of().iterator());
+        when(second.iterator()).thenReturn(List.<CbomCertificateRow>of().iterator());
+        when(certificateRepository.streamCbomRowsByOrganizationId(ORG_ID)).thenReturn(first, second);
+
+        write();
+
+        verify(first).close();
+        verify(second).close();
+        verify(discoveredCertRepository, times(2)).streamCbomRowsByOrganizationId(ORG_ID);
+        verify(iotCertificateRepository, times(2)).streamCbomRowsByOrganizationId(ORG_ID);
+    }
+
+    @Test
+    void aFailureMidStreamLeavesTheDocumentVisiblyTruncated() {
+        CbomCertificateRow poisoned = managedRow("cert-2", "SHA256withRSA", "RSA", 2048);
         when(poisoned.getCertificateXref()).thenThrow(new IllegalStateException("row read failed"));
-        when(certificateRepository.streamCbomRowsByOrganizationId(ORG_ID)).thenReturn(Stream.of(first, poisoned));
+        managed = List.of(managedRow("cert-1", "SHA256withRSA", "RSA", 2048), poisoned);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
 
-        assertThatThrownBy(() -> cbomProjectionService.writeCbom(ORG_ID, out))
-                .hasMessage("row read failed");
+        assertThatThrownBy(() -> service.writeCbom(ORG_ID, out)).hasMessage("row read failed");
 
         String partial = out.toString(StandardCharsets.UTF_8);
         assertThat(partial).contains("\"cert-1\"");
@@ -143,187 +367,45 @@ class CbomProjectionServiceTest {
     }
 
     @Test
-    void writeCbom_closesTheRowStream() throws IOException {
-        @SuppressWarnings("unchecked")
-        Stream<CbomCertificateRow> rows = mock(Stream.class);
-        when(rows.iterator()).thenReturn(List.<CbomCertificateRow>of().iterator());
-        when(certificateRepository.streamCbomRowsByOrganizationId(ORG_ID)).thenReturn(rows);
+    void aRepositoryFailurePropagates() {
+        when(certificateRepository.streamCbomRowsByOrganizationId(ORG_ID))
+                .thenThrow(new RuntimeException("DB unavailable"));
 
-        cbomProjectionService.writeCbom(ORG_ID, new ByteArrayOutputStream());
-
-        verify(rows).close();
+        assertThatThrownBy(() -> service.writeCbom(ORG_ID, new ByteArrayOutputStream()))
+                .hasMessage("DB unavailable");
     }
 
-    // -------------------------------------------------------------------------
-    // Certificate component correctness
-    // -------------------------------------------------------------------------
+    // ── Helpers ──────────────────────────────────────────────────────────
 
-    @Test
-    void writeCbom_certBomRefIsXrefWithoutDoublePrefix() throws IOException {
-        Component certComp = certComponent(parse(writeCbom(rsaCert("cert-abc123", 2048))));
+    private final List<EndpointTlsTargetEntity> targets = new java.util.ArrayList<>();
+    private final List<EndpointTlsCheckEntity> checks = new java.util.ArrayList<>();
 
-        assertThat(certComp.getBomRef()).isEqualTo("cert-abc123");
-        assertThat(certComp.getBomRef()).doesNotStartWith("cert-cert-");
+    private void endpoint(String xref, String host, String tlsVersion, String suite, String pq, String tls12,
+                          String otherPq, String tls12Suite, String leafFingerprint) {
+        long id = targets.size() + 1;
+        targets.add(EndpointTlsTargetEntity.builder().id(id).endpointXref(xref).host(host).port(443)
+                .organizationId(ORG_ID).source("MANAGED").build());
+        StringBuilder result = new StringBuilder("{\"outcome\":\"HANDSHAKE_COMPLETED\",\"tlsVersion\":\"")
+                .append(tlsVersion).append("\",\"cipherSuite\":\"").append(suite).append("\",\"pqKeyExchange\":\"")
+                .append(pq).append("\",\"tls12\":{\"acceptance\":\"").append(tls12).append('"');
+        if (tls12Suite != null) result.append(",\"cipherSuite\":\"").append(tls12Suite).append('"');
+        result.append('}');
+        if (otherPq != null) result.append(",\"otherPqGroups\":\"").append(otherPq).append('"');
+        if (leafFingerprint != null) {
+            result.append(",\"certificates\":[{\"keyAlgorithm\":\"RSA\",\"keyBits\":2048,\"sha256Fingerprint\":\"")
+                    .append(leafFingerprint).append("\"}]");
+        }
+        result.append('}');
+        checks.add(EndpointTlsCheckEntity.builder().targetId(id).outcome("HANDSHAKE_COMPLETED")
+                .tlsVersion(tlsVersion).resultJson(JSON.readTree(result.toString())).build());
+        lenient().when(endpointTargets.findAllByOrganizationIdOrderByHostAscPortAsc(ORG_ID)).thenReturn(targets);
+        lenient().when(endpointChecks.findLatestPerTarget(ORG_ID)).thenReturn(checks);
     }
 
-    @Test
-    void writeCbom_certWithCryptoMetadata_setsNameAndSubjectName() throws IOException {
-        Component certComp = certComponent(parse(writeCbom(rsaCert("cert-1", 2048, "CN=my.domain.com", null))));
-
-        assertThat(certComp.getName()).isEqualTo("my.domain.com");
-        assertThat(certComp.getCryptoProperties().getCertificateProperties().getSubjectName())
-                .isEqualTo("CN=my.domain.com");
-    }
-
-    @Test
-    void writeCbom_certWithNoMetadata_nameFallsBackToDomainAndSubjectNameIsNull() throws IOException {
-        Component certComp = certComponent(parse(writeCbom(rsaCert("cert-1", 2048))));
-
-        assertThat(certComp.getName()).isEqualTo("cert-1.example.com");
-        assertThat(certComp.getPurl()).isEqualTo("pkg:x509/cert-1.example.com@cert-1");
-        assertThat(certComp.getCryptoProperties().getCertificateProperties().getSubjectName()).isNull();
-    }
-
-    @Test
-    void writeCbom_certHasFingerprintSha256_hashIsIncluded() throws IOException {
-        CbomCertificateRow cert = rsaCert("cert-1", 2048);
-        when(cert.getFingerprintSha256()).thenReturn("AA:BB:CC");
-
-        Component certComp = certComponent(parse(writeCbom(cert)));
-
-        assertThat(certComp.getHashes()).hasSize(1);
-        assertThat(certComp.getHashes().get(0).getValue()).isEqualTo("AA:BB:CC");
-    }
-
-    @Test
-    void writeCbom_certWithValidityDates_notValidBeforeAndAfterAreSet() throws IOException {
-        CbomCertificateRow cert = rsaCert("cert-1", 2048);
-        when(cert.getValidFrom()).thenReturn(OffsetDateTime.parse("2026-01-01T00:00:00Z"));
-        when(cert.getValidTo()).thenReturn(OffsetDateTime.parse("2027-01-01T00:00:00Z"));
-
-        Component certComp = certComponent(parse(writeCbom(cert)));
-
-        assertThat(certComp.getCryptoProperties().getCertificateProperties().getNotValidBefore())
-                .contains("2026-01-01");
-        assertThat(certComp.getCryptoProperties().getCertificateProperties().getNotValidAfter())
-                .contains("2027-01-01");
-    }
-
-    @Test
-    void writeCbom_certWithSignatureAlgorithm_signatureAlgorithmRefLinksToAlgoComponent() throws IOException {
-        Bom bom = parse(writeCbom(rsaCert("cert-1", 2048)));
-
-        assertThat(certComponent(bom).getCryptoProperties().getCertificateProperties().getSignatureAlgorithmRef())
-                .isEqualTo(algoComponent(bom).getBomRef());
-    }
-
-    @Test
-    void writeCbom_extendedFieldsLandInCustomProperties() throws IOException {
-        CbomCertificateRow cert = rsaCert("cert-1", 2048);
-        when(cert.getSerialNumber()).thenReturn("01AB");
-        when(cert.getKeyUsage()).thenReturn("keyEncipherment");
-        when(cert.getExtendedKeyUsage()).thenReturn("serverAuth");
-        when(cert.getSubjectKeyIdentifier()).thenReturn("SKI");
-        when(cert.getAuthorityKeyIdentifier()).thenReturn("AKI");
-
-        Component certComp = certComponent(parse(writeCbom(cert)));
-
-        assertThat(certComp.getProperties())
-                .extracting(p -> p.getName() + "=" + p.getValue())
-                .containsExactly(
-                        "certping:certificateXref=cert-1",
-                        "certping:caProvider=LETS_ENCRYPT",
-                        "certping:serialNumber=01AB",
-                        "certping:keyUsage=keyEncipherment",
-                        "certping:extendedKeyUsage=serverAuth",
-                        "certping:subjectKeyIdentifier=SKI",
-                        "certping:authorityKeyIdentifier=AKI");
-    }
-
-    // -------------------------------------------------------------------------
-    // Certs with no algorithm (no crypto metadata yet from old agent)
-    // -------------------------------------------------------------------------
-
-    @Test
-    void writeCbom_certWithNoSignatureAlgorithm_noAlgoComponentAndNoRef() throws IOException {
-        Bom bom = parse(writeCbom(certNoAlgo("cert-old")));
-
-        assertThat(bom.getComponents()).hasSize(1);
-        Component certComp = bom.getComponents().get(0);
-        assertThat(certComp.getCryptoProperties().getAssetType()).isEqualTo(AssetType.CERTIFICATE);
-        assertThat(certComp.getCryptoProperties().getCertificateProperties().getSignatureAlgorithmRef()).isNull();
-    }
-
-    // -------------------------------------------------------------------------
-    // Algorithm component correctness
-    // -------------------------------------------------------------------------
-
-    @Test
-    void writeCbom_algorithmComponent_hasNameParameterSetAndClassicalQuantumLevel() throws IOException {
-        Component algoComp = algoComponent(parse(writeCbom(rsaCert("cert-1", 4096))));
-
-        assertThat(algoComp.getName()).isEqualTo("SHA256withRSA");
-        assertThat(algoComp.getBomRef()).isEqualTo("algo-SHA256withRSA-4096");
-        assertThat(algoComp.getCryptoProperties().getAlgorithmProperties().getParameterSetIdentifier())
-                .isEqualTo("4096");
-        assertThat(algoComp.getCryptoProperties().getAlgorithmProperties().getNistQuantumSecurityLevel())
-                .isEqualTo(0);
-    }
-
-    @Test
-    void writeCbom_algorithmComponent_oidAndCurveFromCryptoMetadata() throws IOException {
-        CbomCertificateRow cert = ecCert("cert-1", 256);
-        when(cert.getSignatureAlgorithmOid()).thenReturn("1.2.840.10045.4.3.2");
-        when(cert.getPublicKeyCurve()).thenReturn("prime256v1");
-
-        Component algoComp = algoComponent(parse(writeCbom(cert)));
-
-        assertThat(algoComp.getCryptoProperties().getOid()).isEqualTo("1.2.840.10045.4.3.2");
-        assertThat(algoComp.getCryptoProperties().getAlgorithmProperties().getCurve()).isEqualTo("prime256v1");
-        assertThat(algoComp.getBomRef()).isEqualTo("algo-SHA384withECDSA-256-prime256v1");
-    }
-
-    @Test
-    void writeCbom_pqcAlgorithms_reportTheirNistQuantumLevel() throws IOException {
-        CbomCertificateRow byOid = pqcCert("cert-1", "ML-DSA-65", "ML-DSA");
-        when(byOid.getPublicKeyAlgorithmOid()).thenReturn("2.16.840.1.101.3.4.3.18");
-        CbomCertificateRow falcon = pqcCert("cert-2", "Falcon-1024", "FALCON");
-        when(falcon.getPublicKeyParameterSet()).thenReturn("Falcon-1024");
-        CbomCertificateRow slhDsa = pqcCert("cert-3", "SLH-DSA-SHA2-192s", "SLH-DSA");
-        when(slhDsa.getPublicKeyParameterSet()).thenReturn("SLH-DSA-SHA2-192s");
-        CbomCertificateRow mlKem = pqcCert("cert-4", "ML-DSA-87", "ML-KEM");
-        when(mlKem.getPublicKeyAlgorithmOid()).thenReturn("2.16.840.1.101.3.4.4.3");
-
-        Bom bom = parse(writeCbom(byOid, falcon, slhDsa, mlKem));
-
-        List<AlgorithmProperties> algorithms = bom.getComponents().stream()
-                .filter(c -> c.getCryptoProperties().getAssetType() == AssetType.ALGORITHM)
-                .map(c -> c.getCryptoProperties().getAlgorithmProperties())
-                .toList();
-        assertThat(algorithms).extracting(AlgorithmProperties::getNistQuantumSecurityLevel)
-                .containsExactly(3, 5, 3, 5);
-        assertThat(algorithms).extracting(AlgorithmProperties::getParameterSetIdentifier)
-                .containsExactly("ML-DSA-65", "Falcon-1024", "SLH-DSA-SHA2-192s", "ML-KEM-1024");
-        assertThat(algorithms.get(3).getPrimitive()).isEqualTo(Primitive.KEM);
-    }
-
-    @Test
-    void writeCbom_aKeyKnownOnlyByItsFamilyName_hasNoQuantumLevel() throws IOException {
-        Bom bom = parse(writeCbom(pqcCert("cert-1", "ML-DSA-65", "ML-DSA")));
-
-        assertThat(algoComponent(bom).getCryptoProperties().getAlgorithmProperties().getNistQuantumSecurityLevel())
-                .isZero();
-    }
-
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
-
-    private byte[] writeCbom(CbomCertificateRow... rows) throws IOException {
-        when(certificateRepository.streamCbomRowsByOrganizationId(ORG_ID)).thenReturn(Stream.of(rows));
-        OutputStream out = new ByteArrayOutputStream();
-        cbomProjectionService.writeCbom(ORG_ID, out);
-        return ((ByteArrayOutputStream) out).toByteArray();
+    private byte[] write() throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service.writeCbom(ORG_ID, out);
+        return out.toByteArray();
     }
 
     private static Bom parse(byte[] json) {
@@ -338,55 +420,68 @@ class CbomProjectionServiceTest {
         return new JsonParser().validate(json, Version.VERSION_16);
     }
 
-    private CbomCertificateRow rsaCert(String xref, int keySize) {
-        return rsaCert(xref, keySize, null, null);
+    private static String colons(String hex) {
+        return hex.replaceAll("(..)(?!$)", "$1:");
     }
 
-    private CbomCertificateRow rsaCert(String xref, int keySize, String subjectDn, String curve) {
-        CbomCertificateRow cert = row(xref, "SHA256withRSA", "RSA");
-        when(cert.getKeySize()).thenReturn(keySize);
-        when(cert.getCaProvider()).thenReturn(CaProvider.LETS_ENCRYPT);
-        when(cert.getIssuer()).thenReturn("CN=Let's Encrypt Authority");
-        when(cert.getSubjectDn()).thenReturn(subjectDn);
-        when(cert.getCommonName()).thenReturn(subjectDn != null ? subjectDn.replace("CN=", "") : null);
-        when(cert.getPublicKeyCurve()).thenReturn(curve);
-        return cert;
+    private static CbomCertificateRow managedRow(String xref, String signature, String publicKey, Integer keySize) {
+        CbomCertificateRow row = lenientMock(CbomCertificateRow.class);
+        when(row.getCertificateXref()).thenReturn(xref);
+        when(row.getDomain()).thenReturn(xref + ".example.com");
+        when(row.getSignatureAlgorithm()).thenReturn(signature);
+        when(row.getPublicKeyAlgorithm()).thenReturn(publicKey);
+        when(row.getKeySize()).thenReturn(keySize);
+        when(row.getCaProvider()).thenReturn(CaProvider.LETS_ENCRYPT);
+        when(row.getIssuer()).thenReturn("CN=Test CA");
+        return row;
     }
 
-    private CbomCertificateRow ecCert(String xref, int keySize) {
-        CbomCertificateRow cert = row(xref, "SHA384withECDSA", "EC");
-        when(cert.getKeySize()).thenReturn(keySize);
-        return cert;
+    private static CbomDiscoveredRow discoveredRow(long id, String resourceId, String keyAlgorithm) {
+        CbomDiscoveredRow row = lenientMock(CbomDiscoveredRow.class);
+        when(row.getId()).thenReturn(id);
+        when(row.getResourceId()).thenReturn(resourceId);
+        when(row.getKeyAlgorithm()).thenReturn(keyAlgorithm);
+        when(row.getSignatureAlgorithm()).thenReturn("SHA256WITHRSA");
+        when(row.getTargetType()).thenReturn("AWS_ACM");
+        when(row.getSerialNumber()).thenReturn("0F");
+        return row;
     }
 
-    private CbomCertificateRow pqcCert(String xref, String sigAlg, String pubKeyAlg) {
-        return row(xref, sigAlg, pubKeyAlg);
+    private static CbomIotRow iotRow(String xref, String publicKey, Integer keySize, String curve) {
+        CbomIotRow row = lenientMock(CbomIotRow.class);
+        when(row.getCertificateXref()).thenReturn(xref);
+        when(row.getCommonName()).thenReturn("sensor-" + xref);
+        when(row.getPublicKeyAlgorithm()).thenReturn(publicKey);
+        when(row.getKeySize()).thenReturn(keySize);
+        when(row.getPublicKeyCurve()).thenReturn(curve);
+        when(row.getSignatureAlgorithm()).thenReturn("SHA384withECDSA");
+        when(row.getSignatureAlgorithmOid()).thenReturn("1.2.840.10045.4.3.3");
+        when(row.getFingerprintSha256()).thenReturn("cd".repeat(32));
+        when(row.getKeyUsage()).thenReturn("[\"digitalSignature\"]");
+        return row;
     }
 
-    private CbomCertificateRow certNoAlgo(String xref) {
-        return row(xref, null, null);
+    private static <T> T lenientMock(Class<T> type) {
+        return mock(type, withSettings().strictness(org.mockito.quality.Strictness.LENIENT));
     }
 
-    private CbomCertificateRow row(String xref, String sigAlg, String pubKeyAlg) {
-        CbomCertificateRow cert = mock(CbomCertificateRow.class, org.mockito.Mockito.withSettings().lenient());
-        when(cert.getCertificateXref()).thenReturn(xref);
-        when(cert.getDomain()).thenReturn(xref + ".example.com");
-        when(cert.getSignatureAlgorithm()).thenReturn(sigAlg);
-        when(cert.getPublicKeyAlgorithm()).thenReturn(pubKeyAlg);
-        return cert;
+    private static Component component(Bom bom, String bomRef) {
+        return bom.getComponents().stream().filter(c -> bomRef.equals(c.getBomRef())).findFirst()
+                .orElseThrow(() -> new AssertionError("no component " + bomRef + " in "
+                        + bom.getComponents().stream().map(Component::getBomRef).toList()));
     }
 
-    private Component algoComponent(Bom bom) {
-        return bom.getComponents().stream()
-                .filter(c -> c.getCryptoProperties().getAssetType() == AssetType.ALGORITHM)
-                .findFirst()
-                .orElseThrow(() -> new AssertionError("No ALGORITHM component found in BOM"));
+    private static AlgorithmProperties algorithm(Bom bom, String bomRef) {
+        return component(bom, bomRef).getCryptoProperties().getAlgorithmProperties();
     }
 
-    private Component certComponent(Bom bom) {
-        return bom.getComponents().stream()
-                .filter(c -> c.getCryptoProperties().getAssetType() == AssetType.CERTIFICATE)
-                .findFirst()
-                .orElseThrow(() -> new AssertionError("No CERTIFICATE component found in BOM"));
+    private static List<Component> ofType(Bom bom, AssetType type) {
+        return bom.getComponents() == null ? List.of() : bom.getComponents().stream()
+                .filter(c -> c.getCryptoProperties().getAssetType() == type).toList();
+    }
+
+    private static Map<String, String> properties(Component component) {
+        return component.getProperties().stream()
+                .collect(Collectors.toMap(p -> p.getName(), p -> p.getValue()));
     }
 }

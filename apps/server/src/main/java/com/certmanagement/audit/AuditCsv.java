@@ -23,8 +23,9 @@ import java.util.stream.Stream;
  *
  * <p>Every text cell goes through {@link #cell}, the formula-injection guard: a summary, a name or an email can
  * start with {@code =}, {@code +}, {@code -} or {@code @} when a customer chose it, and a spreadsheet would run it.
+ * The PQC readiness CSV export writes its rows with the same two methods.
  */
-final class AuditCsv {
+public final class AuditCsv {
 
     static final List<String> ACTIVITY_HEADER = List.of(
             "timestamp", "action", "event", "summary", "status", "errorCode", "resource", "resourceId", "resourceName",
@@ -68,7 +69,7 @@ final class AuditCsv {
      * A text value a spreadsheet cannot read as a formula: one starting with {@code = + - @}, a tab or a carriage
      * return is prefixed with an apostrophe. {@code null} is an empty cell.
      */
-    static String cell(String value) {
+    public static String cell(String value) {
         if (value == null || value.isEmpty()) {
             return "";
         }
@@ -76,7 +77,7 @@ final class AuditCsv {
     }
 
     /** One CSV line: a field with a comma, a quote or a line break is quoted, its quotes doubled. */
-    static void write(Writer out, List<String> fields) throws IOException {
+    public static void write(Writer out, List<String> fields) throws IOException {
         for (int i = 0; i < fields.size(); i++) {
             if (i > 0) {
                 out.write(',');

@@ -3,12 +3,18 @@
 
 package com.certmanagement.service.cbom;
 
+import com.certmanagement.audit.AuditCsv;
 import com.certmanagement.dto.pqc.PqcReadinessReport;
+import com.certmanagement.dto.pqc.PqcReadinessReport.Action;
 import com.certmanagement.dto.pqc.PqcReadinessReport.AlgorithmGroup;
 import com.certmanagement.dto.pqc.PqcReadinessReport.CertDetail;
 import com.certmanagement.dto.pqc.PqcReadinessReport.HndlRisk;
 import com.certmanagement.dto.pqc.PqcReadinessReport.QuantumStatus;
 import com.certmanagement.dto.pqc.PqcReadinessReport.Summary;
+import com.certmanagement.iot.certificate.IotDeviceCertificateRepository;
+import com.certmanagement.iot.certificate.IotDeviceCertificateRepository.PqcIotAlgorithmColumns;
+import com.certmanagement.iot.certificate.IotDeviceCertificateRepository.PqcIotAlgorithmCount;
+import com.certmanagement.iot.certificate.IotDeviceCertificateRepository.PqcIotRow;
 import com.certmanagement.repository.CertificateRepository;
 import com.certmanagement.repository.CertificateRepository.PqcAlgorithmColumns;
 import com.certmanagement.repository.CertificateRepository.PqcAlgorithmCount;
@@ -17,11 +23,10 @@ import com.certmanagement.repository.DiscoveredCertRepository;
 import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredAlgorithmColumns;
 import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredAlgorithmCount;
 import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredRow;
-import com.certmanagement.service.cbom.pqc.AlgorithmCatalog;
-import com.certmanagement.service.cbom.pqc.AlgorithmInfo;
+import com.certmanagement.service.cbom.InventoryAlgorithms.Assessed;
+import com.certmanagement.service.cbom.InventoryAlgorithms.KeyParts;
 import com.certmanagement.service.cbom.pqc.CertificateAlgorithms;
 import com.certmanagement.service.cbom.pqc.Classification;
-import com.certmanagement.service.cbom.pqc.Classification.Finding;
 import com.certmanagement.service.cbom.pqc.QuantumClassifier;
 import com.certmanagement.service.cbom.pqc.TransitionSchedule;
 import lombok.RequiredArgsConstructor;
@@ -34,18 +39,20 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import java.io.IOException;
+import java.io.Writer;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.function.Function;
+import java.util.function.LongConsumer;
 
 import static com.certmanagement.config.CacheConfig.PQC_SUMMARY;
 
@@ -71,24 +78,35 @@ public class PqcReadinessService {
 
     static final String SOURCE_MANAGED = "MANAGED";
     static final String SOURCE_DISCOVERED = "DISCOVERED";
+    static final String SOURCE_IOT = "IOT";
     private static final Sort DISCOVERED_ORDER = Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id"));
-    /** Discovery reports keys as EC-256 (Kubernetes), RSA_2048 or EC_prime256v1 (ACM), RSA-HSM (Key Vault). */
-    private static final Pattern DISCOVERED_KEY =
-            Pattern.compile("^(RSA|EC|ECDSA)(?:[-_ ](.+))?$", Pattern.CASE_INSENSITIVE);
+    private static final Sort IOT_ORDER = Sort.by("id");
+    /** Rows read per query while the CSV export walks the list. */
+    static final int CSV_PAGE_SIZE = 500;
+    /** The managed rows' order in the CSV, the list's default order. */
+    private static final Sort CSV_ORDER =
+            Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"));
+
+    /**
+     * The CSV export's columns. Columns are only ever appended, so a spreadsheet built on an older export keeps
+     * working.
+     */
+    public static final List<String> CSV_HEADER = List.of(
+            "source", "reference", "name", "quantumStatus", "action", "priority", "deadline", "deadlineReference",
+            "federalDeadline", "federalReference", "hndlRisk", "publicKeyAlgorithm", "keySize", "curve",
+            "signatureAlgorithm", "deprecationYear", "disallowedYear", "complianceRef", "remediationAdvice");
 
     private final CertificateRepository certificateRepository;
     private final DiscoveredCertRepository discoveredCertRepository;
+    private final IotDeviceCertificateRepository iotCertificateRepository;
     /** The default schedule; an organisation policy can supply another one later. */
     private final QuantumClassifier classifier = new QuantumClassifier(TransitionSchedule.NIST_IR_8547);
-
-    public record KeyParts(String algorithm, Integer keySize, String curve) {}
-
-    /** A certificate's algorithm facts as the classifier reads them, and the key and curve shown for it. */
-    private record Assessed(CertificateAlgorithms algorithms, KeyParts display) {}
+    private final RemediationPlanner planner = new RemediationPlanner(classifier.schedule());
 
     /**
-     * Counters and per-algorithm groups over the org's current managed certificates and the discovered ones
-     * CertPing does not manage; cached per organization and cleared whenever either inventory changes.
+     * Counters and per-algorithm groups over the org's current managed certificates, the discovered ones
+     * CertPing does not manage and its IoT device certificates; cached per organization and cleared whenever an
+     * inventory changes. The CBOM ({@link CbomProjectionService}) describes exactly these certificates.
      */
     @Cacheable(cacheNames = PQC_SUMMARY, key = "#organizationId")
     public PqcReadinessReport summary(Long organizationId) {
@@ -102,6 +120,9 @@ public class PqcReadinessService {
         for (PqcDiscoveredAlgorithmCount row
                 : discoveredCertRepository.countPqcAlgorithmsByOrganizationId(organizationId)) {
             tally(discovered(row), row.getKeyUsage(), row.getCount(), counters, totals, groups);
+        }
+        for (PqcIotAlgorithmCount row : iotCertificateRepository.countPqcAlgorithmsByOrganizationId(organizationId)) {
+            tally(iot(row), row.getKeyUsage(), row.getCount(), counters, totals, groups);
         }
 
         Summary summary = new Summary((int) totals[0], count(counters, QuantumStatus.PQC_COMPLIANT),
@@ -132,10 +153,11 @@ public class PqcReadinessService {
                 (a, b) -> a.plus(b.certificates()));
     }
 
-    /** Managed certificates first, then discovered ones, as one paged list. */
+    /** Managed certificates first, then discovered ones, then IoT device certificates, as one paged list. */
     public Page<CertDetail> certificates(Long organizationId, QuantumStatus status, Pageable pageable) {
         List<String> algorithmKeys = null;
         List<String> discoveredKeys = null;
+        List<String> iotKeys = null;
         if (status != null) {
             algorithmKeys = certificateRepository.countPqcAlgorithmsByOrganizationId(organizationId).stream()
                     .filter(row -> classifier.classify(managed(row).algorithms()).status() == status)
@@ -147,38 +169,100 @@ public class PqcReadinessService {
                     .map(PqcReadinessService::discoveredKey)
                     .distinct()
                     .toList();
-            if (algorithmKeys.isEmpty() && discoveredKeys.isEmpty()) return Page.empty(pageable);
+            iotKeys = iotCertificateRepository.countPqcAlgorithmsByOrganizationId(organizationId).stream()
+                    .filter(row -> classifier.classify(iot(row).algorithms()).status() == status)
+                    .map(PqcReadinessService::iotKey)
+                    .distinct()
+                    .toList();
+            if (algorithmKeys.isEmpty() && discoveredKeys.isEmpty() && iotKeys.isEmpty()) {
+                return Page.empty(pageable);
+            }
         }
 
         Page<CertDetail> managed = algorithmKeys != null && algorithmKeys.isEmpty()
                 ? Page.empty(pageable)
                 : certificateRepository.findPqcRowsByOrganizationId(organizationId, algorithmKeys, pageable)
                         .map(this::toDetail);
+        List<String> discoveredFilter = discoveredKeys;
         long discoveredTotal = discoveredKeys != null && discoveredKeys.isEmpty()
                 ? 0 : discoveredCertRepository.countPqcRowsByOrganizationId(organizationId, discoveredKeys);
+        List<String> iotFilter = iotKeys;
+        long iotTotal = iotKeys != null && iotKeys.isEmpty()
+                ? 0 : iotCertificateRepository.countPqcRowsByOrganizationId(organizationId, iotKeys);
 
         List<CertDetail> content = new ArrayList<>(managed.getContent());
+        long before = managed.getTotalElements();
         int missing = pageable.getPageSize() - content.size();
-        if (missing > 0 && discoveredTotal > 0) {
-            long start = Math.max(0, pageable.getOffset() - managed.getTotalElements());
-            content.addAll(discoveredDetails(organizationId, discoveredKeys, start, missing));
+        if (missing > 0 && discoveredTotal > 0 && pageable.getOffset() + content.size() < before + discoveredTotal) {
+            long start = Math.max(0, pageable.getOffset() - before);
+            content.addAll(tail(start, missing, page -> discoveredCertRepository.findPqcRowsByOrganizationId(
+                    organizationId, discoveredFilter, page.withSort(DISCOVERED_ORDER)), this::toDetail));
         }
-        return new PageImpl<>(content, pageable, managed.getTotalElements() + discoveredTotal);
+        before += discoveredTotal;
+        missing = pageable.getPageSize() - content.size();
+        if (missing > 0 && iotTotal > 0) {
+            long start = Math.max(0, pageable.getOffset() + content.size() - before);
+            content.addAll(tail(start, missing, page -> iotCertificateRepository.findPqcRowsByOrganizationId(
+                    organizationId, iotFilter, page.withSort(IOT_ORDER)), this::toDetail));
+        }
+        return new PageImpl<>(content, pageable, before + iotTotal);
     }
 
-    /** {@code count} discovered rows from offset {@code start}, in at most two page-aligned reads. */
-    private List<CertDetail> discoveredDetails(Long organizationId, Collection<String> keys, long start, int count) {
+    /** {@code count} rows of one source from offset {@code start}, in at most two page-aligned reads. */
+    private static <R> List<CertDetail> tail(long start, int count, Function<PageRequest, List<R>> read,
+                                             Function<R, CertDetail> toDetail) {
         List<CertDetail> details = new ArrayList<>(count);
         int pageIndex = (int) (start / count);
         long skip = start % count;
         while (details.size() < count) {
-            List<PqcDiscoveredRow> rows = discoveredCertRepository.findPqcRowsByOrganizationId(
-                    organizationId, keys, PageRequest.of(pageIndex++, count, DISCOVERED_ORDER));
-            rows.stream().skip(skip).limit(count - details.size()).map(this::toDetail).forEach(details::add);
+            List<R> rows = read.apply(PageRequest.of(pageIndex++, count));
+            rows.stream().skip(skip).limit(count - details.size()).map(toDetail).forEach(details::add);
             if (rows.size() < count) break;
             skip = 0;
         }
         return details;
+    }
+
+    /**
+     * Writes every certificate of the list, with its action, deadline and priority, as CSV (RFC 4180, the audit
+     * export's cell guard against spreadsheet formulas). One read-only snapshot, so the pages read are consistent.
+     * {@code onTotal} gets the number of rows the file will have before anything is written (the controller sends
+     * it as a header, so a client can tell a file that ended short).
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public long writeCsv(Long organizationId, Writer out, LongConsumer onTotal) throws IOException {
+        Page<CertDetail> rows = certificates(organizationId, null, PageRequest.of(0, CSV_PAGE_SIZE, CSV_ORDER));
+        onTotal.accept(rows.getTotalElements());
+        AuditCsv.write(out, CSV_HEADER);
+        long written = 0;
+        for (int page = 0; ; page++) {
+            if (page > 0) {
+                rows = certificates(organizationId, null, PageRequest.of(page, CSV_PAGE_SIZE, CSV_ORDER));
+            }
+            for (CertDetail row : rows.getContent()) {
+                AuditCsv.write(out, csvRow(row));
+                written++;
+            }
+            out.flush();
+            if (!rows.hasNext()) return written;
+        }
+    }
+
+    static List<String> csvRow(CertDetail d) {
+        Action a = d.action();
+        return List.of(AuditCsv.cell(d.source()), AuditCsv.cell(d.certificateXref()), AuditCsv.cell(d.commonName()),
+                name(d.quantumStatus()), name(a.kind()), name(a.priority()), AuditCsv.cell(a.deadline()),
+                AuditCsv.cell(a.deadlineReference()), AuditCsv.cell(a.federalDeadline()),
+                AuditCsv.cell(a.federalReference()), name(d.hndlRisk()), AuditCsv.cell(d.publicKeyAlgorithm()),
+                d.keySize() == null ? "" : d.keySize().toString(), AuditCsv.cell(d.curve()),
+                AuditCsv.cell(d.signatureAlgorithm()),
+                d.deprecationYear() == null ? "" : d.deprecationYear().toString(),
+                d.disallowedYear() == null ? "" : d.disallowedYear().toString(), AuditCsv.cell(d.complianceRef()),
+                AuditCsv.cell(d.remediationAdvice()));
+    }
+
+    private static String name(Enum<?> value) {
+        return value == null ? "" : value.name();
     }
 
     @CacheEvict(cacheNames = PQC_SUMMARY, allEntries = true)
@@ -198,10 +282,17 @@ public class PqcReadinessService {
                 discovered(row), row.getKeyUsage(), SOURCE_DISCOVERED);
     }
 
+    private CertDetail toDetail(PqcIotRow row) {
+        String name = row.getCommonName() != null ? row.getCommonName() : commonNameOf(row.getSubjectDn());
+        return detail(row.getCertificateXref(), name != null ? name : row.getCertificateXref(),
+                row.getSignatureAlgorithm(), iot(row), row.getKeyUsage(), SOURCE_IOT);
+    }
+
     private CertDetail detail(String reference, String name, String signatureAlgorithm, Assessed cert,
                               String keyUsage, String source) {
         Classification result = classifier.classify(cert.algorithms());
         HndlRisk hndlRisk = resolveHndlRisk(keyUsage);
+        RemediationPlanner.Plan plan = planner.plan(result, hndlRisk);
         KeyParts key = cert.display();
         return new CertDetail(
                 reference,
@@ -215,60 +306,21 @@ public class PqcReadinessService {
                 result.deprecationYear(),
                 result.disallowedYear(),
                 result.reference(),
-                remediationAdvice(result, hndlRisk),
-                source);
+                plan.advice(),
+                source,
+                plan.action());
     }
 
-    /** A managed row: the classifier gets every column; the curve shown is the name when the agent sent one. */
     private static Assessed managed(PqcAlgorithmColumns row) {
-        CertificateAlgorithms algorithms = new CertificateAlgorithms(row.getPublicKeyAlgorithmOid(),
-                row.getPublicKeyAlgorithm(), row.getPublicKeyParameterSet(), row.getKeySize(),
-                row.getCurveName() != null ? row.getCurveName() : row.getCurve(),
-                row.getSignatureAlgorithmOid(), row.getSignatureAlgorithm(), row.getSignatureHash());
-        String curve = row.getCurveName() != null ? row.getCurveName() : row.getCurve();
-        return new Assessed(algorithms, new KeyParts(displayAlgorithm(row.getPublicKeyAlgorithm(),
-                row.getPublicKeyAlgorithmOid(), row.getPublicKeyParameterSet()), row.getKeySize(), curve));
+        return InventoryAlgorithms.managed(row);
     }
 
-    /**
-     * A discovered row. Rows from agents of message version 2 or later carry the OID, size and curve; older
-     * rows only the provider's raw key algorithm, which is parsed as before.
-     */
     private static Assessed discovered(PqcDiscoveredAlgorithmColumns row) {
-        KeyParts raw = parseDiscoveredKey(row.getKeyAlgorithm());
-        Integer keySize = row.getKeySize() != null ? row.getKeySize() : raw.keySize();
-        String curve = row.getCurveName() != null ? row.getCurveName() : raw.curve();
-        String algorithm = row.getPublicKeyAlgorithmOid() != null
-                ? displayAlgorithm(raw.algorithm(), row.getPublicKeyAlgorithmOid(), row.getPublicKeyParameterSet())
-                : raw.algorithm();
-        CertificateAlgorithms algorithms = new CertificateAlgorithms(row.getPublicKeyAlgorithmOid(), raw.algorithm(),
-                row.getPublicKeyParameterSet(), keySize, curve, null, row.getSignatureAlgorithm(),
-                row.getSignatureHash());
-        return new Assessed(algorithms, new KeyParts(algorithm, keySize, curve));
+        return InventoryAlgorithms.discovered(row);
     }
 
-    /**
-     * The algorithm name shown in the report: the post-quantum parameter set (ML-DSA-65) where there is one,
-     * otherwise the stored name, or the catalog's family for a key known only by its OID.
-     */
-    private static String displayAlgorithm(String name, String oid, String parameterSet) {
-        AlgorithmInfo info = AlgorithmCatalog.byOid(oid);
-        if (!info.known() || info.quantumVulnerable()) {
-            return name != null ? name : info.known() ? info.family().name() : null;
-        }
-        if (info.parameterSet() != null) return info.parameterSet();
-        return parameterSet != null ? parameterSet : name != null ? name : info.family().name();
-    }
-
-    public static KeyParts parseDiscoveredKey(String raw) {
-        if (raw == null || raw.isBlank()) return new KeyParts(null, null, null);
-        Matcher matcher = DISCOVERED_KEY.matcher(raw.trim());
-        if (!matcher.matches()) return new KeyParts(raw.trim(), null, null);
-        String algorithm = matcher.group(1).toUpperCase(Locale.ROOT);
-        String rest = matcher.group(2);
-        if (rest == null || rest.equalsIgnoreCase("HSM")) return new KeyParts(algorithm, null, null);
-        if (rest.chars().allMatch(Character::isDigit)) return new KeyParts(algorithm, Integer.valueOf(rest), null);
-        return new KeyParts(algorithm, null, rest);
+    private static Assessed iot(PqcIotAlgorithmColumns row) {
+        return InventoryAlgorithms.iot(row);
     }
 
     private static String commonNameOf(String subjectDn) {
@@ -305,6 +357,24 @@ public class PqcReadinessService {
                 Objects.toString(row.getSignatureAlgorithm(), ""), Objects.toString(row.getSignatureHash(), ""));
     }
 
+    /** Mirrors {@link IotDeviceCertificateRepository#PQC_IOT_KEY}. */
+    private static String iotKey(PqcIotAlgorithmColumns row) {
+        return String.join("|", Objects.toString(row.getPublicKeyAlgorithm(), ""),
+                row.getKeySize() == null ? "" : row.getKeySize().toString(),
+                Objects.toString(row.getPublicKeyCurve(), ""), Objects.toString(row.getSignatureAlgorithm(), ""),
+                Objects.toString(row.getSignatureAlgorithmOid(), ""));
+    }
+
+    /** The classification of one certificate's algorithms, as the report makes it; the CBOM uses it too. */
+    public Classification classify(CertificateAlgorithms algorithms) {
+        return classifier.classify(algorithms);
+    }
+
+    /** The classifier's reading of a certificate's public key (family, parameter set, strength). */
+    public com.certmanagement.service.cbom.pqc.AlgorithmInfo publicKey(CertificateAlgorithms algorithms) {
+        return classifier.publicKey(algorithms);
+    }
+
     /**
      * Classifies a public key alone (no signature) into a quantum status; used for an endpoint's leaf key.
      * Certificates are classified with their signature through {@link QuantumClassifier}.
@@ -324,60 +394,15 @@ public class PqcReadinessService {
      * Harvest Now Decrypt Later attacks today, regardless of deprecation timeline.
      */
     public HndlRisk resolveHndlRisk(String keyUsage) {
-        if (keyUsage == null || keyUsage.isBlank()) return HndlRisk.UNKNOWN;
+        // No usage recorded, or an empty list (an IoT certificate without the extension, which X.509 leaves
+        // unrestricted): unknown, not signature-only.
+        if (keyUsage == null || keyUsage.replaceAll("[\\[\\]\\s]", "").isEmpty()) return HndlRisk.UNKNOWN;
         String ku = keyUsage.toUpperCase();
         if (ku.contains("KEYENCIPHERMENT") || ku.contains("KEY_ENCIPHERMENT")
                 || ku.contains("KEYAGREEMENT") || ku.contains("KEY_AGREEMENT")) {
             return HndlRisk.HIGH;
         }
         return HndlRisk.LOW;
-    }
-
-    private String remediationAdvice(Classification result, HndlRisk hndlRisk) {
-        String hndlNote = hndlRisk == HndlRisk.HIGH
-                ? " This certificate is used for key exchange and is vulnerable to Harvest Now Decrypt Later (HNDL) attacks today — treat as high priority."
-                : "";
-        TransitionSchedule schedule = classifier.schedule();
-
-        return switch (result.status()) {
-            case PQC_COMPLIANT ->
-                    "No action required. Certificate uses a NIST-approved post-quantum algorithm (FIPS 203/204/205 or SP 800-208).";
-            case HYBRID_COMPOSITE ->
-                    "Certificate uses a composite of ML-DSA and a classical algorithm. It stays secure while either part "
-                    + "holds; plan a pure ML-DSA certificate once your clients support it.";
-            case PQC_DRAFT ->
-                    "Certificate uses FN-DSA (Falcon), whose standard FIPS 206 is not final, so it is not NIST-approved yet. "
-                    + "Use ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for certificates that must be compliant.";
-            case DISALLOWED_NOW -> switch (result.finding()) {
-                case WEAK_HASH -> "The issuer signed this certificate with MD5 or SHA-1, which NIST already disallows "
-                        + "for signatures (SP 800-131A). Reissue it now." + hndlNote;
-                case DSA -> "DSA is no longer approved for signing (FIPS 186-5). Reissue the certificate now with "
-                        + "ML-DSA, or ECDSA P-256 or RSA-3072 until you can." + hndlNote;
-                default -> "The key is below 112 bits of security (for example RSA under 2048 bits), which NIST already "
-                        + "disallows (SP 800-131A). Reissue the certificate now." + hndlNote;
-            };
-            case DEPRECATED_2030 -> deprecatedAdvice(result.finding(), schedule) + hndlNote;
-            case DISALLOWED_2035 ->
-                    "Algorithm is disallowed by NIST after " + schedule.disallowedAfterYear() + " (" + schedule.reference()
-                    + "). Plan migration to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205)." + hndlNote;
-            case UNKNOWN ->
-                    "Algorithm data not available — certificate was likely issued before cryptographic metadata collection was enabled. "
-                    + "Reissue the certificate to populate algorithm details.";
-        };
-    }
-
-    private static String deprecatedAdvice(Finding finding, TransitionSchedule schedule) {
-        String timeline = "deprecated by NIST after " + schedule.deprecatedAfterYear() + " and disallowed after "
-                + schedule.disallowedAfterYear() + " (" + schedule.reference() + ")";
-        return switch (finding) {
-            case CLASSICAL_SIGNATURE -> "The key is post-quantum, but the issuer signed the certificate with a "
-                    + "quantum-vulnerable algorithm, " + timeline + ". Reissue it from a CA that signs with ML-DSA.";
-            case KEY_SIZE_UNKNOWN -> "Algorithm is " + timeline + ". Its key size is not recorded: if it is below "
-                    + "2048 bits (RSA) or 224 bits (EC) it is already disallowed. Plan migration to ML-DSA (FIPS 204) "
-                    + "or SLH-DSA (FIPS 205) before " + schedule.deprecatedAfterYear() + ".";
-            default -> "Algorithm is " + timeline + ", whatever its key size. Plan migration to ML-DSA (FIPS 204) "
-                    + "or SLH-DSA (FIPS 205) before " + schedule.deprecatedAfterYear() + ".";
-        };
     }
 
     private String resolveDisplayName(PqcCertificateRow row) {

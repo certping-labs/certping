@@ -5,17 +5,21 @@ package com.certmanagement.iot.certificate;
 
 import com.certmanagement.iot.alert.OrganizationCount;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
+import org.hibernate.jpa.HibernateHints;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 public interface IotDeviceCertificateRepository extends JpaRepository<IotDeviceCertificate, Long> {
 
@@ -313,4 +317,99 @@ public interface IotDeviceCertificateRepository extends JpaRepository<IotDeviceC
             @Param("renewalState") String renewalState,
             @Param("search") String search,
             Pageable pageable);
+
+    // ── PQC readiness and CBOM ───────────────────────────────────────────
+
+    /** The algorithm columns the PQC classifier reads from an IoT device certificate. */
+    interface PqcIotAlgorithmColumns {
+        String getPublicKeyAlgorithm();
+        Integer getKeySize();
+        /** The curve name or OID the ingestion stored. */
+        String getPublicKeyCurve();
+        String getSignatureAlgorithm();
+        String getSignatureAlgorithmOid();
+    }
+
+    interface PqcIotAlgorithmCount extends PqcIotAlgorithmColumns {
+        /** The key usage list as JSON text, for example ["digitalSignature","keyEncipherment"]. */
+        String getKeyUsage();
+        long getCount();
+    }
+
+    interface PqcIotRow extends PqcIotAlgorithmColumns {
+        String getCertificateXref();
+        String getCommonName();
+        String getSubjectDn();
+        String getKeyUsage();
+    }
+
+    /** Everything a CBOM component is built from, for one IoT device certificate. */
+    interface CbomIotRow extends PqcIotRow {
+        String getIssuerDn();
+        String getSerialNumber();
+        String getFingerprintSha256();
+        OffsetDateTime getValidFrom();
+        OffsetDateTime getValidTo();
+        String getCaProvider();
+        String getExtendedKeyUsage();
+        String getSubjectKeyIdentifier();
+        String getAuthorityKeyIdentifier();
+    }
+
+    /**
+     * The IoT certificates PQC readiness and the CBOM cover: issued end-entity certificates (not a CA's) that no
+     * newer issuance for the same device and profile replaced. Revoked ones are left out; expired ones stay, as
+     * the current certificate of a managed domain does.
+     */
+    String PQC_IOT_ELIGIBLE = """
+            c.organizationId = :organizationId
+              AND c.status IN ('ISSUED', 'ISSUED_PENDING_NOTIFICATION')
+              AND c.certificateAuthority = false
+              AND c.renewalState <> 'RENEWED'
+            """;
+
+    /**
+     * The classifier's key of an IoT certificate: its algorithm columns joined by '|', nulls as empty strings.
+     * {@code PqcReadinessService.iotKey} builds the same string in Java.
+     */
+    String PQC_IOT_KEY = "CONCAT(COALESCE(c.publicKeyAlgorithm, ''), '|', COALESCE(CAST(c.keySize AS String), ''), "
+            + "'|', COALESCE(c.publicKeyCurve, ''), '|', COALESCE(c.signatureAlgorithm, ''), '|', "
+            + "COALESCE(c.signatureAlgorithmOid, ''))";
+
+    String PQC_IOT_COLUMNS = "c.publicKeyAlgorithm AS publicKeyAlgorithm, c.keySize AS keySize, "
+            + "c.publicKeyCurve AS publicKeyCurve, c.signatureAlgorithm AS signatureAlgorithm, "
+            + "c.signatureAlgorithmOid AS signatureAlgorithmOid, CAST(c.keyUsageJson AS String) AS keyUsage";
+
+    @Query("SELECT " + PQC_IOT_COLUMNS + ", COUNT(c) AS count FROM IotDeviceCertificate c WHERE " + PQC_IOT_ELIGIBLE
+            + " GROUP BY c.publicKeyAlgorithm, c.keySize, c.publicKeyCurve, c.signatureAlgorithm, "
+            + "c.signatureAlgorithmOid, CAST(c.keyUsageJson AS String)")
+    List<PqcIotAlgorithmCount> countPqcAlgorithmsByOrganizationId(@Param("organizationId") Long organizationId);
+
+    /** {@code algorithmKeys} (nullable) restricts to rows whose {@link #PQC_IOT_KEY} is in the collection. */
+    @Query("SELECT c.certificateXref AS certificateXref, c.commonName AS commonName, c.subjectDn AS subjectDn, "
+            + PQC_IOT_COLUMNS + " FROM IotDeviceCertificate c WHERE " + PQC_IOT_ELIGIBLE
+            + " AND (:algorithmKeys IS NULL OR " + PQC_IOT_KEY + " IN :algorithmKeys)")
+    List<PqcIotRow> findPqcRowsByOrganizationId(
+            @Param("organizationId") Long organizationId,
+            @Param("algorithmKeys") Collection<String> algorithmKeys,
+            Pageable pageable);
+
+    @Query("SELECT COUNT(c) FROM IotDeviceCertificate c WHERE " + PQC_IOT_ELIGIBLE
+            + " AND (:algorithmKeys IS NULL OR " + PQC_IOT_KEY + " IN :algorithmKeys)")
+    long countPqcRowsByOrganizationId(
+            @Param("organizationId") Long organizationId,
+            @Param("algorithmKeys") Collection<String> algorithmKeys);
+
+    /**
+     * Scrolls the IoT certificates PQC readiness counts, for the CBOM. Must be consumed inside a read-only
+     * transaction and closed.
+     */
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "500"))
+    @Query("SELECT c.certificateXref AS certificateXref, c.commonName AS commonName, c.subjectDn AS subjectDn, "
+            + PQC_IOT_COLUMNS + ", c.issuerDn AS issuerDn, c.serialNumber AS serialNumber, "
+            + "c.fingerprintSha256 AS fingerprintSha256, c.validFrom AS validFrom, c.validTo AS validTo, "
+            + "c.caProvider AS caProvider, CAST(c.extendedKeyUsageOidsJson AS String) AS extendedKeyUsage, "
+            + "c.subjectKeyIdentifier AS subjectKeyIdentifier, c.authorityKeyIdentifier AS authorityKeyIdentifier "
+            + "FROM IotDeviceCertificate c WHERE " + PQC_IOT_ELIGIBLE + " ORDER BY c.id")
+    Stream<CbomIotRow> streamCbomRowsByOrganizationId(@Param("organizationId") Long organizationId);
 }

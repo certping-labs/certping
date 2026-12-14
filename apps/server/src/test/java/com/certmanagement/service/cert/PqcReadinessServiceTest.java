@@ -7,12 +7,18 @@ import com.certmanagement.dto.pqc.PqcReadinessReport;
 import com.certmanagement.dto.pqc.PqcReadinessReport.CertDetail;
 import com.certmanagement.dto.pqc.PqcReadinessReport.HndlRisk;
 import com.certmanagement.dto.pqc.PqcReadinessReport.QuantumStatus;
+import com.certmanagement.dto.pqc.PqcReadinessReport.ActionKind;
+import com.certmanagement.dto.pqc.PqcReadinessReport.Priority;
+import com.certmanagement.iot.certificate.IotDeviceCertificateRepository;
+import com.certmanagement.iot.certificate.IotDeviceCertificateRepository.PqcIotAlgorithmCount;
+import com.certmanagement.iot.certificate.IotDeviceCertificateRepository.PqcIotRow;
 import com.certmanagement.repository.CertificateRepository;
 import com.certmanagement.repository.CertificateRepository.PqcAlgorithmCount;
 import com.certmanagement.repository.CertificateRepository.PqcCertificateRow;
 import com.certmanagement.repository.DiscoveredCertRepository;
 import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredAlgorithmCount;
 import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredRow;
+import com.certmanagement.service.cbom.InventoryAlgorithms;
 import com.certmanagement.service.cbom.PqcReadinessService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,7 +33,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
+import java.io.StringWriter;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -46,6 +54,9 @@ class PqcReadinessServiceTest {
 
     @Mock
     private DiscoveredCertRepository discoveredCertRepository;
+
+    @Mock
+    private IotDeviceCertificateRepository iotCertificateRepository;
 
     @InjectMocks
     private PqcReadinessService pqcReadinessService;
@@ -129,6 +140,9 @@ class PqcReadinessServiceTest {
         "digitalSignature,             LOW",
         "contentCommitment,            LOW",
         "digitalSignature keyEncipherment, HIGH",
+        "'[]',                         UNKNOWN",
+        "'[ ]',                        UNKNOWN",
+        "'[\"digitalSignature\"]',     LOW",
     })
     void resolveHndlRisk_fromKeyUsageString(String keyUsage, HndlRisk expected) {
         assertThat(pqcReadinessService.resolveHndlRisk(keyUsage)).isEqualTo(expected);
@@ -313,8 +327,8 @@ class PqcReadinessServiceTest {
         "Ed25519,       Ed25519, ,     ",
     })
     void parseDiscoveredKey_readsEveryDiscoveryFormat(String raw, String algorithm, Integer keySize, String curve) {
-        assertThat(PqcReadinessService.parseDiscoveredKey(raw))
-                .isEqualTo(new PqcReadinessService.KeyParts(algorithm, keySize, curve));
+        assertThat(InventoryAlgorithms.parseDiscoveredKey(raw))
+                .isEqualTo(new InventoryAlgorithms.KeyParts(algorithm, keySize, curve));
     }
 
     @Test
@@ -456,6 +470,154 @@ class PqcReadinessServiceTest {
     }
 
     // -------------------------------------------------------------------------
+    // IoT device certificates
+    // -------------------------------------------------------------------------
+
+    @Test
+    void summary_addsIotDeviceCertificatesToTheManagedAndDiscoveredOnes() {
+        when(certificateRepository.countPqcAlgorithmsByOrganizationId(1L))
+                .thenReturn(List.of(count("RSA", 2048, null, "digitalSignature", 2)));
+        when(discoveredCertRepository.countPqcAlgorithmsByOrganizationId(1L))
+                .thenReturn(List.of(discoveredCount("EC-256", null, 1)));
+        when(iotCertificateRepository.countPqcAlgorithmsByOrganizationId(1L)).thenReturn(List.of(
+                new Iot("RSA", 2048, null, "SHA256withRSA", "1.2.840.113549.1.1.11",
+                        "[\"digitalSignature\",\"keyEncipherment\"]", 3, null, null, null),
+                new Iot("RSA", 1024, null, "SHA1withRSA", null, "[]", 1, null, null, null)));
+
+        PqcReadinessReport report = pqcReadinessService.summary(1L);
+
+        assertThat(report.summary().total()).isEqualTo(7);
+        assertThat(report.summary().deprecated2030()).isEqualTo(6);
+        assertThat(report.summary().disallowedNow()).isEqualTo(1);
+        assertThat(report.summary().highHndlRisk()).as("IoT key usage is a JSON list").isEqualTo(3);
+    }
+
+    @Test
+    void certificates_listIotDeviceCertificatesAfterTheDiscoveredOnes() {
+        Pageable page = PageRequest.of(0, 4);
+        when(certificateRepository.findPqcRowsByOrganizationId(1L, null, page)).thenReturn(new PageImpl<>(
+                List.of(row("m1", null, "m1.example.com", null, "RSA", 2048, null, null)), page, 1));
+        when(discoveredCertRepository.countPqcRowsByOrganizationId(1L, null)).thenReturn(1L);
+        when(discoveredCertRepository.findPqcRowsByOrganizationId(eq(1L), isNull(), any()))
+                .thenReturn(List.of(discoveredRow("k8s/d1", "d1.example.com", null, "EC-256")));
+        when(iotCertificateRepository.countPqcRowsByOrganizationId(1L, null)).thenReturn(2L);
+        when(iotCertificateRepository.findPqcRowsByOrganizationId(1L, null, PageRequest.of(0, 2, Sort.by("id"))))
+                .thenReturn(List.of(new Iot("EC", 256, "secp256r1", "SHA256withECDSA", null, "[\"digitalSignature\"]",
+                        1, "iot-1", null, "CN=sensor-17, O=Plant"), iotRow("iot-2")));
+
+        Page<CertDetail> details = pqcReadinessService.certificates(1L, null, page);
+
+        assertThat(details.getTotalElements()).isEqualTo(4);
+        assertThat(details.getContent()).extracting(CertDetail::certificateXref, CertDetail::commonName,
+                        CertDetail::source, CertDetail::quantumStatus)
+                .containsExactly(tuple("m1", "m1.example.com", "MANAGED", QuantumStatus.DEPRECATED_2030),
+                        tuple("k8s/d1", "d1.example.com", "DISCOVERED", QuantumStatus.DEPRECATED_2030),
+                        tuple("iot-1", "sensor-17", "IOT", QuantumStatus.DEPRECATED_2030),
+                        tuple("iot-2", "sensor-iot-2", "IOT", QuantumStatus.DEPRECATED_2030));
+        assertThat(details.getContent().get(2).curve()).isEqualTo("secp256r1");
+    }
+
+    @Test
+    void certificates_pastTheDiscoveredRowsReadsIotFromTheRightOffset() {
+        Pageable page = PageRequest.of(1, 2);
+        when(certificateRepository.findPqcRowsByOrganizationId(1L, null, page))
+                .thenReturn(new PageImpl<>(List.of(), page, 1));
+        when(discoveredCertRepository.countPqcRowsByOrganizationId(1L, null)).thenReturn(1L);
+        when(iotCertificateRepository.countPqcRowsByOrganizationId(1L, null)).thenReturn(3L);
+        when(iotCertificateRepository.findPqcRowsByOrganizationId(1L, null, PageRequest.of(0, 2, Sort.by("id"))))
+                .thenReturn(List.of(iotRow("i1"), iotRow("i2")));
+
+        Page<CertDetail> details = pqcReadinessService.certificates(1L, null, page);
+
+        assertThat(details.getTotalElements()).isEqualTo(5);
+        assertThat(details.getContent()).extracting(CertDetail::certificateXref, CertDetail::commonName,
+                        CertDetail::source)
+                .containsExactly(tuple("i1", "sensor-i1", "IOT"), tuple("i2", "sensor-i2", "IOT"));
+        verify(discoveredCertRepository, never()).findPqcRowsByOrganizationId(any(), any(), any());
+    }
+
+    @Test
+    void certificates_withStatusFilter_matchesIotRows() {
+        Pageable page = PageRequest.of(0, 15);
+        when(iotCertificateRepository.countPqcAlgorithmsByOrganizationId(1L)).thenReturn(List.of(
+                new Iot("RSA", 1024, null, "SHA256withRSA", null, "[]", 1, null, null, null),
+                new Iot("RSA", 2048, null, "SHA256withRSA", null, "[]", 4, null, null, null)));
+        when(iotCertificateRepository.countPqcRowsByOrganizationId(1L, List.of("RSA|1024||SHA256withRSA|")))
+                .thenReturn(1L);
+        when(iotCertificateRepository.findPqcRowsByOrganizationId(eq(1L), eq(List.of("RSA|1024||SHA256withRSA|")),
+                any())).thenReturn(List.of(iotRow("weak")));
+
+        Page<CertDetail> details = pqcReadinessService.certificates(1L, QuantumStatus.DISALLOWED_NOW, page);
+
+        assertThat(details.getContent()).extracting(CertDetail::certificateXref).containsExactly("weak");
+        verify(certificateRepository, never()).findPqcRowsByOrganizationId(any(), any(), any());
+    }
+
+    // -------------------------------------------------------------------------
+    // Per-certificate action, deadline and priority
+    // -------------------------------------------------------------------------
+
+    @Test
+    void certificates_aKeyExchangeCertificateGetsTheKeyExchangeFixAndASignatureOnlyOneTheSignatureFix() {
+        Pageable page = PageRequest.of(0, 2);
+        when(certificateRepository.findPqcRowsByOrganizationId(1L, null, page)).thenReturn(new PageImpl<>(List.of(
+                row("kex", null, "kex.example.com", "SHA256withRSA", "RSA", 2048, null,
+                        "digitalSignature, keyEncipherment"),
+                row("sig", null, "sig.example.com", "SHA256withECDSA", "EC", 256, "secp256r1",
+                        "digitalSignature"))));
+
+        List<CertDetail> details = pqcReadinessService.certificates(1L, null, page).getContent();
+
+        CertDetail keyExchange = details.get(0);
+        CertDetail signature = details.get(1);
+        assertThat(keyExchange.action().kind()).isEqualTo(ActionKind.MIGRATE_KEY_EXCHANGE);
+        assertThat(keyExchange.action().priority()).isEqualTo(Priority.HIGH);
+        assertThat(keyExchange.action().deadline()).isEqualTo("2030-12-31");
+        assertThat(keyExchange.action().federalDeadline()).isEqualTo("2030-12-31");
+        assertThat(keyExchange.action().federalReference()).contains("key establishment");
+        assertThat(keyExchange.remediationAdvice()).startsWith("Key-exchange fix.")
+                .contains("ML-KEM").contains("X25519MLKEM768").contains("Harvest Now Decrypt Later");
+
+        assertThat(signature.action().kind()).isEqualTo(ActionKind.MIGRATE_SIGNATURE);
+        assertThat(signature.action().priority()).isEqualTo(Priority.MEDIUM);
+        assertThat(signature.action().deadline()).isEqualTo("2030-12-31");
+        assertThat(signature.action().federalDeadline()).isEqualTo("2031-12-31");
+        assertThat(signature.remediationAdvice()).startsWith("Certificate signature fix.")
+                .contains("ML-DSA").doesNotContain("ML-KEM");
+        assertThat(signature.remediationAdvice()).isNotEqualTo(keyExchange.remediationAdvice());
+    }
+
+    @Test
+    void writeCsv_writesEveryRowOfTheListWithItsActionUnderTheHeader() throws Exception {
+        when(certificateRepository.findPqcRowsByOrganizationId(eq(1L), isNull(), any()))
+                .thenAnswer(call -> {
+                    Pageable asked = call.getArgument(2);
+                    return asked.getPageNumber() == 0
+                            ? new PageImpl<>(List.of(row("kex", null, "=cmd|' /C calc'!A0", "SHA256withRSA", "RSA",
+                                    2048, null, "keyEncipherment")), asked, 1)
+                            : new PageImpl<>(List.of(), asked, 1);
+                });
+        when(iotCertificateRepository.countPqcRowsByOrganizationId(1L, null)).thenReturn(1L);
+        when(iotCertificateRepository.findPqcRowsByOrganizationId(eq(1L), isNull(), any()))
+                .thenReturn(List.of(iotRow("i1")));
+        StringWriter out = new StringWriter();
+
+        AtomicLong announced = new AtomicLong(-1);
+
+        long written = pqcReadinessService.writeCsv(1L, out, announced::set);
+
+        List<String> lines = out.toString().lines().toList();
+        assertThat(written).isEqualTo(2);
+        assertThat(announced).hasValue(2);
+        assertThat(lines).hasSize(3);
+        assertThat(lines.get(0)).isEqualTo(String.join(",", PqcReadinessService.CSV_HEADER));
+        assertThat(lines.get(1)).startsWith("MANAGED,kex,'=cmd|' /C calc'!A0,DEPRECATED_2030,MIGRATE_KEY_EXCHANGE,"
+                + "HIGH,2030-12-31,");
+        assertThat(lines.get(2)).startsWith("IOT,i1,sensor-i1,DEPRECATED_2030,MIGRATE_SIGNATURE,MEDIUM,2030-12-31,");
+        assertThat(out.toString()).contains("\r\n");
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 
@@ -499,6 +661,28 @@ class PqcReadinessServiceTest {
         @Override public String getCertificateXref() { return certificateXref; }
         @Override public String getCommonName() { return commonName; }
         @Override public String getDomain() { return domain; }
+    }
+
+    private static PqcIotRow iotRow(String xref) {
+        return new Iot("RSA", 2048, null, "SHA256withRSA", "1.2.840.113549.1.1.11", "[\"digitalSignature\"]", 1,
+                xref, "sensor-" + xref, null);
+    }
+
+    /** An IoT row as the repository projects it. */
+    record Iot(String publicKeyAlgorithm, Integer keySize, String publicKeyCurve, String signatureAlgorithm,
+               String signatureAlgorithmOid, String keyUsage, long count, String certificateXref,
+               String commonName, String subjectDn)
+            implements PqcIotAlgorithmCount, PqcIotRow {
+        @Override public String getPublicKeyAlgorithm() { return publicKeyAlgorithm; }
+        @Override public Integer getKeySize() { return keySize; }
+        @Override public String getPublicKeyCurve() { return publicKeyCurve; }
+        @Override public String getSignatureAlgorithm() { return signatureAlgorithm; }
+        @Override public String getSignatureAlgorithmOid() { return signatureAlgorithmOid; }
+        @Override public String getKeyUsage() { return keyUsage; }
+        @Override public long getCount() { return count; }
+        @Override public String getCertificateXref() { return certificateXref; }
+        @Override public String getCommonName() { return commonName; }
+        @Override public String getSubjectDn() { return subjectDn; }
     }
 
     /** A discovered row as the repository projects it. */

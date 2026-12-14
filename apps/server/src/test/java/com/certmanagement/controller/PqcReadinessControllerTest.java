@@ -54,7 +54,7 @@ class PqcReadinessControllerTest {
                         "RSA", 2048, null, QuantumStatus.DEPRECATED_2030, 2030, 2035, 2)));
         when(pqcReadinessService.summary(ORG_ID)).thenReturn(report);
 
-        ResponseEntity<PqcReadinessReport> response = pqcReadinessController.getPqcReadiness();
+        ResponseEntity<PqcReadinessReport> response = pqcReadinessController.getPqcReadiness(null);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isSameAs(report);
@@ -69,7 +69,7 @@ class PqcReadinessControllerTest {
                 new PqcReadinessReport.Summary(0, 0, 0, 0, 0, 0, 0, 0, 0), List.of());
         when(pqcReadinessService.summary(ORG_ID)).thenReturn(emptyReport);
 
-        ResponseEntity<PqcReadinessReport> response = pqcReadinessController.getPqcReadiness();
+        ResponseEntity<PqcReadinessReport> response = pqcReadinessController.getPqcReadiness(null);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody().summary().total()).isZero();
@@ -83,7 +83,9 @@ class PqcReadinessControllerTest {
                 "cert-123", "example.com", "SHA256withRSA", "RSA", 2048, null,
                 QuantumStatus.DEPRECATED_2030, HndlRisk.HIGH,
                 2030, 2035, "NIST IR 8547 (Nov 2024)",
-                "Plan migration to ML-DSA before 2030.", "MANAGED");
+                "Plan migration to ML-DSA before 2030.", "MANAGED",
+                new PqcReadinessReport.Action(PqcReadinessReport.ActionKind.MIGRATE_KEY_EXCHANGE,
+                        PqcReadinessReport.Priority.HIGH, "2030-12-31", "NIST IR 8547", "2030-12-31", "OMB M-26-15"));
         Page<CertDetail> page = new PageImpl<>(List.of(detail), pageable, 16);
         when(pqcReadinessService.certificates(ORG_ID, QuantumStatus.DEPRECATED_2030, pageable)).thenReturn(page);
 
