@@ -41,8 +41,9 @@ ready for post-quantum cryptography:
 4. **Alert** you by email, Slack, Microsoft Teams, PagerDuty or ServiceNow when something needs
    attention.
 5. **Plan for post-quantum cryptography.** The PQC readiness report checks the key and signature
-   algorithm of every certificate against the NIST IR 8547 deadlines (deprecated after 2030,
-   disallowed after 2035), flags certificates at risk of "harvest now, decrypt later", and exports
+   algorithm of every certificate against the final NIST IR 8547 deadlines (classical algorithms
+   deprecated after 2030 and disallowed after 2035; RSA under 2048 bits, DSA and SHA-1 signatures
+   already disallowed), flags certificates at risk of "harvest now, decrypt later", and exports
    your whole inventory as a CycloneDX CBOM (cryptographic bill of materials).
 
 CertPing is not a certificate authority. You keep the CAs you use today, and CertPing manages

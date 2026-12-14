@@ -221,7 +221,7 @@ class EndpointTlsPostgresTest {
         assertThat(last.tls13Only()).isTrue();
         assertThat(last.keyExchange()).isEqualTo("X25519MLKEM768");
         assertThat(last.postQuantumKeyExchange()).isTrue();
-        assertThat(last.certificate().quantumStatus().name()).isEqualTo("DISALLOWED_2035");
+        assertThat(last.certificate().quantumStatus().name()).isEqualTo("DEPRECATED_2030");
         assertThat(last.certificate().cnsa10Interim()).isTrue();
         assertThat(last.certificate().note()).startsWith("Approved for now under NSA's interim CNSA 1.0");
         assertThat(last.score()).isEqualTo(95);
@@ -233,7 +233,7 @@ class EndpointTlsPostgresTest {
         Detail detail = service.detail(org, target.endpointXref());
         assertThat(detail.checks()).hasSize(14);
         assertThat(detail.certificates()).hasSize(1);
-        assertThat(detail.certificates().get(0).path("quantumStatus").asString()).isEqualTo("DISALLOWED_2035");
+        assertThat(detail.certificates().get(0).path("quantumStatus").asString()).isEqualTo("DEPRECATED_2030");
         assertThat(detail.certificates().get(0).path("issuer").asString()).isEqualTo("CN=E7,O=Let's Encrypt,C=US");
         assertThat(detail.history()).hasSize(1);
         assertThat(jdbc.queryForObject("SELECT cert.value->>'serialHex' FROM endpoint_tls_check c "

@@ -51,80 +51,68 @@ class PqcReadinessServiceTest {
     private PqcReadinessService pqcReadinessService;
 
     // -------------------------------------------------------------------------
-    // classify() — NIST IR 8547 aligned quantum status
+    // classify() — a key alone, as endpoint checks use it (full table: QuantumClassifierTest)
     // -------------------------------------------------------------------------
 
     @ParameterizedTest(name = "RSA keySize={0} → {1}")
     @CsvSource({
-        "1024, DEPRECATED_2030",
+        "1024, DISALLOWED_NOW",
         "2048, DEPRECATED_2030",
-        "3072, DISALLOWED_2035",
-        "4096, DISALLOWED_2035",
+        "3072, DEPRECATED_2030",
+        "4096, DEPRECATED_2030",
     })
     void classify_rsa_byKeySize(int keySize, QuantumStatus expected) {
         assertThat(pqcReadinessService.classify("RSA", keySize, null)).isEqualTo(expected);
     }
 
     @Test
-    void classify_rsa_nullKeySize_isDeprecated2030() {
-        // null keySize defaults to < 3072 path → DEPRECATED_2030
+    void classify_rsa_nullKeySize_isDeprecatedButNotCountedAs2048() {
         assertThat(pqcReadinessService.classify("RSA", null, null)).isEqualTo(QuantumStatus.DEPRECATED_2030);
     }
 
     @ParameterizedTest(name = "EC keySize={0} curve={1} → {2}")
     @CsvSource({
-        "256,  prime256v1, DISALLOWED_2035",
-        "384,  secp384r1,  DISALLOWED_2035",
-        "521,  secp521r1,  DISALLOWED_2035",
+        "256,  prime256v1, DEPRECATED_2030",
+        "384,  secp384r1,  DEPRECATED_2030",
+        "521,  secp521r1,  DEPRECATED_2030",
         "224,  secp224r1,  DEPRECATED_2030",
-        ",     secp384r1,  DISALLOWED_2035",
-        ",     prime256v1, DISALLOWED_2035",
-        ",     secp224r1,  DEPRECATED_2030",
-        ",     ,           DISALLOWED_2035",
+        ",     secp384r1,  DEPRECATED_2030",
+        ",     P-384,      DEPRECATED_2030",
+        ",     1.3.132.0.34, DEPRECATED_2030",
+        ",     secp192r1,  DISALLOWED_NOW",
+        "192,  ,           DISALLOWED_NOW",
+        ",     ,           DEPRECATED_2030",
     })
     void classify_ec_byCurve(Integer keySize, String curve, QuantumStatus expected) {
         assertThat(pqcReadinessService.classify("EC", keySize, curve)).isEqualTo(expected);
     }
 
-    @ParameterizedTest(name = "PQC algo={0} → PQC_COMPLIANT")
+    @ParameterizedTest(name = "algo={0} → {1}")
     @CsvSource({
-        "ML-DSA",
-        "ML-DSA-44",
-        "ML-DSA-65",
-        "ML-DSA-87",
-        "DILITHIUM",
-        "ML-KEM",
-        "KYBER",
-        "SLH-DSA",
-        "SLHDSA",
-        "SPHINCS+",
-        "FALCON",
-        "FN-DSA",
-        "LMS",
-        "XMSS",
+        "ML-DSA,     PQC_COMPLIANT",
+        "ML-DSA-44,  PQC_COMPLIANT",
+        "ML-DSA-65,  PQC_COMPLIANT",
+        "ML-DSA-87,  PQC_COMPLIANT",
+        "ML-KEM,     PQC_COMPLIANT",
+        "SLH-DSA,    PQC_COMPLIANT",
+        "LMS,        PQC_COMPLIANT",
+        "XMSS,       PQC_COMPLIANT",
+        "FALCON,     PQC_DRAFT",
+        "FN-DSA,     PQC_DRAFT",
+        "HELMS,      UNKNOWN",
+        "ED25519,    DEPRECATED_2030",
+        "ED448,      DEPRECATED_2030",
+        "X25519,     DEPRECATED_2030",
+        "RSASSA-PSS, DEPRECATED_2030",
+        "DSA,        DISALLOWED_NOW",
     })
-    void classify_pqcAlgorithms_arePqcCompliant(String algo) {
-        assertThat(pqcReadinessService.classify(algo, null, null)).isEqualTo(QuantumStatus.PQC_COMPLIANT);
+    void classify_byName(String algo, QuantumStatus expected) {
+        assertThat(pqcReadinessService.classify(algo, null, null)).isEqualTo(expected);
     }
 
     @Test
     void classify_nullAlgorithm_isUnknown() {
         assertThat(pqcReadinessService.classify(null, 2048, null)).isEqualTo(QuantumStatus.UNKNOWN);
-    }
-
-    @Test
-    void classify_ed25519_isDisallowed2035() {
-        assertThat(pqcReadinessService.classify("ED25519", null, null)).isEqualTo(QuantumStatus.DISALLOWED_2035);
-    }
-
-    @Test
-    void classify_ed448_isDisallowed2035() {
-        assertThat(pqcReadinessService.classify("ED448", null, null)).isEqualTo(QuantumStatus.DISALLOWED_2035);
-    }
-
-    @Test
-    void classify_dsa_isDeprecated2030() {
-        assertThat(pqcReadinessService.classify("DSA", 1024, null)).isEqualTo(QuantumStatus.DEPRECATED_2030);
     }
 
     // -------------------------------------------------------------------------
@@ -171,8 +159,8 @@ class PqcReadinessServiceTest {
         PqcReadinessReport report = pqcReadinessService.summary(1L);
 
         assertThat(report.summary().total()).isEqualTo(10);
-        assertThat(report.summary().deprecated2030()).isEqualTo(3);
-        assertThat(report.summary().disallowed2035()).isEqualTo(2);
+        assertThat(report.summary().deprecated2030()).isEqualTo(5);
+        assertThat(report.summary().disallowed2035()).isZero();
         assertThat(report.summary().pqcCompliant()).isEqualTo(1);
         assertThat(report.summary().unknown()).isEqualTo(4);
         assertThat(report.summary().highHndlRisk()).isZero();
@@ -207,8 +195,8 @@ class PqcReadinessServiceTest {
         assertThat(groups.get(0).deprecationYear()).isEqualTo(2030);
         assertThat(groups.get(0).disallowedYear()).isEqualTo(2035);
         assertThat(groups.get(1).curve()).isEqualTo("prime256v1");
-        assertThat(groups.get(1).quantumStatus()).isEqualTo(QuantumStatus.DISALLOWED_2035);
-        assertThat(groups.get(1).deprecationYear()).isNull();
+        assertThat(groups.get(1).quantumStatus()).isEqualTo(QuantumStatus.DEPRECATED_2030);
+        assertThat(groups.get(1).deprecationYear()).isEqualTo(2030);
     }
 
     @Test
@@ -276,7 +264,8 @@ class PqcReadinessServiceTest {
                 count("EC", 224, "secp224r1", null, 1),
                 count("EC", 384, "secp384r1", null, 1),
                 count(null, null, null, null, 1)));
-        when(certificateRepository.findPqcRowsByOrganizationId(1L, List.of("RSA|2048|", "EC|224|secp224r1"), page))
+        when(certificateRepository.findPqcRowsByOrganizationId(1L,
+                List.of("RSA|2048|||||||", "EC|224|secp224r1||||||", "EC|384|secp384r1||||||"), page))
                 .thenReturn(new PageImpl<>(List.of(
                         row("cert-1", null, "a.example.com", "SHA256withRSA", "RSA", 2048, null, null))));
 
@@ -291,11 +280,11 @@ class PqcReadinessServiceTest {
         when(certificateRepository.countPqcAlgorithmsByOrganizationId(1L)).thenReturn(List.of(
                 count("RSA", 2048, null, null, 5),
                 count(null, null, null, null, 1)));
-        when(certificateRepository.findPqcRowsByOrganizationId(1L, List.of("||"), page)).thenReturn(Page.empty(page));
+        when(certificateRepository.findPqcRowsByOrganizationId(1L, List.of("||||||||"), page)).thenReturn(Page.empty(page));
 
         pqcReadinessService.certificates(1L, QuantumStatus.UNKNOWN, page);
 
-        verify(certificateRepository).findPqcRowsByOrganizationId(1L, List.of("||"), page);
+        verify(certificateRepository).findPqcRowsByOrganizationId(1L, List.of("||||||||"), page);
     }
 
     @Test
@@ -340,8 +329,8 @@ class PqcReadinessServiceTest {
         PqcReadinessReport report = pqcReadinessService.summary(1L);
 
         assertThat(report.summary().total()).isEqualTo(7);
-        assertThat(report.summary().disallowed2035()).isEqualTo(3);
-        assertThat(report.summary().deprecated2030()).isEqualTo(3);
+        assertThat(report.summary().disallowed2035()).isZero();
+        assertThat(report.summary().deprecated2030()).isEqualTo(6);
         assertThat(report.summary().unknown()).isEqualTo(1);
         assertThat(report.summary().highHndlRisk()).isEqualTo(1);
         assertThat(report.algorithms()).extracting(PqcReadinessReport.AlgorithmGroup::certificates)
@@ -367,7 +356,7 @@ class PqcReadinessServiceTest {
         CertDetail discovered = details.getContent().get(1);
         assertThat(discovered.publicKeyAlgorithm()).isEqualTo("EC");
         assertThat(discovered.keySize()).isEqualTo(256);
-        assertThat(discovered.quantumStatus()).isEqualTo(QuantumStatus.DISALLOWED_2035);
+        assertThat(discovered.quantumStatus()).isEqualTo(QuantumStatus.DEPRECATED_2030);
         verify(discoveredCertRepository).findPqcRowsByOrganizationId(1L, null,
                 PageRequest.of(0, 1, Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id"))));
     }
@@ -398,8 +387,8 @@ class PqcReadinessServiceTest {
                 discoveredCount("EC-256", null, 1),
                 discoveredCount("RSA_2048", null, 1),
                 discoveredCount(null, null, 1)));
-        when(discoveredCertRepository.countPqcRowsByOrganizationId(1L, List.of(""))).thenReturn(1L);
-        when(discoveredCertRepository.findPqcRowsByOrganizationId(eq(1L), eq(List.of("")), any()))
+        when(discoveredCertRepository.countPqcRowsByOrganizationId(1L, List.of("||||||"))).thenReturn(1L);
+        when(discoveredCertRepository.findPqcRowsByOrganizationId(eq(1L), eq(List.of("||||||")), any()))
                 .thenReturn(List.of(discoveredRow("kv/x", "x.example.com", null, null)));
 
         Page<CertDetail> details = pqcReadinessService.certificates(1L, QuantumStatus.UNKNOWN, page);
@@ -408,51 +397,126 @@ class PqcReadinessServiceTest {
         verify(certificateRepository, never()).findPqcRowsByOrganizationId(any(), any(), any());
     }
 
+    @Test
+    void summary_readsTheOidAndSignatureColumnsAgentsSendFromVersion2() {
+        when(certificateRepository.countPqcAlgorithmsByOrganizationId(1L)).thenReturn(List.of(
+                new Managed("ML-DSA", null, null, "2.16.840.1.101.3.4.3.18", "ML-DSA-65", null, "ML-DSA-65",
+                        "2.16.840.1.101.3.4.3.18", null, null, 2, null, null, null),
+                new Managed("RSA", 4096, null, "1.2.840.113549.1.1.1", null, null, "SHA1withRSA",
+                        "1.2.840.113549.1.1.5", "SHA-1", null, 1, null, null, null),
+                new Managed(null, null, null, "2.16.840.1.114027.80.9.1.8", null, null, null, null, null, null, 1,
+                        null, null, null),
+                new Managed("Falcon", null, null, "1.3.9999.3.11", null, null, null, null, null, null, 1,
+                        null, null, null)));
+        when(discoveredCertRepository.countPqcAlgorithmsByOrganizationId(1L)).thenReturn(List.of(
+                new Discovered("ML-DSA", "2.16.840.1.101.3.4.3.18", "ML-DSA-65", null, null, "ML-DSA-65", null,
+                        null, 3, null, null, null)));
+
+        PqcReadinessReport report = pqcReadinessService.summary(1L);
+
+        assertThat(report.summary().total()).isEqualTo(8);
+        assertThat(report.summary().pqcCompliant()).isEqualTo(5);
+        assertThat(report.summary().disallowedNow()).isEqualTo(1);
+        assertThat(report.summary().hybridComposite()).isEqualTo(1);
+        assertThat(report.summary().pqcDraft()).isEqualTo(1);
+        assertThat(report.algorithms())
+                .extracting(PqcReadinessReport.AlgorithmGroup::publicKeyAlgorithm,
+                        PqcReadinessReport.AlgorithmGroup::quantumStatus, PqcReadinessReport.AlgorithmGroup::certificates)
+                .containsExactly(
+                        tuple("ML-DSA-65", QuantumStatus.PQC_COMPLIANT, 5L),
+                        tuple("RSA", QuantumStatus.DISALLOWED_NOW, 1L),
+                        tuple("Composite ML-DSA-65", QuantumStatus.HYBRID_COMPOSITE, 1L),
+                        tuple("Falcon-512", QuantumStatus.PQC_DRAFT, 1L));
+    }
+
+    @Test
+    void certificates_explainAPostQuantumKeyUnderAClassicalSignature() {
+        Pageable page = PageRequest.of(0, 1);
+        when(certificateRepository.findPqcRowsByOrganizationId(1L, null, page)).thenReturn(new PageImpl<>(List.of(
+                new Managed("ML-DSA", null, null, "2.16.840.1.101.3.4.3.18", "ML-DSA-65", null, "SHA256withRSA",
+                        "1.2.840.113549.1.1.11", "SHA-256", "digitalSignature", 1, "cert-1", "a.example.com", null))));
+
+        CertDetail detail = pqcReadinessService.certificates(1L, null, page).getContent().get(0);
+
+        assertThat(detail.publicKeyAlgorithm()).isEqualTo("ML-DSA-65");
+        assertThat(detail.quantumStatus()).isEqualTo(QuantumStatus.DEPRECATED_2030);
+        assertThat(detail.remediationAdvice()).contains("issuer signed the certificate with a quantum-vulnerable");
+    }
+
+    @Test
+    void certificates_anRsaKeyOfUnknownSizeSaysItMayAlreadyBeDisallowed() {
+        Pageable page = PageRequest.of(0, 1);
+        when(certificateRepository.findPqcRowsByOrganizationId(1L, null, page)).thenReturn(new PageImpl<>(List.of(
+                row("cert-1", null, "a.example.com", "SHA256withRSA", "RSA", null, null, null))));
+
+        CertDetail detail = pqcReadinessService.certificates(1L, null, page).getContent().get(0);
+
+        assertThat(detail.quantumStatus()).isEqualTo(QuantumStatus.DEPRECATED_2030);
+        assertThat(detail.remediationAdvice()).contains("key size is not recorded");
+    }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 
     private static PqcDiscoveredAlgorithmCount discoveredCount(String keyAlgorithm, String keyUsage, long count) {
-        return new PqcDiscoveredAlgorithmCount() {
-            @Override public String getKeyAlgorithm() { return keyAlgorithm; }
-            @Override public String getKeyUsage() { return keyUsage; }
-            @Override public long getCount() { return count; }
-        };
+        return new Discovered(keyAlgorithm, null, null, null, null, null, null, keyUsage, count, null, null, null);
     }
 
     private static PqcDiscoveredRow discoveredRow(String resourceId, String domain, String subjectDn,
                                                   String keyAlgorithm) {
-        return new PqcDiscoveredRow() {
-            @Override public String getResourceId() { return resourceId; }
-            @Override public String getDomain() { return domain; }
-            @Override public String getSubjectDn() { return subjectDn; }
-            @Override public String getSignatureAlgorithm() { return null; }
-            @Override public String getKeyAlgorithm() { return keyAlgorithm; }
-            @Override public String getKeyUsage() { return null; }
-        };
+        return new Discovered(keyAlgorithm, null, null, null, null, null, null, null, 1, resourceId, domain, subjectDn);
     }
 
     private static PqcAlgorithmCount count(String algorithm, Integer keySize, String curve, String keyUsage, long count) {
-        return new PqcAlgorithmCount() {
-            @Override public String getPublicKeyAlgorithm() { return algorithm; }
-            @Override public Integer getKeySize() { return keySize; }
-            @Override public String getCurve() { return curve; }
-            @Override public String getKeyUsage() { return keyUsage; }
-            @Override public long getCount() { return count; }
-        };
+        return new Managed(algorithm, keySize, curve, null, null, null, null, null, null, keyUsage, count,
+                null, null, null);
     }
 
     private static PqcCertificateRow row(String xref, String commonName, String domain, String sigAlg,
                                          String pubKeyAlg, Integer keySize, String curve, String keyUsage) {
-        return new PqcCertificateRow() {
-            @Override public String getCertificateXref() { return xref; }
-            @Override public String getCommonName() { return commonName; }
-            @Override public String getDomain() { return domain; }
-            @Override public String getSignatureAlgorithm() { return sigAlg; }
-            @Override public String getPublicKeyAlgorithm() { return pubKeyAlg; }
-            @Override public Integer getKeySize() { return keySize; }
-            @Override public String getCurve() { return curve; }
-            @Override public String getKeyUsage() { return keyUsage; }
-        };
+        return new Managed(pubKeyAlg, keySize, curve, null, null, null, sigAlg, null, null, keyUsage, 1,
+                xref, commonName, domain);
+    }
+
+    /** A managed row as the repository projects it. */
+    record Managed(String publicKeyAlgorithm, Integer keySize, String curve, String publicKeyAlgorithmOid,
+                   String publicKeyParameterSet, String curveName, String signatureAlgorithm,
+                   String signatureAlgorithmOid, String signatureHash, String keyUsage, long count,
+                   String certificateXref, String commonName, String domain)
+            implements PqcAlgorithmCount, PqcCertificateRow {
+        @Override public String getPublicKeyAlgorithm() { return publicKeyAlgorithm; }
+        @Override public Integer getKeySize() { return keySize; }
+        @Override public String getCurve() { return curve; }
+        @Override public String getPublicKeyAlgorithmOid() { return publicKeyAlgorithmOid; }
+        @Override public String getPublicKeyParameterSet() { return publicKeyParameterSet; }
+        @Override public String getCurveName() { return curveName; }
+        @Override public String getSignatureAlgorithm() { return signatureAlgorithm; }
+        @Override public String getSignatureAlgorithmOid() { return signatureAlgorithmOid; }
+        @Override public String getSignatureHash() { return signatureHash; }
+        @Override public String getKeyUsage() { return keyUsage; }
+        @Override public long getCount() { return count; }
+        @Override public String getCertificateXref() { return certificateXref; }
+        @Override public String getCommonName() { return commonName; }
+        @Override public String getDomain() { return domain; }
+    }
+
+    /** A discovered row as the repository projects it. */
+    record Discovered(String keyAlgorithm, String publicKeyAlgorithmOid, String publicKeyParameterSet,
+                      String curveName, Integer keySize, String signatureAlgorithm, String signatureHash,
+                      String keyUsage, long count, String resourceId, String domain, String subjectDn)
+            implements PqcDiscoveredAlgorithmCount, PqcDiscoveredRow {
+        @Override public String getKeyAlgorithm() { return keyAlgorithm; }
+        @Override public String getPublicKeyAlgorithmOid() { return publicKeyAlgorithmOid; }
+        @Override public String getPublicKeyParameterSet() { return publicKeyParameterSet; }
+        @Override public String getCurveName() { return curveName; }
+        @Override public Integer getKeySize() { return keySize; }
+        @Override public String getSignatureAlgorithm() { return signatureAlgorithm; }
+        @Override public String getSignatureHash() { return signatureHash; }
+        @Override public String getKeyUsage() { return keyUsage; }
+        @Override public long getCount() { return count; }
+        @Override public String getResourceId() { return resourceId; }
+        @Override public String getDomain() { return domain; }
+        @Override public String getSubjectDn() { return subjectDn; }
     }
 }

@@ -8,19 +8,18 @@ import { cn } from "@/lib/utils";
 import type { PqcReadinessSummary, QuantumStatus } from "@/types/cbom-pqc";
 import { AlgorithmStatusDonut } from "./algorithm-status-donut";
 import { buildStatusBreakdown } from "./pqc-dashboard-model";
+import { PQC_STATUS_COLOR } from "./pqc-status";
 
-const STATUS_DOT: Record<QuantumStatus, string> = {
-  DEPRECATED_2030: "bg-warning",
-  DISALLOWED_2035: "bg-danger",
-  PQC_COMPLIANT: "bg-success",
-  UNKNOWN: "bg-muted-foreground",
-};
+const STATUS_DOT: Record<QuantumStatus, string> = PQC_STATUS_COLOR;
 
 const COMPACT_LABEL: Record<QuantumStatus, string> = {
   DEPRECATED_2030: "Deprecated",
   DISALLOWED_2035: "Disallowed",
   PQC_COMPLIANT: "PQC ready",
   UNKNOWN: "No data",
+  DISALLOWED_NOW: "Disallowed now",
+  HYBRID_COMPOSITE: "Hybrid",
+  PQC_DRAFT: "Draft PQC",
 };
 
 export function AlgorithmStatusCard({

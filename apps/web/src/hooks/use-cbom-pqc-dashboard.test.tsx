@@ -112,6 +112,9 @@ describe("CBOM and PQC dashboard queries", () => {
         disallowed2035: 0,
         unknown: 0,
         highHndlRisk: 0,
+        disallowedNow: 0,
+        hybridComposite: 0,
+        pqcDraft: 0,
       },
       algorithms: [],
     });

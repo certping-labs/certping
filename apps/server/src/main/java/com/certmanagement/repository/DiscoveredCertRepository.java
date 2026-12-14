@@ -31,20 +31,41 @@ public interface DiscoveredCertRepository
     long countByOrganizationId(Long organizationId);
 
     /** One row per distinct raw key algorithm and key usage among the discovered certs PQC readiness covers. */
-    interface PqcDiscoveredAlgorithmCount {
+    /** The algorithm columns the PQC classifier reads from a discovered cert. */
+    interface PqcDiscoveredAlgorithmColumns {
         String getKeyAlgorithm();
+        String getPublicKeyAlgorithmOid();
+        String getPublicKeyParameterSet();
+        String getCurveName();
+        Integer getKeySize();
+        String getSignatureAlgorithm();
+        String getSignatureHash();
+    }
+
+    interface PqcDiscoveredAlgorithmCount extends PqcDiscoveredAlgorithmColumns {
         String getKeyUsage();
         long getCount();
     }
 
-    interface PqcDiscoveredRow {
+    interface PqcDiscoveredRow extends PqcDiscoveredAlgorithmColumns {
         String getResourceId();
         String getDomain();
         String getSubjectDn();
-        String getSignatureAlgorithm();
-        String getKeyAlgorithm();
         String getKeyUsage();
     }
+
+    /**
+     * The classifier's key of a discovered cert: its algorithm columns joined by '|', nulls as empty strings.
+     * {@code PqcReadinessService.discoveredKey} builds the same string in Java.
+     */
+    String PQC_DISCOVERED_KEY = "CONCAT(COALESCE(d.keyAlgorithm, ''), '|', COALESCE(d.publicKeyAlgorithmOid, ''), '|', "
+            + "COALESCE(d.publicKeyParameterSet, ''), '|', COALESCE(d.curveName, ''), '|', "
+            + "COALESCE(CAST(d.keySize AS String), ''), '|', COALESCE(d.signatureAlgorithm, ''), '|', "
+            + "COALESCE(d.signatureHash, ''))";
+
+    String PQC_DISCOVERED_COLUMNS = "d.keyAlgorithm AS keyAlgorithm, d.publicKeyAlgorithmOid AS publicKeyAlgorithmOid, "
+            + "d.publicKeyParameterSet AS publicKeyParameterSet, d.curveName AS curveName, d.keySize AS keySize, "
+            + "d.signatureAlgorithm AS signatureAlgorithm, d.signatureHash AS signatureHash, d.keyUsage AS keyUsage";
 
     /*
      * The discovered certs PQC readiness covers: still present, not one CertPing manages (those are counted from
@@ -63,23 +84,24 @@ public interface DiscoveredCertRepository
                     AND o.id < d.id))
             """;
 
-    @Query("SELECT d.keyAlgorithm AS keyAlgorithm, d.keyUsage AS keyUsage, COUNT(d) AS count "
+    @Query("SELECT " + PQC_DISCOVERED_COLUMNS + ", COUNT(d) AS count "
             + "FROM DiscoveredCertEntity d WHERE " + PQC_ELIGIBLE
-            + " GROUP BY d.keyAlgorithm, d.keyUsage")
+            + " GROUP BY d.keyAlgorithm, d.publicKeyAlgorithmOid, d.publicKeyParameterSet, d.curveName, d.keySize, "
+            + "d.signatureAlgorithm, d.signatureHash, d.keyUsage")
     List<PqcDiscoveredAlgorithmCount> countPqcAlgorithmsByOrganizationId(@Param("organizationId") Long organizationId);
 
-    /** {@code keyAlgorithms} (nullable) restricts to these raw values, with an empty string standing for null. */
+    /** {@code keyAlgorithms} (nullable) restricts to rows whose {@link #PQC_DISCOVERED_KEY} is in the collection. */
     @Query("SELECT d.resourceId AS resourceId, d.domain AS domain, d.subjectDn AS subjectDn, "
-            + "d.signatureAlgorithm AS signatureAlgorithm, d.keyAlgorithm AS keyAlgorithm, d.keyUsage AS keyUsage "
+            + PQC_DISCOVERED_COLUMNS + " "
             + "FROM DiscoveredCertEntity d WHERE " + PQC_ELIGIBLE
-            + " AND (:keyAlgorithms IS NULL OR COALESCE(d.keyAlgorithm, '') IN :keyAlgorithms)")
+            + " AND (:keyAlgorithms IS NULL OR " + PQC_DISCOVERED_KEY + " IN :keyAlgorithms)")
     List<PqcDiscoveredRow> findPqcRowsByOrganizationId(
             @Param("organizationId") Long organizationId,
             @Param("keyAlgorithms") Collection<String> keyAlgorithms,
             Pageable pageable);
 
     @Query("SELECT COUNT(d) FROM DiscoveredCertEntity d WHERE " + PQC_ELIGIBLE
-            + " AND (:keyAlgorithms IS NULL OR COALESCE(d.keyAlgorithm, '') IN :keyAlgorithms)")
+            + " AND (:keyAlgorithms IS NULL OR " + PQC_DISCOVERED_KEY + " IN :keyAlgorithms)")
     long countPqcRowsByOrganizationId(
             @Param("organizationId") Long organizationId,
             @Param("keyAlgorithms") Collection<String> keyAlgorithms);

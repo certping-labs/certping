@@ -105,7 +105,7 @@ class EndpointTlsViews {
         QuantumStatus status = quantumStatus(leaf.getKeyAlgorithm(), leaf.getKeyBits(), leaf.getCurve());
         boolean cnsa = cnsa10Interim(leaf.getKeyAlgorithm(), leaf.getKeyBits(), leaf.getCurve());
         return new Certificate(leaf.getKeyAlgorithm(), leaf.getKeyBits(), leaf.getCurve(), result.getChainTrust(),
-                status, status == QuantumStatus.DEPRECATED_2030 || status == QuantumStatus.DISALLOWED_2035,
+                status, status.quantumVulnerable(),
                 cnsa, cnsa ? CNSA_NOTE : null);
     }
 

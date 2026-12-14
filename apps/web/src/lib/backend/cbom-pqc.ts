@@ -19,6 +19,10 @@ interface PqcReadinessApiSummary {
   disallowed2035: number;
   unknown: number;
   highHndlRisk: number;
+  /** Absent from servers that predate these statuses. */
+  disallowedNow?: number;
+  hybridComposite?: number;
+  pqcDraft?: number;
 }
 
 interface PqcReadinessApiCertificate {
@@ -67,6 +71,9 @@ export async function getPqcReadinessReport(): Promise<PqcReadinessReport> {
       disallowed2035: response.data.summary.disallowed2035,
       unknown: response.data.summary.unknown,
       highHndlRisk: response.data.summary.highHndlRisk,
+      disallowedNow: response.data.summary.disallowedNow ?? 0,
+      hybridComposite: response.data.summary.hybridComposite ?? 0,
+      pqcDraft: response.data.summary.pqcDraft ?? 0,
     },
     algorithms: response.data.algorithms,
   };

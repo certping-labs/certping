@@ -93,6 +93,9 @@ describe("PQC dashboard model", () => {
       disallowed2035: 2,
       unknown: 1,
       highHndlRisk: 2,
+      disallowedNow: 0,
+      hybridComposite: 0,
+      pqcDraft: 0,
     };
 
     expect(buildStatusBreakdown(summary)).toEqual(
@@ -103,5 +106,60 @@ describe("PQC dashboard model", () => {
     expect(
       buildStatusBreakdown(undefined).every((item) => item.percentage === 0),
     ).toBe(true);
+  });
+
+  it("adds the final IR 8547 statuses to the breakdown only when certificates have them", () => {
+    const summary = {
+      totalCertificates: 10,
+      pqcCompliant: 4,
+      deprecated2030: 3,
+      disallowed2035: 0,
+      unknown: 0,
+      highHndlRisk: 3,
+      disallowedNow: 2,
+      hybridComposite: 0,
+      pqcDraft: 1,
+    };
+
+    expect(buildStatusBreakdown(summary).map((item) => item.status)).toEqual([
+      "PQC_COMPLIANT",
+      "DEPRECATED_2030",
+      "DISALLOWED_2035",
+      "UNKNOWN",
+      "DISALLOWED_NOW",
+      "PQC_DRAFT",
+    ]);
+    expect(buildStatusBreakdown(summary)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Disallowed now", percentage: 20 }),
+      ]),
+    );
+  });
+
+  it("keeps the worst status when one algorithm has a disallowed-now certificate", () => {
+    const groups = buildAlgorithmGroups([
+      {
+        publicKeyAlgorithm: "RSA",
+        keySize: 2048,
+        curve: null,
+        quantumStatus: "DEPRECATED_2030",
+        deprecationYear: 2030,
+        disallowedYear: 2035,
+        certificates: 3,
+      },
+      {
+        publicKeyAlgorithm: "RSA",
+        keySize: 1024,
+        curve: null,
+        quantumStatus: "DISALLOWED_NOW",
+        deprecationYear: null,
+        disallowedYear: null,
+        certificates: 1,
+      },
+    ]);
+
+    expect(groups).toEqual([
+      expect.objectContaining({ count: 4, quantumStatus: "DISALLOWED_NOW" }),
+    ]);
   });
 });

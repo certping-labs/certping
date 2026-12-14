@@ -6,19 +6,18 @@ import React from "react";
 import { cn } from "@/lib/utils";
 import type { QuantumStatus } from "@/types/cbom-pqc";
 import type { AlgorithmGroup } from "./pqc-dashboard-model";
+import { PQC_STATUS_COLOR } from "./pqc-status";
 
-const STATUS_LINE: Record<QuantumStatus, string> = {
-  DEPRECATED_2030: "bg-warning",
-  DISALLOWED_2035: "bg-danger",
-  PQC_COMPLIANT: "bg-success",
-  UNKNOWN: "bg-muted-foreground",
-};
+const STATUS_LINE: Record<QuantumStatus, string> = PQC_STATUS_COLOR;
 
 const STATUS_CHIP: Record<QuantumStatus, string> = {
   DEPRECATED_2030: "border-warning bg-warning text-black",
   DISALLOWED_2035: "border-danger bg-danger text-destructive-foreground",
   PQC_COMPLIANT: "border-success bg-success text-black",
   UNKNOWN: "border-foreground bg-foreground text-background",
+  DISALLOWED_NOW: "border-danger bg-danger text-destructive-foreground",
+  HYBRID_COMPOSITE: "border-success bg-success text-black",
+  PQC_DRAFT: "border-warning bg-warning text-black",
 };
 
 export function AlgorithmTimelineRow({ group }: { group: AlgorithmGroup }) {

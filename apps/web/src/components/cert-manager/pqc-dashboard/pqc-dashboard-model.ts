@@ -25,17 +25,23 @@ export interface StatusBreakdownItem {
 }
 
 const STATUS_PRIORITY: Record<QuantumStatus, number> = {
-  DISALLOWED_2035: 3,
-  DEPRECATED_2030: 2,
-  UNKNOWN: 1,
+  DISALLOWED_NOW: 6,
+  DISALLOWED_2035: 5,
+  DEPRECATED_2030: 4,
+  UNKNOWN: 3,
+  PQC_DRAFT: 2,
+  HYBRID_COMPOSITE: 1,
   PQC_COMPLIANT: 0,
 };
 
 const DISPLAY_ORDER: Record<QuantumStatus, number> = {
   PQC_COMPLIANT: 0,
-  DEPRECATED_2030: 1,
-  DISALLOWED_2035: 2,
-  UNKNOWN: 3,
+  HYBRID_COMPOSITE: 1,
+  PQC_DRAFT: 2,
+  DEPRECATED_2030: 3,
+  DISALLOWED_2035: 4,
+  DISALLOWED_NOW: 5,
+  UNKNOWN: 6,
 };
 
 export function buildAlgorithmGroups(
@@ -97,6 +103,13 @@ export function buildStatusBreakdown(
     ["DISALLOWED_2035", "Disallowed 2035", summary?.disallowed2035 ?? 0],
     ["UNKNOWN", "Unknown", summary?.unknown ?? 0],
   ];
+  // The statuses added with the final NIST IR 8547 show only when some certificate has them.
+  const added: Array<[QuantumStatus, string, number]> = [
+    ["DISALLOWED_NOW", "Disallowed now", summary?.disallowedNow ?? 0],
+    ["HYBRID_COMPOSITE", "Hybrid composite", summary?.hybridComposite ?? 0],
+    ["PQC_DRAFT", "PQC draft standard", summary?.pqcDraft ?? 0],
+  ];
+  values.push(...added.filter(([, , count]) => count > 0));
 
   return values.map(([status, label, count]) => ({
     count,

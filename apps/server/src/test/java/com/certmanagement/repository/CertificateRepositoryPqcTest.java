@@ -73,7 +73,12 @@ class CertificateRepositoryPqcTest {
                     id bigint primary key,
                     certificate_xref varchar(100) not null unique,
                     common_name varchar(255),
+                    signature_algorithm_oid varchar(100),
                     public_key_curve varchar(100),
+                    public_key_algorithm_oid varchar(100),
+                    public_key_parameter_set varchar(100),
+                    curve_name varchar(100),
+                    signature_hash varchar(50),
                     key_usage varchar(255)
                 )
                 """);
@@ -86,6 +91,11 @@ class CertificateRepositoryPqcTest {
                     subject_dn varchar(500),
                     signature_algorithm varchar(100),
                     key_algorithm varchar(100),
+                    public_key_algorithm_oid varchar(100),
+                    public_key_parameter_set varchar(100),
+                    curve_name varchar(100),
+                    key_size int,
+                    signature_hash varchar(50),
                     key_usage varchar(255),
                     serial_number varchar(200),
                     managed boolean,
@@ -175,7 +185,8 @@ class CertificateRepositoryPqcTest {
         saveMetadata("ec-no-size", null, "secp384r1", null);
 
         Page<PqcCertificateRow> page = certificateRepository.findPqcRowsByOrganizationId(
-                ORG, List.of("EC|384|secp384r1", "||"), PageRequest.of(0, 10, Sort.by("createdAt")));
+                ORG, List.of("EC|384|secp384r1||||SHA384withECDSA||", "||||||||"),
+                PageRequest.of(0, 10, Sort.by("createdAt")));
 
         assertThat(page.getTotalElements()).isEqualTo(2);
         assertThat(page.getContent()).extracting(PqcCertificateRow::getCertificateXref)
@@ -196,11 +207,48 @@ class CertificateRepositoryPqcTest {
                 .extracting(PqcDiscoveredAlgorithmCount::getKeyAlgorithm, PqcDiscoveredAlgorithmCount::getCount)
                 .containsExactlyInAnyOrder(tuple("EC-256", 1L), tuple("RSA_2048", 1L), tuple(null, 1L));
         assertThat(discoveredCertRepository.countPqcRowsByOrganizationId(ORG, null)).isEqualTo(3);
-        assertThat(discoveredCertRepository.countPqcRowsByOrganizationId(ORG, List.of("EC-256", ""))).isEqualTo(2);
-        assertThat(discoveredCertRepository.findPqcRowsByOrganizationId(ORG, List.of("EC-256"),
+        assertThat(discoveredCertRepository.countPqcRowsByOrganizationId(ORG, List.of("EC-256||||||", "||||||")))
+                .isEqualTo(2);
+        assertThat(discoveredCertRepository.findPqcRowsByOrganizationId(ORG, List.of("EC-256||||||"),
                         PageRequest.of(0, 10, Sort.by("createdAt"))))
                 .extracting(PqcDiscoveredRow::getResourceId)
                 .containsExactly("k8s/default/hand-made");
+    }
+
+    @Test
+    void pqcQueries_readTheKeyMetadataAgentsSendFromMessageVersion2() {
+        saveCert("mldsa", 10, "ML-DSA-65", "ML-DSA", null);
+        jdbcTemplate.update("""
+                insert into certificate_crypto_metadata (id, certificate_xref, signature_algorithm_oid,
+                    public_key_algorithm_oid, public_key_parameter_set, curve_name, signature_hash)
+                values (?, 'mldsa', '2.16.840.1.101.3.4.3.18', '2.16.840.1.101.3.4.3.18', 'ML-DSA-65', null, null)
+                """, certificateIdSeq++);
+
+        assertThat(certificateRepository.countPqcAlgorithmsByOrganizationId(ORG))
+                .extracting(PqcAlgorithmCount::getPublicKeyAlgorithmOid, PqcAlgorithmCount::getPublicKeyParameterSet,
+                        PqcAlgorithmCount::getSignatureAlgorithmOid, PqcAlgorithmCount::getCount)
+                .containsExactly(tuple("2.16.840.1.101.3.4.3.18", "ML-DSA-65", "2.16.840.1.101.3.4.3.18", 1L));
+        assertThat(certificateRepository.findPqcRowsByOrganizationId(ORG,
+                        List.of("ML-DSA|||2.16.840.1.101.3.4.3.18|ML-DSA-65||ML-DSA-65|2.16.840.1.101.3.4.3.18|"),
+                        PageRequest.of(0, 10)).getContent())
+                .extracting(PqcCertificateRow::getCertificateXref)
+                .containsExactly("mldsa");
+
+        long id = certificateIdSeq++;
+        jdbcTemplate.update("""
+                insert into discovered_cert (id, organization_id, resource_id, key_algorithm, public_key_algorithm_oid,
+                    public_key_parameter_set, curve_name, key_size, signature_hash, signature_algorithm,
+                    inventory_status, created_at)
+                values (?, ?, 'k8s/lab/ec', 'EC-256', '1.2.840.10045.2.1', 'P-256', 'secp256r1', 256, 'SHA-256',
+                        'SHA256withECDSA', 'PRESENT', timestamp with time zone '2026-01-01 00:00:00Z')
+                """, id, ORG);
+
+        assertThat(discoveredCertRepository.countPqcAlgorithmsByOrganizationId(ORG))
+                .extracting(PqcDiscoveredAlgorithmCount::getPublicKeyAlgorithmOid, PqcDiscoveredAlgorithmCount::getCurveName,
+                        PqcDiscoveredAlgorithmCount::getKeySize, PqcDiscoveredAlgorithmCount::getSignatureHash)
+                .containsExactly(tuple("1.2.840.10045.2.1", "secp256r1", 256, "SHA-256"));
+        assertThat(discoveredCertRepository.countPqcRowsByOrganizationId(ORG,
+                List.of("EC-256|1.2.840.10045.2.1|P-256|secp256r1|256|SHA256withECDSA|SHA-256"))).isEqualTo(1);
     }
 
     private void saveCert(String xref, long userDomainCertId, String sigAlg, String pubKeyAlg, Integer keySize) {

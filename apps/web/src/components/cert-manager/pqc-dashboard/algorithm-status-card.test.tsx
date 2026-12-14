@@ -17,6 +17,9 @@ describe("AlgorithmStatusCard", () => {
           disallowed2035: 0,
           unknown: 65,
           highHndlRisk: 35,
+          disallowedNow: 0,
+          hybridComposite: 0,
+          pqcDraft: 0,
         }}
       />,
     );

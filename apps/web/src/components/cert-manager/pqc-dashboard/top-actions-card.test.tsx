@@ -14,6 +14,9 @@ const SUMMARY = {
   disallowed2035: 0,
   unknown: 65,
   highHndlRisk: 35,
+  disallowedNow: 0,
+  hybridComposite: 0,
+  pqcDraft: 0,
 };
 
 describe("TopActionsCard", () => {
@@ -36,6 +39,35 @@ describe("TopActionsCard", () => {
     expect(
       screen.getByText("Public-key metadata needs classification"),
     ).toBeInTheDocument();
+  });
+
+  it("leads with the disallowed-now queue when certificates are already below NIST minimums", async () => {
+    const user = userEvent.setup();
+    const onReviewStatus = jest.fn();
+    render(
+      <TopActionsCard
+        summary={{ ...SUMMARY, disallowedNow: 4 }}
+        onReviewStatus={onReviewStatus}
+      />,
+    );
+
+    const tile = screen.getByRole("button", {
+      name: /replace disallowed certificates/i,
+    });
+    expect(tile).toHaveTextContent("4");
+    expect(screen.getAllByRole("button")[0]).toBe(tile);
+    await user.click(tile);
+    expect(onReviewStatus).toHaveBeenCalledWith("DISALLOWED_NOW");
+  });
+
+  it("hides the disallowed-now queue when it is empty", () => {
+    render(<TopActionsCard summary={SUMMARY} onReviewStatus={jest.fn()} />);
+
+    expect(
+      screen.queryByRole("button", {
+        name: /replace disallowed certificates/i,
+      }),
+    ).not.toBeInTheDocument();
   });
 
   it("filters the inventory using the selected remediation status", async () => {

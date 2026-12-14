@@ -144,6 +144,9 @@ const readinessReport: PqcReadinessReport = {
     disallowed2035: 1,
     unknown: 0,
     highHndlRisk: 1,
+    disallowedNow: 0,
+    hybridComposite: 0,
+    pqcDraft: 0,
   },
   algorithms: [
     {

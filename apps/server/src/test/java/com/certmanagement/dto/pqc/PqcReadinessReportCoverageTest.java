@@ -13,13 +13,16 @@ class PqcReadinessReportCoverageTest {
 
     @Test
     void recordsAndEnums() {
-        var summary = new PqcReadinessReport.Summary(10, 2, 3, 4, 1, 5);
+        var summary = new PqcReadinessReport.Summary(10, 2, 3, 4, 1, 5, 6, 7, 8);
         assertThat(summary.total()).isEqualTo(10);
         assertThat(summary.pqcCompliant()).isEqualTo(2);
         assertThat(summary.deprecated2030()).isEqualTo(3);
         assertThat(summary.disallowed2035()).isEqualTo(4);
         assertThat(summary.unknown()).isEqualTo(1);
         assertThat(summary.highHndlRisk()).isEqualTo(5);
+        assertThat(summary.disallowedNow()).isEqualTo(6);
+        assertThat(summary.hybridComposite()).isEqualTo(7);
+        assertThat(summary.pqcDraft()).isEqualTo(8);
 
         var detail = new PqcReadinessReport.CertDetail(
                 "xref", "cn", "SHA256withRSA", "RSA", 2048, "P-256",
