@@ -250,7 +250,8 @@ public final class AlgorithmCatalog {
             case "EC", "ECDSA", "EC-HSM", "ECDH" -> AlgorithmInfo.classical(ECDSA, null, null);
             case "ED25519" -> byOid("1.3.101.112");
             case "ED448" -> byOid("1.3.101.113");
-            case "EDDSA" -> AlgorithmInfo.classical(EDDSA, null, null);
+            // Ed25519 is the weaker EdDSA curve, at 128 bits; either way EdDSA is above the 112-bit minimum.
+            case "EDDSA" -> AlgorithmInfo.classical(EDDSA, null, 128);
             case "X25519" -> byOid("1.3.101.110");
             case "X448" -> byOid("1.3.101.111");
             case "XDH" -> AlgorithmInfo.classical(XDH, null, null);

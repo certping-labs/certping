@@ -30,7 +30,6 @@ public interface DiscoveredCertRepository
 
     long countByOrganizationId(Long organizationId);
 
-    /** One row per distinct raw key algorithm and key usage among the discovered certs PQC readiness covers. */
     /** The algorithm columns the PQC classifier reads from a discovered cert. */
     interface PqcDiscoveredAlgorithmColumns {
         String getKeyAlgorithm();

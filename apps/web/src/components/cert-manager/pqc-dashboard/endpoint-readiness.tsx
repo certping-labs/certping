@@ -51,7 +51,7 @@ import {
   endpointLabel,
 } from "./endpoint-format";
 import { KeyExchangeValue } from "./endpoint-key-exchange";
-import { PQC_STATUS_COPY } from "./pqc-status";
+import { pqcStatusCopy } from "./pqc-status";
 import { SummaryCard } from "./pqc-summary-cards";
 
 const EMPTY_ENDPOINTS: PqcEndpoint[] = [];
@@ -143,10 +143,10 @@ export function EndpointReadiness() {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm">{keyLabel(certificate)}</span>
                 <Badge
-                  variant={PQC_STATUS_COPY[certificate.quantumStatus].variant}
+                  variant={pqcStatusCopy(certificate.quantumStatus).variant}
                   includeDot
                 >
-                  {PQC_STATUS_COPY[certificate.quantumStatus].label}
+                  {pqcStatusCopy(certificate.quantumStatus).label}
                 </Badge>
               </div>
               {note ? (

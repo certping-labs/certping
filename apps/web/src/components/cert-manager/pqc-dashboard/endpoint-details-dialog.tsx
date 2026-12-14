@@ -32,7 +32,7 @@ import {
   tlsLabel,
 } from "./endpoint-format";
 import { KeyExchangeValue } from "./endpoint-key-exchange";
-import { PQC_STATUS_COPY } from "./pqc-status";
+import { pqcStatusCopy } from "./pqc-status";
 
 interface EndpointDetailsDialogProps {
   endpointXref: string | null;
@@ -164,11 +164,11 @@ function EndpointDetailBody({ endpoint }: { endpoint: PqcEndpointDetail }) {
                 <span className="mr-2">{keyLabel(check.certificate)}</span>
                 <Badge
                   variant={
-                    PQC_STATUS_COPY[check.certificate.quantumStatus].variant
+                    pqcStatusCopy(check.certificate.quantumStatus).variant
                   }
                   includeDot
                 >
-                  {PQC_STATUS_COPY[check.certificate.quantumStatus].label}
+                  {pqcStatusCopy(check.certificate.quantumStatus).label}
                 </Badge>
                 {note ? (
                   <p className="text-xs font-normal text-muted-foreground">
@@ -275,10 +275,10 @@ function ChainList({
               {certificate.subject}
             </p>
             <Badge
-              variant={PQC_STATUS_COPY[certificate.quantumStatus].variant}
+              variant={pqcStatusCopy(certificate.quantumStatus).variant}
               includeDot
             >
-              {PQC_STATUS_COPY[certificate.quantumStatus].label}
+              {pqcStatusCopy(certificate.quantumStatus).label}
             </Badge>
           </div>
           <p className="mt-1 text-xs break-all text-muted-foreground">

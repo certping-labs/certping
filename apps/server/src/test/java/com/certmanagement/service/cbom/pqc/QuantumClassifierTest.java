@@ -107,6 +107,14 @@ class QuantumClassifierTest {
     }
 
     @Test
+    void aGenericEdDsaNameIsNotTreatedAsAKeyOfUnknownSize() {
+        Classification result = classifier.classify(CertificateAlgorithms.keyOnly("EdDSA", null, null));
+
+        assertThat(result.status()).isEqualTo(QuantumStatus.DEPRECATED_2030);
+        assertThat(result.finding()).isEqualTo(Finding.NONE);
+    }
+
+    @Test
     void theSignatureHashTheAgentReportsCounts() {
         CertificateAlgorithms pssWithSha1 = new CertificateAlgorithms("1.2.840.113549.1.1.10", "RSASSA-PSS", null,
                 3072, null, "1.2.840.113549.1.1.10", "RSASSA-PSS", "SHA-1");

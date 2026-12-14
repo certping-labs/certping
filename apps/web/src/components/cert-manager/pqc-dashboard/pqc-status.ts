@@ -28,3 +28,8 @@ export const PQC_STATUS_COLOR: Record<QuantumStatus, string> = {
   HYBRID_COMPOSITE: "bg-success",
   PQC_DRAFT: "bg-warning",
 };
+
+/** The copy for a status; a status this bundle does not know yet (a newer server) shows as Unknown. */
+export function pqcStatusCopy(status: QuantumStatus | string) {
+  return PQC_STATUS_COPY[status as QuantumStatus] ?? PQC_STATUS_COPY.UNKNOWN;
+}
