@@ -14,6 +14,7 @@ import com.certmanagement.messaging.transport.AgentTokenService;
 import com.certmanagement.messaging.transport.TransportProperties;
 import com.certmanagement.service.FeatureFlagService;
 import com.certmanagement.service.OrgTypeResolver;
+import com.certmanagement.service.agent.AgentDirectoryService;
 import com.certmanagement.service.audit.EndpointTlsAuditRecorder;
 import com.certmanagement.service.cbom.PqcReadinessService;
 import org.flywaydb.core.Flyway;
@@ -137,6 +138,7 @@ class EndpointTlsPostgresTest {
     @MockitoBean private CertAgentPublisher publisher;
     @MockitoBean private OrgTypeResolver orgTypes;
     @MockitoBean private AgentTokenService agentTokens;
+    @MockitoBean private AgentDirectoryService agents;
     @MockitoBean private FeatureFlagService featureFlags;
 
     @Autowired private EndpointTlsService service;
@@ -150,6 +152,7 @@ class EndpointTlsPostgresTest {
         org = organization();
         when(featureFlags.isEnabled(anyString(), anyLong())).thenReturn(true);
         when(agentTokens.hasValidToken(anyLong())).thenReturn(true);
+        when(agents.anyOnline(anyLong())).thenReturn(true);
         when(orgTypes.resolve(anyLong())).thenReturn("B2B");
     }
 

@@ -24,6 +24,7 @@ import com.certmanagement.repository.EndpointTlsCheckRepository;
 import com.certmanagement.repository.EndpointTlsTargetRepository;
 import com.certmanagement.service.FeatureFlagService;
 import com.certmanagement.service.OrgTypeResolver;
+import com.certmanagement.service.agent.AgentDirectoryService;
 import com.certmanagement.service.audit.EndpointTlsAuditRecorder;
 import com.certmanagement.service.pqc.PqcScore;
 import com.certmanagement.util.MdcIds;
@@ -85,6 +86,7 @@ public class EndpointTlsService {
     private final CertAgentPublisher publisher;
     private final OrgTypeResolver orgTypeResolver;
     private final AgentTokenService agentTokens;
+    private final AgentDirectoryService agents;
     private final FeatureFlagService featureFlags;
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
@@ -195,11 +197,15 @@ public class EndpointTlsService {
 
     /**
      * Queues the given targets, or every target when {@code endpointXrefs} is empty, except those already
-     * pending. 404 when one is not the organization's; 409 {@code NO_AGENT} when no agent could take the job.
+     * pending. 404 when one is not the organization's; 409 {@code NO_AGENT} when no agent could take the job,
+     * {@code AGENT_OFFLINE} when none has been seen recently and the targets would only sit pending.
      */
     public CheckResponse checkNow(Long organizationId, List<String> endpointXrefs) {
         if (!agentTokens.hasValidToken(organizationId)) {
             throw EndpointTlsException.noAgent();
+        }
+        if (!agents.anyOnline(organizationId)) {
+            throw EndpointTlsException.agentOffline();
         }
         if (endpointXrefs != null && (endpointXrefs.size() > MAX_CHECK_XREFS
                 || endpointXrefs.stream().anyMatch(x -> x == null || x.isBlank()))) {
@@ -233,6 +239,11 @@ public class EndpointTlsService {
     public int queueDaily(Long organizationId) {
         if (!agentTokens.hasValidToken(organizationId)) {
             log.debug("Daily endpoint TLS recheck skipped: no agent for organizationId={}", organizationId);
+            return 0;
+        }
+        if (!agents.anyOnline(organizationId)) {
+            log.info("Daily endpoint TLS recheck skipped: no agent seen recently for organizationId={}",
+                    organizationId);
             return 0;
         }
         List<Job> jobs = transactionTemplate.execute(status -> {

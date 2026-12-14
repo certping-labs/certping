@@ -696,6 +696,11 @@ named or otherwise invalid, caps the grade at F. If the agent cannot run
 a check at all, for example an agent too old to know it, the host stops showing **Checking** and
 shows the agent's error code until its next result.
 
+Check now is refused when no agent of the organization is online by the Agents page's rule: a
+heartbeat or gateway poll within three heartbeat periods (15 minutes at the default 5 minute
+cadence). The page then says to start or reconnect the agent, and the daily run skips the
+organization rather than leave its hosts **Checking**.
+
 Each result is scored with `pqc-score-v1`, the method of the certping.com post-quantum check: 14
 checks, a score from 0 to 100 and a grade from A+ to F. The one difference is the private CA state
 above, which the hosted check, seeing only public hosts, does not have. The X25519MLKEM768 key exchange is worth the
