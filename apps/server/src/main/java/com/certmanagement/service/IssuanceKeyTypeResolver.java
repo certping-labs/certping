@@ -81,7 +81,9 @@ public class IssuanceKeyTypeResolver {
             return null;
         }
         if (key.getPublicKeyAlgorithm() == null || key.getKeySize() == null) {
-            return IssuanceKeyType.RSA_2048;
+            // Unrecorded: RSA 2048, what every certificate got before the setting, unless it is recorded as EC.
+            return IssuanceKeyType.of(key.getPublicKeyAlgorithm(), 256) == IssuanceKeyType.ECDSA_P256
+                    ? IssuanceKeyType.ECDSA_P256 : IssuanceKeyType.RSA_2048;
         }
         IssuanceKeyType kept = IssuanceKeyType.of(key.getPublicKeyAlgorithm(), key.getKeySize());
         if (kept == null) {

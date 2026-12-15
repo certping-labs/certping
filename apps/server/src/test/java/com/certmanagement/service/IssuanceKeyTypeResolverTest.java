@@ -158,6 +158,14 @@ class IssuanceKeyTypeResolverTest {
     }
 
     @Test
+    void acmTargetWithAnEcKeyOfUnrecordedSizeKeepsEcdsaP256() {
+        orgChose(IssuanceKeyType.RSA_3072);
+        deploysTo("AWS_ACM");
+        issuedWith("EC", null);
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.ECDSA_P256);
+    }
+
+    @Test
     void acmTargetKeepsAnEcP521Key() {
         orgChose(IssuanceKeyType.RSA_3072);
         deploysTo("AWS_ALB");

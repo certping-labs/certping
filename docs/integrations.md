@@ -587,9 +587,10 @@ These three share one implementation. The agent creates and deletes Compute SSL 
 Certificate Manager certificates, and reads and updates the configured target HTTPS proxy. For a
 regional proxy it creates the certificate in the proxy's region. A global Compute SSL certificate
 cannot hold an RSA key larger than 2048 bits, so the agent refuses one (the RSA 3072 organization key
-type, a larger key kept from an earlier certificate, or a GlobalSign policy that allows only larger RSA
-keys) on a global proxy without a certificate map; use ECDSA P-256, a regional proxy or a certificate map. Use a custom role
-in the target project; the built-in Compute roles grant far more than this. For a global proxy:
+type, a larger key kept from an earlier certificate, RSA 3072 forced by an Azure Front Door target on
+the same domain, or a GlobalSign policy that allows only larger RSA keys) on a global proxy without a
+certificate map; use ECDSA P-256, a regional proxy or a certificate map. Use a custom role in the
+target project; the built-in Compute roles grant far more than this. For a global proxy:
 
 ```text
 compute.sslCertificates.create
