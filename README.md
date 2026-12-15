@@ -184,8 +184,8 @@ downloads, image references and corresponding source bundles.
 - **Discovery reads certificate stores.** It does not add the certificates your endpoints serve to
   the inventory; the PQC readiness endpoint checks connect to hosts only to rate their TLS.
 - **PQC readiness is a planning tool.** It classifies the certificates you have and checks the TLS
-  of your managed domains and the hosts you add (TLS versions, the X25519MLKEM768 key exchange,
-  the certificate chain); it does not issue post-quantum certificates.
+  of your managed domains and the hosts you add (TLS versions, the X25519MLKEM768 and SecP ML-KEM
+  hybrid key exchanges, the certificate chain); it does not issue post-quantum certificates.
 - **The bundled agent shares storage with the server,** so the server host can read the keys it
   holds. Run a separate agent to keep keys away from the server
   ([key custody](docs/architecture.md#key-custody-and-trust)).
