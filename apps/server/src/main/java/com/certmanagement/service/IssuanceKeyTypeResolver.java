@@ -161,9 +161,11 @@ public class IssuanceKeyTypeResolver {
         String targets = constraints.stream()
                 .map(c -> c.target() + " " + c.why())
                 .collect(Collectors.joining("; "));
+        boolean globalGcp = constraints.stream().anyMatch(c -> c.accepts().equals(GLOBAL_GCP_KEYS));
         return new KeyTypeConflictException("No key type is accepted by every deployment target of this certificate: "
-                + targets + ". Remove one of these targets from the certificate, or for Google Cloud deploy through "
-                + "a regional load balancer or a Certificate Manager certificate map.");
+                + targets + ". Remove one of these targets from the certificate"
+                + (globalGcp ? ", or deploy to Google Cloud through a regional load balancer or a Certificate "
+                        + "Manager certificate map" : "") + ".");
     }
 
     static String label(IssuanceKeyType keyType) {

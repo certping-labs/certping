@@ -234,7 +234,8 @@ class IssuanceKeyTypeResolverTest {
         assertThatThrownBy(() -> resolver.resolve(ORG_ID, UDC_ID))
                 .isInstanceOf(KeyTypeConflictException.class)
                 .hasMessageContaining("AWS_ACM (cred-AWS_ACM) keeps its current ECDSA P-256 key")
-                .hasMessageContaining("AZURE_AFD (cred-AZURE_AFD) accepts RSA keys only");
+                .hasMessageContaining("AZURE_AFD (cred-AZURE_AFD) accepts RSA keys only")
+                .hasMessageNotContaining("Google Cloud");
     }
 
     // ---- Every target must accept the key (CER-236) ----
@@ -323,7 +324,8 @@ class IssuanceKeyTypeResolverTest {
         assertThatThrownBy(() -> resolver.resolve(ORG_ID, UDC_ID))
                 .isInstanceOf(KeyTypeConflictException.class)
                 .hasMessageContaining("AWS_CLOUDFRONT (cred-AWS_CLOUDFRONT) keeps its current RSA 4096 key")
-                .hasMessageContaining("GCP_ALB (cred-GCP_ALB) is global without a certificate map");
+                .hasMessageContaining("GCP_ALB (cred-GCP_ALB) is global without a certificate map")
+                .hasMessageContaining("regional load balancer");
     }
 
     @Test

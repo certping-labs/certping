@@ -110,6 +110,9 @@ public final class AuditReason {
             Map.entry("INTUNE_UNAVAILABLE", "Microsoft Intune couldn't be reached to check the challenge. "
                     + "The device will retry."),
             Map.entry("ENROLLMENT_FAILED", "The device's enrollment ended without a certificate."),
+            // Certificate issuance and renewal.
+            Map.entry("KEY_TYPE_CONFLICT", "No key type works with every deployment target of this certificate. "
+                    + "Remove the target that conflicts, then renew."),
             // What CertPing skipped on its own.
             Map.entry("FEATURE_OFF", "Skipped because the feature is turned off."),
             Map.entry("CA_NOT_IN_PLAN", "Skipped because the plan doesn't include this certificate authority. "

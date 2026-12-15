@@ -276,7 +276,8 @@ proxy has a certificate map is known only after a deployment, so a new certifica
 a global SSL certificate accepts. When no key is in every set (an ACM target holding an ECDSA key
 with an Azure Front Door target, say) issuance, renewal and manual validation fail with a `400`
 that names each conflicting target and what it accepts, before anything is saved or sent to the
-agent; a scheduled renewal records that message on the failed attempt and retries with backoff.
+agent. A scheduled renewal does not start an attempt: it audits a failed renewal with the reason
+`KEY_TYPE_CONFLICT` and retries with backoff, so it renews once the targets change.
 
 ACM cannot reimport a certificate with another key type or size, and a new ACM certificate would
 have a new ARN that whatever uses the old one (a listener, a distribution, infrastructure code)
