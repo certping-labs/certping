@@ -82,8 +82,8 @@ export function CryptoPolicy() {
         id: "rule",
         header: "Rule",
         cell: ({ row }) => (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium">
+          <div className="flex min-w-56 flex-wrap items-center gap-2">
+            <span className="text-sm font-medium [overflow-wrap:anywhere]">
               {row.original.description}
             </span>
             {row.original.preset === "CNSA_2_0" ? (
@@ -184,7 +184,7 @@ export function CryptoPolicy() {
         header: "Asset",
         cell: ({ row }) => (
           <div className="space-y-0.5">
-            <p className="text-sm font-medium break-all">
+            <p className="text-sm font-medium [overflow-wrap:anywhere]">
               {row.original.assetName ?? row.original.assetRef}
             </p>
             <p className="text-xs text-muted-foreground">
@@ -197,14 +197,18 @@ export function CryptoPolicy() {
         id: "rule",
         header: "Rule",
         cell: ({ row }) => (
-          <span className="text-sm">{row.original.ruleDescription}</span>
+          <span className="text-sm [overflow-wrap:anywhere]">
+            {row.original.ruleDescription}
+          </span>
         ),
       },
       {
         id: "detail",
         header: "Finding",
         cell: ({ row }) => (
-          <span className="text-sm">{row.original.detail}</span>
+          <span className="text-sm [overflow-wrap:anywhere]">
+            {row.original.detail}
+          </span>
         ),
       },
       {
@@ -232,7 +236,7 @@ export function CryptoPolicy() {
 
   return (
     <section className="space-y-4" aria-labelledby="policy-heading">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
         <div>
           <h2 id="policy-heading" className="text-base font-semibold">
             Policy
@@ -242,7 +246,7 @@ export function CryptoPolicy() {
             raises one alert; it is not raised again while it lasts.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 xl:shrink-0">
           {canManage ? (
             <>
               <Button
