@@ -112,8 +112,9 @@ export function CertificateKeyTypeCard({
         <p className="text-sm text-muted-foreground">{current.description}</p>
         <p className="text-sm text-muted-foreground">
           Certificates already deployed to AWS keep the key they have when they
-          renew, because ACM cannot change a certificate&apos;s key. They get
-          this key type when they are issued again as new certificates.
+          renew or are issued again, because ACM cannot change a
+          certificate&apos;s key. A domain&apos;s first certificate gets this
+          key type.
         </p>
         <p className="text-sm text-muted-foreground">
           Agents older than this release keep issuing RSA 2048 until they are

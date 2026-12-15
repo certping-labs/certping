@@ -88,6 +88,19 @@ class OrganizationServiceTest {
     }
 
     @Test
+    void createOrganization_refusesAKeyTypeOnlyKeptForExistingCertificates() {
+        when(organizationRepository.existsByDomain(any())).thenReturn(false);
+        when(organizationRepository.existsByName(any())).thenReturn(false);
+        when(organizationRepository.existsBySlug(any())).thenReturn(false);
+        OrganizationDto dto = OrganizationDto.builder().name("Acme").domain("acme.com")
+                .issuanceKeyType(IssuanceKeyType.ECDSA_P384).build();
+
+        assertThatThrownBy(() -> organizationService.createOrganization(dto))
+                .isInstanceOf(BadRequestException.class);
+        verify(organizationRepository, never()).save(any());
+    }
+
+    @Test
     void createOrganization_defaultsActiveToTrueAndHeartbeatTo5() {
         when(organizationRepository.existsByDomain(any())).thenReturn(false);
         when(organizationRepository.existsByName(any())).thenReturn(false);

@@ -160,6 +160,18 @@ class IssuanceKeyTypeResolverTest {
     }
 
     @Test
+    void keyTypeOfAStoredKey() {
+        assertThat(IssuanceKeyType.of("RSA", 3072)).isEqualTo(IssuanceKeyType.RSA_3072);
+        assertThat(IssuanceKeyType.of(" rsa ", 4096)).isEqualTo(IssuanceKeyType.RSA_4096);
+        assertThat(IssuanceKeyType.of("EC", 384)).isEqualTo(IssuanceKeyType.ECDSA_P384);
+        assertThat(IssuanceKeyType.of("ECDSA", 256)).isEqualTo(IssuanceKeyType.ECDSA_P256);
+        assertThat(IssuanceKeyType.of("EC", 521)).isNull();
+        assertThat(IssuanceKeyType.of("RSA", 1024)).isNull();
+        assertThat(IssuanceKeyType.of("Ed25519", 256)).isNull();
+        assertThat(IssuanceKeyType.of(null, 2048)).isNull();
+    }
+
+    @Test
     void unknownOrganizationAndCertificateUseTheDefault() {
         assertThat(resolver.resolve(null, null)).isEqualTo(IssuanceKeyType.DEFAULT);
     }

@@ -508,7 +508,8 @@ acm:ImportCertificate
 
 ACM cannot reimport a certificate with another key type or size, so a renewal of a certificate
 deployed to an AWS target keeps the key type and size it has, whatever the organization's key type,
-and ACM reimports it into the same ARN. A new certificate gets the organization's key type.
+and ACM reimports it into the same ARN. Issuing the same domain again keeps the key too. A
+domain's first certificate gets the organization's key type.
 
 Some targets also clean up an old certificate:
 

@@ -268,8 +268,9 @@ have a new ARN that whatever uses the old one (a listener, a distribution, infra
 does not follow. So when a certificate deploys to an ACM-backed target (`AWS_ACM`, `AWS_ALB`,
 `AWS_NLB`, `AWS_CLOUDFRONT`, `AWS_API_GW_HTTP`, `AWS_API_GW_REST`), its renewals keep the key type
 and size of the certificate it has (RSA 2048, RSA 3072, RSA 4096, ECDSA P-256 or P-384; RSA 2048
-when it is not recorded), and ACM reimports into the same ARN. To move such a certificate to the
-organization's key type, issue a new certificate for it.
+when it is not recorded), and ACM reimports into the same ARN. Issuing the same domain again keeps the key too, since it
+deploys to the same ARN. The organization's key type applies to a domain's first certificate;
+moving an ACM-deployed domain to another key type is not automated.
 
 ### Where keys are staged and stored
 
