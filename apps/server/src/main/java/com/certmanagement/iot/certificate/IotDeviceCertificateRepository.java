@@ -394,6 +394,21 @@ public interface IotDeviceCertificateRepository extends JpaRepository<IotDeviceC
             @Param("algorithmKeys") Collection<String> algorithmKeys,
             Pageable pageable);
 
+    /** A {@link PqcIotRow} with its id, for reading in id order without OFFSET. */
+    interface PqcIotKeysetRow extends PqcIotRow {
+        Long getId();
+    }
+
+    /** The next rows after {@code afterId} in id order whose {@link #PQC_IOT_KEY} is in {@code algorithmKeys}. */
+    @Query("SELECT c.id AS id, c.certificateXref AS certificateXref, c.commonName AS commonName, "
+            + "c.subjectDn AS subjectDn, " + PQC_IOT_COLUMNS + " FROM IotDeviceCertificate c WHERE " + PQC_IOT_ELIGIBLE
+            + " AND c.id > :afterId AND " + PQC_IOT_KEY + " IN :algorithmKeys ORDER BY c.id")
+    List<PqcIotKeysetRow> findPqcRowsAfterId(
+            @Param("organizationId") Long organizationId,
+            @Param("algorithmKeys") Collection<String> algorithmKeys,
+            @Param("afterId") long afterId,
+            Pageable pageable);
+
     @Query("SELECT COUNT(c) FROM IotDeviceCertificate c WHERE " + PQC_IOT_ELIGIBLE
             + " AND (:algorithmKeys IS NULL OR " + PQC_IOT_KEY + " IN :algorithmKeys)")
     long countPqcRowsByOrganizationId(

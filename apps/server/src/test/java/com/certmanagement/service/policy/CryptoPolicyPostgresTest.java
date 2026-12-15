@@ -329,6 +329,28 @@ class CryptoPolicyPostgresTest {
         return service.violations(org, ruleXref, null, PageRequest.of(0, 50)).getContent();
     }
 
+    @Test
+    void certificateRule_readsEveryFailingCertificateAcrossPages() {
+        int perInventory = CryptoPolicyEvaluator.PAGE + 1;
+        for (int i = 0; i < perInventory; i++) {
+            managedCert("weak-" + i + ".example.com", "RSA", 2048);
+            discoveredCert("arn:aws:acm:cert/" + i, "legacy-" + i + ".example.com", "RSA_2048");
+            iotCert("device-" + i, 2048);
+            if (i % 100 == 0) {
+                managedCert("strong-" + i + ".example.com", "RSA", 4096);
+            }
+        }
+
+        service.add(org, new CreateRequest(CryptoPolicyRuleKind.CERT_MIN_KEY_SIZE,
+                CryptoPolicyParams.minKeySize("RSA", 3072), null), null);
+
+        assertThat(evaluator.evaluate(org)).isEqualTo(new EvaluationResult(true, 3 * perInventory, 3L * perInventory));
+        assertThat(jdbc.queryForObject("SELECT count(DISTINCT asset_ref) FROM crypto_policy_violation "
+                + "WHERE organization_id = ? AND asset_type = 'CERTIFICATE'", Long.class, org))
+                .isEqualTo(perInventory);
+        assertThat(evaluator.evaluate(org)).isEqualTo(new EvaluationResult(true, 0, 3L * perInventory));
+    }
+
     private record AlertRow(String type, String severity, String message) {
     }
 

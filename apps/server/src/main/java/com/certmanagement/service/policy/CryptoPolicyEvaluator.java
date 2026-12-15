@@ -12,15 +12,15 @@ import com.certmanagement.enums.AlertStatus;
 import com.certmanagement.enums.AlertTypeEnum;
 import com.certmanagement.iot.certificate.IotDeviceCertificateRepository;
 import com.certmanagement.iot.certificate.IotDeviceCertificateRepository.PqcIotAlgorithmColumns;
-import com.certmanagement.iot.certificate.IotDeviceCertificateRepository.PqcIotRow;
+import com.certmanagement.iot.certificate.IotDeviceCertificateRepository.PqcIotKeysetRow;
 import com.certmanagement.messaging.model.EndpointTlsProbeResponse.Result;
 import com.certmanagement.repository.CertificateRepository;
 import com.certmanagement.repository.CertificateRepository.PqcAlgorithmColumns;
-import com.certmanagement.repository.CertificateRepository.PqcCertificateRow;
+import com.certmanagement.repository.CertificateRepository.PqcCertificateKeysetRow;
 import com.certmanagement.repository.CryptoPolicyRuleRepository;
 import com.certmanagement.repository.DiscoveredCertRepository;
 import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredAlgorithmColumns;
-import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredRow;
+import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredKeysetRow;
 import com.certmanagement.repository.EndpointTlsCheckRepository;
 import com.certmanagement.repository.EndpointTlsTargetRepository;
 import com.certmanagement.service.AlertService;
@@ -32,7 +32,6 @@ import com.certmanagement.service.cbom.pqc.TransitionSchedule;
 import com.certmanagement.service.policy.CryptoPolicyStore.Found;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -63,6 +62,7 @@ import java.util.stream.Collectors;
 public class CryptoPolicyEvaluator {
 
     static final int PAGE = 500;
+    private static final PageRequest FIRST_PAGE = PageRequest.of(0, PAGE);
     /** Asset names listed in one alert. */
     static final int ALERT_NAMES = 3;
     static final int ALERT_NAME_MAX = 255;
@@ -96,9 +96,11 @@ public class CryptoPolicyEvaluator {
     }
 
     /**
-     * One snapshot: certificates are read in OFFSET pages, and a certificate deleted or renewed between two
-     * pages must not shift a still-violating one out of the read, or deleteStale would drop it and the next run
-     * alert it again. Rule changes take the same lock, so the rules cannot change under a run.
+     * One snapshot: certificates are read in pages, and a certificate deleted or renewed between two pages must
+     * not drop a still-violating one out of the read, or deleteStale would remove it and the next run alert it
+     * again. Rule changes take the same lock, so the rules cannot change under a run once it holds the lock.
+     * The snapshot starts with the lock statement, before the lock is held: a rule change that commits in that
+     * instant is evaluated by the next run (the change's own evaluation then finds the lock taken).
      */
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public EvaluationResult evaluate(long organizationId) {
@@ -112,12 +114,21 @@ public class CryptoPolicyEvaluator {
         List<CryptoPolicyRuleEntity> endpointRules = enabled.stream()
                 .filter(r -> r.getKind().scope() == CryptoPolicyRuleKind.Scope.ENDPOINT).toList();
 
-        for (CryptoPolicyRuleEntity rule : certificateRules) {
-            CryptoPolicyParams params = params(rule);
-            List<String> found = new ArrayList<>(managed(organizationId, rule, params));
-            found.addAll(discovered(organizationId, rule, params));
-            found.addAll(iot(organizationId, rule, params));
-            fresh.put(rule, found);
+        if (!certificateRules.isEmpty()) {
+            // The algorithm groups do not change within the snapshot, so they are read once for every rule.
+            List<PqcAlgorithmColumns> managedGroups =
+                    List.copyOf(certificates.countPqcAlgorithmsByOrganizationId(organizationId));
+            List<PqcDiscoveredAlgorithmColumns> discoveredGroups =
+                    List.copyOf(discoveredCerts.countPqcAlgorithmsByOrganizationId(organizationId));
+            List<PqcIotAlgorithmColumns> iotGroups =
+                    List.copyOf(iotCerts.countPqcAlgorithmsByOrganizationId(organizationId));
+            for (CryptoPolicyRuleEntity rule : certificateRules) {
+                CryptoPolicyParams params = params(rule);
+                List<String> found = new ArrayList<>(managed(organizationId, rule, params, managedGroups));
+                found.addAll(discovered(organizationId, rule, params, discoveredGroups));
+                found.addAll(iot(organizationId, rule, params, iotGroups));
+                fresh.put(rule, found);
+            }
         }
         if (!endpointRules.isEmpty()) {
             endpoints(organizationId, endpointRules).forEach((rule, names) -> fresh.put(rule, names));
@@ -141,53 +152,62 @@ public class CryptoPolicyEvaluator {
         return objectMapper.treeToValue(rule.getParams(), CryptoPolicyParams.class);
     }
 
-    private List<String> managed(long organizationId, CryptoPolicyRuleEntity rule, CryptoPolicyParams params) {
-        return this.<PqcAlgorithmColumns, PqcCertificateRow>certificates(organizationId, rule, params,
-                CryptoPolicyStore.CERTIFICATE,
-                certificates.countPqcAlgorithmsByOrganizationId(organizationId),
+    private List<String> managed(long organizationId, CryptoPolicyRuleEntity rule, CryptoPolicyParams params,
+                                 List<PqcAlgorithmColumns> groups) {
+        return this.<PqcAlgorithmColumns, PqcCertificateKeysetRow>certificates(organizationId, rule, params,
+                CryptoPolicyStore.CERTIFICATE, groups,
                 row -> InventoryAlgorithms.managed(row).algorithms(), PqcReadinessService::algorithmKey,
-                (keys, page) -> certificates.findPqcRowsByOrganizationId(organizationId, keys, page).getContent(),
+                (keys, afterId) -> certificates.findPqcRowsAfterId(organizationId, keys, afterId, FIRST_PAGE)
+                        .getContent(),
+                PqcCertificateKeysetRow::getId,
                 row -> new Found(row.getCertificateXref(),
                         row.getCommonName() != null ? row.getCommonName() : row.getDomain(), null));
     }
 
-    private List<String> discovered(long organizationId, CryptoPolicyRuleEntity rule, CryptoPolicyParams params) {
-        return this.<PqcDiscoveredAlgorithmColumns, PqcDiscoveredRow>certificates(organizationId, rule, params,
-                CryptoPolicyStore.DISCOVERED,
-                discoveredCerts.countPqcAlgorithmsByOrganizationId(organizationId),
+    private List<String> discovered(long organizationId, CryptoPolicyRuleEntity rule, CryptoPolicyParams params,
+                                    List<PqcDiscoveredAlgorithmColumns> groups) {
+        return this.<PqcDiscoveredAlgorithmColumns, PqcDiscoveredKeysetRow>certificates(organizationId, rule,
+                params, CryptoPolicyStore.DISCOVERED, groups,
                 row -> InventoryAlgorithms.discovered(row).algorithms(), PqcReadinessService::discoveredKey,
-                (keys, page) -> discoveredCerts.findPqcRowsByOrganizationId(organizationId, keys, page),
+                (keys, afterId) -> discoveredCerts.findPqcRowsAfterId(organizationId, keys, afterId, FIRST_PAGE),
+                PqcDiscoveredKeysetRow::getId,
                 row -> new Found(row.getResourceId(),
                         row.getDomain() != null ? row.getDomain() : row.getSubjectDn(), null));
     }
 
-    private List<String> iot(long organizationId, CryptoPolicyRuleEntity rule, CryptoPolicyParams params) {
-        return this.<PqcIotAlgorithmColumns, PqcIotRow>certificates(organizationId, rule, params,
-                CryptoPolicyStore.IOT,
-                iotCerts.countPqcAlgorithmsByOrganizationId(organizationId),
+    private List<String> iot(long organizationId, CryptoPolicyRuleEntity rule, CryptoPolicyParams params,
+                             List<PqcIotAlgorithmColumns> groups) {
+        return this.<PqcIotAlgorithmColumns, PqcIotKeysetRow>certificates(organizationId, rule, params,
+                CryptoPolicyStore.IOT, groups,
                 row -> InventoryAlgorithms.iot(row).algorithms(), PqcReadinessService::iotKey,
-                (keys, page) -> iotCerts.findPqcRowsByOrganizationId(organizationId, keys, page),
+                (keys, afterId) -> iotCerts.findPqcRowsAfterId(organizationId, keys, afterId, FIRST_PAGE),
+                PqcIotKeysetRow::getId,
                 row -> new Found(row.getCertificateXref(),
                         row.getCommonName() != null ? row.getCommonName() : row.getSubjectDn(), null));
     }
 
     /**
-     * Judges the rule once per algorithm group, then reads the certificates of the failing groups page by page.
+     * Judges the rule once per algorithm group, then reads the certificates of the failing groups in id order,
+     * each page starting after the last id read, so the cost stays linear in the failing certificates.
      */
     private <G, R extends G> List<String> certificates(long organizationId, CryptoPolicyRuleEntity rule,
                                                       CryptoPolicyParams params, String assetType,
                                                       List<? extends G> groups,
                                                       Function<G, CertificateAlgorithms> algorithms,
                                                       Function<G, String> key,
-                                                      BiFunction<List<String>, PageRequest, List<R>> read,
+                                                      BiFunction<List<String>, Long, List<R>> read,
+                                                      Function<R, Long> id,
                                                       Function<R, Found> asset) {
         Map<String, String> failing = new HashMap<>();
         groups.forEach(group -> check(rule, params, algorithms.apply(group))
                 .ifPresent(detail -> failing.put(key.apply(group), detail)));
         List<String> keys = List.copyOf(failing.keySet());
         List<String> fresh = new ArrayList<>();
-        for (int page = 0; !keys.isEmpty(); page++) {
-            List<R> rows = read.apply(keys, PageRequest.of(page, PAGE, Sort.by("id")));
+        long afterId = 0;
+        while (!keys.isEmpty()) {
+            List<R> rows = read.apply(keys, afterId);
+            if (rows.isEmpty()) break;
+            afterId = id.apply(rows.get(rows.size() - 1));
             fresh.addAll(store.upsert(organizationId, rule.getId(), assetType, unique(rows.stream().map(row -> {
                 Found found = asset.apply(row);
                 return new Found(found.assetRef(), found.assetName(), failing.get(key.apply(row)));

@@ -20,6 +20,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
@@ -124,8 +125,12 @@ public class CryptoPolicyService {
         audit.ruleDeleted(rule, description(rule));
     }
 
-    /** One page of open violations by asset name; {@code ruleXref} and {@code assetRef} (nullable) narrow it. */
-    @Transactional(readOnly = true)
+    /**
+     * One page of open violations by asset name; {@code ruleXref} and {@code assetRef} (nullable) narrow it. One
+     * snapshot, so a rule added and evaluated between the rule read and the page read cannot leave a row without
+     * its rule.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page<Violation> violations(Long organizationId, String ruleXref, String assetRef, Pageable pageable) {
         Map<Long, CryptoPolicyRuleEntity> byId = rules.findAllByOrganizationIdOrderByIdAsc(organizationId).stream()
                 .collect(Collectors.toMap(CryptoPolicyRuleEntity::getId, Function.identity()));

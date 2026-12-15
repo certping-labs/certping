@@ -601,6 +601,46 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
             @Param("algorithmKeys") Collection<String> algorithmKeys,
             Pageable pageable);
 
+    /** A {@link PqcCertificateRow} with its id, for reading in id order without OFFSET. */
+    interface PqcCertificateKeysetRow extends PqcCertificateRow {
+        Long getId();
+    }
+
+    /**
+     * The next certificates after {@code afterId} in id order whose {@link #PQC_ALGORITHM_KEY} is in
+     * {@code algorithmKeys}, as many as {@code pageable}'s size; page it with {@code PageRequest.of(0, size)}.
+     * No count query runs, and each read starts at the id it stopped at instead of skipping an OFFSET.
+     */
+    @Query("""
+       SELECT c.id AS id, c.certificateXref AS certificateXref, m.commonName AS commonName, udc.domain AS domain,
+              c.sanDomains AS sanDomains, c.signatureAlgorithm AS signatureAlgorithm, c.publicKeyAlgorithm AS publicKeyAlgorithm,
+              c.keySize AS keySize, m.publicKeyCurve AS curve, m.publicKeyAlgorithmOid AS publicKeyAlgorithmOid,
+              m.publicKeyParameterSet AS publicKeyParameterSet, m.curveName AS curveName,
+              m.signatureAlgorithmOid AS signatureAlgorithmOid, m.signatureHash AS signatureHash,
+              m.keyUsage AS keyUsage
+       FROM CertificateEntity c
+       JOIN UserDomainCertEntity udc ON udc.id = c.userDomainCertId
+       LEFT JOIN CertificateCryptoMetadataEntity m ON m.certificateXref = c.certificateXref
+       WHERE udc.organizationId = :organizationId
+              AND c.id > :afterId
+              AND c.deletedAt IS NULL
+              AND c.status IN ('ACTIVE', 'RENEWING', 'EXPIRED', 'REVOKING', 'REVOKED', 'REVOCATION_FAILED')
+              AND NOT EXISTS (
+                  SELECT 1 FROM CertificateEntity n
+                  WHERE n.userDomainCertId = c.userDomainCertId
+                    AND n.deletedAt IS NULL
+                    AND n.status IN ('ACTIVE', 'RENEWING', 'EXPIRED', 'REVOKING', 'REVOKED', 'REVOCATION_FAILED')
+                    AND (n.createdAt > c.createdAt OR (n.createdAt = c.createdAt AND n.id > c.id)))
+              AND (""" + PQC_ALGORITHM_KEY + """
+                   ) IN :algorithmKeys
+       ORDER BY c.id
+       """)
+    Slice<PqcCertificateKeysetRow> findPqcRowsAfterId(
+            @Param("organizationId") Long organizationId,
+            @Param("algorithmKeys") Collection<String> algorithmKeys,
+            @Param("afterId") long afterId,
+            Pageable pageable);
+
     /**
      * Scrolls the names, key and key usage of the org's current certificates (as the PQC report counts them)
      * for the HNDL total. Must be consumed inside a read-only transaction and closed.
