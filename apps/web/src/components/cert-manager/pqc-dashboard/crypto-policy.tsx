@@ -80,9 +80,10 @@ export function CryptoPolicy() {
     () => [
       {
         id: "rule",
+        meta: { fluid: true },
         header: "Rule",
         cell: ({ row }) => (
-          <div className="flex min-w-56 flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium [overflow-wrap:anywhere]">
               {row.original.description}
             </span>
@@ -94,6 +95,7 @@ export function CryptoPolicy() {
       },
       {
         id: "scope",
+        size: 110,
         header: "Applies to",
         cell: ({ row }) => (
           <span className="text-sm">
@@ -105,6 +107,7 @@ export function CryptoPolicy() {
       },
       {
         id: "severity",
+        size: 100,
         header: "Alert",
         cell: ({ row }) => (
           <Badge variant={SEVERITY_VARIANT[row.original.severity]}>
@@ -115,6 +118,7 @@ export function CryptoPolicy() {
       },
       {
         id: "violations",
+        size: 100,
         header: "Violations",
         cell: ({ row }) =>
           row.original.violations > 0 ? (
@@ -139,6 +143,7 @@ export function CryptoPolicy() {
       },
       {
         id: "enabled",
+        size: 64,
         header: "On",
         cell: ({ row }) => (
           <Switch
@@ -156,6 +161,7 @@ export function CryptoPolicy() {
       },
       {
         id: "actions",
+        size: 56,
         header: () => <span className="sr-only">Actions</span>,
         cell: ({ row }) =>
           canManage ? (
@@ -181,6 +187,7 @@ export function CryptoPolicy() {
     () => [
       {
         id: "asset",
+        size: 240,
         header: "Asset",
         cell: ({ row }) => (
           <div className="space-y-0.5">
@@ -195,6 +202,7 @@ export function CryptoPolicy() {
       },
       {
         id: "rule",
+        size: 240,
         header: "Rule",
         cell: ({ row }) => (
           <span className="text-sm [overflow-wrap:anywhere]">
@@ -204,6 +212,7 @@ export function CryptoPolicy() {
       },
       {
         id: "detail",
+        meta: { fluid: true },
         header: "Finding",
         cell: ({ row }) => (
           <span className="text-sm [overflow-wrap:anywhere]">
@@ -213,6 +222,7 @@ export function CryptoPolicy() {
       },
       {
         id: "since",
+        size: 150,
         header: "Since",
         cell: ({ row }) => (
           <span className="text-sm whitespace-nowrap">
