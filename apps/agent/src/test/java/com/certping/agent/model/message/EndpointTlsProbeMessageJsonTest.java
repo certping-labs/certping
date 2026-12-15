@@ -57,7 +57,7 @@ class EndpointTlsProbeMessageJsonTest {
                         .checkedAt("2026-12-10T10:00:03Z")
                         .outcome(Outcome.HANDSHAKE_COMPLETED)
                         .tlsVersion("TLS 1.3").cipherSuite("TLS_AES_256_GCM_SHA384")
-                        .pqKeyExchange(Acceptance.ACCEPTED).otherPqGroups(Acceptance.NOT_TESTED)
+                        .pqKeyExchange(Acceptance.ACCEPTED).otherPqGroups(Acceptance.ACCEPTED).otherPqGroup("SecP256r1MLKEM768")
                         .tls12(new FollowUp(Acceptance.REFUSED, null))
                         .legacyTls(new FollowUp(Acceptance.REFUSED, null))
                         .chainTrust(ChainTrust.TRUSTED).chainTruncated(false)
@@ -75,11 +75,12 @@ class EndpointTlsProbeMessageJsonTest {
         assertThat(names(json)).containsExactlyInAnyOrder("organizationId", "requestId", "results");
         JsonNode result = json.get("results").get(0);
         assertThat(names(result)).containsExactlyInAnyOrder("endpointXref", "host", "port", "checkedAt", "outcome",
-                "tlsVersion", "cipherSuite", "pqKeyExchange", "otherPqGroups", "tls12", "legacyTls", "chainTrust",
-                "chainTruncated", "certificates", "errorCode", "errorMessage");
+                "tlsVersion", "cipherSuite", "pqKeyExchange", "otherPqGroups", "otherPqGroup", "tls12", "legacyTls",
+                "chainTrust", "chainTruncated", "certificates", "errorCode", "errorMessage");
         assertThat(result.get("port").asInt()).isEqualTo(443);
         assertThat(result.get("outcome").asString()).isEqualTo("HANDSHAKE_COMPLETED");
         assertThat(result.get("pqKeyExchange").asString()).isEqualTo("ACCEPTED");
+        assertThat(result.get("otherPqGroup").asString()).isEqualTo("SecP256r1MLKEM768");
         assertThat(result.get("chainTruncated").isBoolean()).isTrue();
         assertThat(result.get("errorCode").isNull()).isTrue();
         assertThat(names(result.get("tls12"))).containsExactlyInAnyOrder("acceptance", "cipherSuite");
@@ -101,8 +102,8 @@ class EndpointTlsProbeMessageJsonTest {
                 .build()));
 
         assertThat(result.get("outcome").asString()).isEqualTo("UNREACHABLE");
-        for (String field : List.of("tlsVersion", "cipherSuite", "pqKeyExchange", "otherPqGroups", "tls12", "legacyTls",
-                "chainTrust", "chainTruncated", "certificates")) {
+        for (String field : List.of("tlsVersion", "cipherSuite", "pqKeyExchange", "otherPqGroups", "otherPqGroup", "tls12",
+                "legacyTls", "chainTrust", "chainTruncated", "certificates")) {
             assertThat(result.get(field).isNull()).as(field).isTrue();
         }
     }

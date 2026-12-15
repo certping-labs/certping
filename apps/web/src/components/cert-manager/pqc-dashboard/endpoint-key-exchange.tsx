@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import type { EndpointLastCheck } from "@/types/pqc-endpoints";
 import {
   CLASSICAL_HELP,
-  HYBRID_GROUP,
+  UNNAMED_HYBRID,
   keyExchangeKind,
 } from "./endpoint-format";
 
@@ -20,7 +20,7 @@ export function KeyExchangeValue({
   if (kind === "hybrid") {
     return (
       <Badge variant="success" includeDot>
-        {check?.keyExchange ?? HYBRID_GROUP}
+        {check?.keyExchange ?? UNNAMED_HYBRID}
       </Badge>
     );
   }

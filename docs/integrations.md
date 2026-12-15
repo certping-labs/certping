@@ -177,7 +177,7 @@ These are not integrations, but their test status is listed here so all of it is
 | First admin sign-in, forced password change, `certping-admin` password recovery | End to end |
 | Audit log with export, local sign-in with TOTP, one OpenID Connect provider | Unit and integration tests; also tested by hand from the UI in the lab (November 2026), with Dex as the OpenID Connect provider |
 | PQC readiness report and CycloneDX CBOM export. It classifies algorithms; it does not issue post-quantum certificates | Unit tests; also tested by hand from the UI in the lab (November 2026) |
-| PQC readiness endpoint TLS checks (TLS 1.3 only, X25519MLKEM768, certificate key, `pqc-score-v1`) | Unit and integration tests against local TLS servers; live against cloudflare.com (accepts X25519MLKEM768) and github.com (refuses it) on the agent's Java 25 runtime (December 2026) |
+| PQC readiness endpoint TLS checks (TLS 1.3 only, X25519MLKEM768, certificate key, `pqc-score-v1`) | Unit and integration tests against local TLS servers; live against cloudflare.com (accepts X25519MLKEM768) and github.com (refuses it) on the agent's Java 25 runtime (December 2026); SecP256r1MLKEM768 and SecP384r1MLKEM1024 live against OpenSSL 3.5 `s_server` on the same runtime |
 
 ## Machine identity (experimental)
 
