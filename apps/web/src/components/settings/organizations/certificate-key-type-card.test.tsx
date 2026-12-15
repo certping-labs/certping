@@ -39,7 +39,9 @@ describe("CertificateKeyTypeCard", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/except Azure Front Door/)).toBeInTheDocument();
     expect(
-      screen.getByText(/already deployed to AWS ACM, ELB, CloudFront or API Gateway/),
+      screen.getByText(
+        /already deployed to AWS ACM, ELB, CloudFront or API Gateway/,
+      ),
     ).toBeInTheDocument();
   });
 
