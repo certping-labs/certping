@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * Asks a server whether it accepts a TLS version with a hand-built ClientHello and reads only its first
@@ -82,6 +83,8 @@ final class RawTlsHello {
             0x0403, 0x0503, 0x0603, 0x0804, 0x0805, 0x0806, 0x0401, 0x0501, 0x0601, 0x0203, 0x0201};
     private static final int TLS_1_0 = 0x0301;
     private static final int MAX_RECORD = 16384 + 2048;
+    /** A ServerHello declaring more than this is not answered; a real one is a few kilobytes at most. */
+    static final int MAX_SERVER_HELLO = 65536;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     /** The server's answer: {@code cipherSuite} is set when it accepted. */
@@ -155,20 +158,28 @@ final class RawTlsHello {
      * server choosing a version {@code version} does not cover did not take it, so that is a refusal too.
      */
     static Answer read(InputStream in, Version version) throws IOException {
+        return firstServerHello(in, bytes -> serverHello(bytes, version), Answer.REFUSED, Answer.NOT_TLS);
+    }
+
+    /**
+     * Reads records until {@code parse}, given the handshake bytes so far, returns an answer, or until a fatal
+     * alert or the end of the stream ({@code refused}). {@code parse} returns null while it needs more bytes.
+     */
+    static <T> T firstServerHello(InputStream in, Function<byte[], T> parse, T refused, T notTls) throws IOException {
         ByteArrayOutputStream handshake = new ByteArrayOutputStream();
         while (true) {
             byte[] header = in.readNBytes(5);
             if (header.length < 5) {
-                return Answer.REFUSED;
+                return refused;
             }
             int type = header[0] & 0xFF;
             int length = ((header[3] & 0xFF) << 8) | (header[4] & 0xFF);
             if (type < 20 || type > 23 || header[1] != 3 || length > MAX_RECORD) {
-                return Answer.NOT_TLS;
+                return notTls;
             }
             byte[] fragment = in.readNBytes(length);
             if (fragment.length < length) {
-                return Answer.REFUSED;
+                return refused;
             }
             if (type == 21) {
                 // A warning other than close_notify, such as unrecognized_name, comes before the ServerHello.
@@ -176,13 +187,19 @@ final class RawTlsHello {
                 if (warning) {
                     continue;
                 }
-                return Answer.REFUSED;
+                return refused;
             }
             if (type != 22) {
-                return Answer.NOT_TLS;
+                return notTls;
             }
             handshake.writeBytes(fragment);
-            Answer answer = serverHello(handshake.toByteArray(), version);
+            if (handshake.size() == 0) {
+                continue;
+            }
+            if (handshake.size() > 4 + MAX_SERVER_HELLO || declaredLength(handshake.toByteArray()) > MAX_SERVER_HELLO) {
+                return notTls;
+            }
+            T answer = parse.apply(handshake.toByteArray());
             if (answer != null) {
                 return answer;
             }
@@ -191,9 +208,6 @@ final class RawTlsHello {
 
     /** The answer a ServerHello gives, or null while more bytes are needed. */
     private static Answer serverHello(byte[] bytes, Version version) {
-        if (bytes.length < 1) {
-            return null;
-        }
         if (bytes[0] != 0x02) {
             return Answer.NOT_TLS;
         }
@@ -211,6 +225,14 @@ final class RawTlsHello {
         }
         int suite = ((bytes[suiteAt] & 0xFF) << 8) | (bytes[suiteAt + 1] & 0xFF);
         return new Answer(Acceptance.ACCEPTED, suites(version).getOrDefault(suite, String.format("0x%04X", suite)));
+    }
+
+    /** A handshake message's declared body length, or 0 while its header is incomplete. */
+    static int declaredLength(byte[] message) {
+        if (message.length < 4) {
+            return 0;
+        }
+        return ((message[1] & 0xFF) << 16) | ((message[2] & 0xFF) << 8) | (message[3] & 0xFF);
     }
 
     private static Map<Integer, String> suites(Version version) {

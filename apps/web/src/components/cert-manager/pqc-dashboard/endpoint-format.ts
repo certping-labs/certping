@@ -8,10 +8,11 @@ import type {
   EndpointOutcome,
 } from "@/types/pqc-endpoints";
 
-export const HYBRID_GROUP = "X25519MLKEM768";
+/** Shown when the server accepted a hybrid but did not say which. */
+export const UNNAMED_HYBRID = "ML-KEM hybrid";
 
 export const CLASSICAL_HELP =
-  "Classical: the server did not accept X25519MLKEM768, so traffic recorded today could be decrypted later by a quantum computer.";
+  "Classical: the server accepted no ML-KEM hybrid, so traffic recorded today could be decrypted later by a quantum computer.";
 
 export const OUTCOME_LABEL: Record<EndpointOutcome, string> = {
   HANDSHAKE_COMPLETED: "Checked",

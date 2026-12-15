@@ -29,6 +29,8 @@ public class EndpointTlsProbeResult {
     Acceptance pqKeyExchange;
     /** A TLS 1.3 handshake offering only SecP256r1MLKEM768 and SecP384r1MLKEM1024. */
     Acceptance otherPqGroups;
+    /** The one of those two the server chose; set when {@code otherPqGroups} is accepted. */
+    String otherPqGroup;
     FollowUp tls12;
     FollowUp legacyTls;
     ChainTrust chainTrust;

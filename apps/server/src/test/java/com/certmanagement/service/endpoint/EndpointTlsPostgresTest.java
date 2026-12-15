@@ -246,6 +246,7 @@ class EndpointTlsPostgresTest {
         assertThat(detail.certificates().get(0).path("quantumStatus").asString()).isEqualTo("DEPRECATED_2030");
         assertThat(detail.certificates().get(0).path("issuer").asString()).isEqualTo("CN=E7,O=Let's Encrypt,C=US");
         assertThat(detail.history()).hasSize(1);
+        assertThat(detail.history().get(0).keyExchange()).isEqualTo("X25519MLKEM768");
         assertThat(jdbc.queryForObject("SELECT cert.value->>'serialHex' FROM endpoint_tls_check c "
                 + "CROSS JOIN LATERAL jsonb_array_elements(c.result_json->'certificates') AS cert "
                 + "WHERE c.organization_id = ?", String.class, org)).isEqualTo("04ab...");
