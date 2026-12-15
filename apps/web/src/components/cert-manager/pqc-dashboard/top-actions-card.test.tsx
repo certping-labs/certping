@@ -60,6 +60,23 @@ describe("TopActionsCard", () => {
     expect(onReviewStatus).toHaveBeenCalledWith("DISALLOWED_NOW");
   });
 
+  it("gives the disallowed-now queue a full row, so the other four tiles fill the grid with no empty cell", () => {
+    render(
+      <TopActionsCard
+        summary={{ ...SUMMARY, disallowedNow: 4 }}
+        onReviewStatus={jest.fn()}
+      />,
+    );
+
+    const tiles = screen.getAllByRole("button");
+    expect(tiles).toHaveLength(5);
+    expect(tiles[0]).toHaveClass("sm:col-span-2", "xl:col-span-4");
+    for (const tile of tiles.slice(1)) {
+      expect(tile).not.toHaveClass("sm:col-span-2");
+      expect(tile).not.toHaveClass("xl:col-span-4");
+    }
+  });
+
   it("hides the disallowed-now queue when it is empty", () => {
     render(<TopActionsCard summary={SUMMARY} onReviewStatus={jest.fn()} />);
 
