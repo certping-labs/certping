@@ -30,8 +30,8 @@ Certificates are capped at 200 days now, 100 days from March 2027, and 47 days f
 ([CA/B Forum](https://cabforum.org/2025/04/11/ballot-sc081v3-introduce-schedule-of-reducing-validity-and-data-reuse-periods/)).
 Renewing by hand will not keep up.
 
-CertPing keeps track of your TLS certificates, renews them before they expire, and helps you get
-ready for post-quantum cryptography:
+CertPing keeps track of your TLS certificates, renews them before they expire, and helps you plan
+the move to post-quantum cryptography:
 
 1. **Find** the certificates you already have in Kubernetes, AWS Certificate Manager and Azure
    Key Vault.
@@ -40,11 +40,23 @@ ready for post-quantum cryptography:
    Akamai or F5.
 4. **Alert** you by email, Slack, Microsoft Teams, PagerDuty or ServiceNow when something needs
    attention.
-5. **Plan for post-quantum cryptography.** The PQC readiness report checks the key and signature
-   algorithm of every certificate against the final NIST IR 8547 deadlines (classical algorithms
-   deprecated after 2030 and disallowed after 2035; RSA under 2048 bits, DSA and SHA-1 signatures
-   already disallowed), flags certificates at risk of "harvest now, decrypt later", and exports
-   your whole inventory as a CycloneDX CBOM (cryptographic bill of materials).
+5. **Plan for post-quantum cryptography.** The PQC readiness report gives the key and signature
+   algorithm of every certificate its NIST IR 8547 status (classical algorithms deprecated after
+   2030 and disallowed after 2035; RSA under 2048 bits, DSA and SHA-1 signatures already
+   disallowed). It covers the current certificate of each managed domain, the certificates
+   discovery found and the IoT device certificates CertPing issued. Each certificate gets an action
+   (replace now, fix the key exchange, reissue with a post-quantum signature, and so on), a
+   priority, its NIST deadline and the US federal one from OMB M-26-15 (post-quantum key
+   establishment for high-value assets by 31 December 2030, signatures in 2031); the list exports
+   as CSV. The whole inventory, with the endpoints below, exports as a CycloneDX 1.6 CBOM
+   (cryptographic bill of materials). The report's **Endpoints** tab has an agent check the TLS of
+   each host: the domains of your managed certificates (wildcards skipped) and any `host:port` you
+   add, internal hosts included. Every host is checked daily and on **Check now** (when an agent is
+   online), and gets a score from 0 to 100 and a grade from A+ to F. A certificate's "harvest now,
+   decrypt later" risk comes from the key exchange those checks find: high when a host serving it
+   does not accept the hybrid ML-KEM key exchange X25519MLKEM768 (or an RSA certificate's key is
+   used for RSA key transport), low when every checked host accepts it, and unknown until its
+   hosts are checked ([details](docs/architecture.md#pqc-readiness)).
 
 CertPing is not a certificate authority. You keep the CAs you use today, and CertPing manages
 their certificates for you. Version 0.0.1-beta is a public beta.
@@ -151,7 +163,7 @@ The hot-reload setup needs a small `apps/web/.env.local` file; see
 | --- | --- |
 | [`apps/web`](apps/web/README.md) | Web app (Next.js, TypeScript) |
 | [`apps/server`](apps/server/README.md) | API, scheduler and job queue (Java, Spring Boot, PostgreSQL) |
-| [`apps/agent`](apps/agent/README.md) | Agent: CAs, DNS providers, deployment targets, discovery (Java) |
+| [`apps/agent`](apps/agent/README.md) | Agent: CAs, DNS providers, deployment targets, discovery, endpoint TLS checks (Java) |
 | [`apps/notifier`](apps/notifier/README.md) | Sends email (Java) |
 | [`deploy`](deploy) | Install kits: all-in-one container, Docker Compose, Helm charts, Azure VM, end-to-end lab |
 | [`docs`](docs) | Documentation |
@@ -175,10 +187,12 @@ downloads, image references and corresponding source bundles.
   [Integrations](docs/integrations.md) are tested only against mocked APIs.
 - **DNS validation only:** to renew a name on its own, CertPing needs API access to that name's
   DNS zone.
-- **Discovery reads certificate stores.** It does not scan your endpoints.
+- **Discovery reads certificate stores.** It does not add the certificates your endpoints serve to
+  the inventory; the PQC readiness endpoint checks connect to hosts only to rate their TLS (which
+  the CBOM lists as protocols).
 - **PQC readiness is a planning tool.** It classifies the certificates you have and checks the TLS
-  of the hosts you choose (TLS 1.3 only, the X25519MLKEM768 key exchange); it does not issue
-  post-quantum certificates.
+  of your managed domains and the hosts you add (TLS versions, the X25519MLKEM768 and SecP ML-KEM
+  hybrid key exchanges, the certificate chain); it does not issue post-quantum certificates.
 - **The bundled agent shares storage with the server,** so the server host can read the keys it
   holds. Run a separate agent to keep keys away from the server
   ([key custody](docs/architecture.md#key-custody-and-trust)).
@@ -224,7 +238,7 @@ When something else is the better choice:
 | [Agents](docs/agents.md) | Run agents in other networks and clusters |
 | [Operations](docs/operations.md) | Upgrade, back up, monitor and troubleshoot |
 | [Architecture](docs/architecture.md) | Understand how the parts work and where keys live |
-| [PQC readiness](docs/architecture.md#pqc-readiness) | See how certificates are classified for post-quantum migration and how to export a CBOM |
+| [PQC readiness](docs/architecture.md#pqc-readiness) | See how certificates are classified for post-quantum migration, what action each needs and by when, how endpoint TLS checks are scored and how to export a CBOM |
 | [Release assets](docs/release-assets.md) | Choose an install download and find source, scans and checksums |
 | [Release notes](https://github.com/certping-labs/certping/releases) | See what changed in each version |
 
