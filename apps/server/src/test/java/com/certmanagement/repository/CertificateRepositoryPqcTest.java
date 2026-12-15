@@ -5,7 +5,9 @@ package com.certmanagement.repository;
 
 import com.certmanagement.repository.CertificateRepository.PqcAlgorithmCount;
 import com.certmanagement.repository.CertificateRepository.PqcCertificateRow;
+import com.certmanagement.repository.CertificateRepository.PqcHndlRow;
 import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredAlgorithmCount;
+import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredHndlRow;
 import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredRow;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +21,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -60,6 +63,7 @@ class CertificateRepositoryPqcTest {
                     id bigint primary key,
                     certificate_xref varchar(100) not null unique,
                     user_domain_cert_id bigint not null,
+                    san_domains varchar(255) array,
                     status varchar(50) not null,
                     signature_algorithm varchar(100),
                     public_key_algorithm varchar(50),
@@ -88,6 +92,7 @@ class CertificateRepositoryPqcTest {
                     organization_id bigint not null,
                     resource_id varchar(500) not null,
                     domain varchar(500),
+                    san_domains varchar(255) array,
                     subject_dn varchar(500),
                     signature_algorithm varchar(100),
                     key_algorithm varchar(100),
@@ -111,7 +116,7 @@ class CertificateRepositoryPqcTest {
     }
 
     @Test
-    void countPqcAlgorithms_groupsLiveCertsOfTheOrganizationWithTheirCurveAndKeyUsage() {
+    void countPqcAlgorithms_groupsLiveCertsOfTheOrganizationWithTheirCurve() {
         saveCert("rsa-1", 10, "SHA256withRSA", "RSA", 2048);
         saveCert("rsa-2", 11, "SHA256withRSA", "RSA", 2048);
         saveCert("ec-1", 12, "SHA384withECDSA", "EC", 384);
@@ -126,12 +131,11 @@ class CertificateRepositoryPqcTest {
 
         assertThat(counts)
                 .extracting(PqcAlgorithmCount::getPublicKeyAlgorithm, PqcAlgorithmCount::getKeySize,
-                        PqcAlgorithmCount::getCurve, PqcAlgorithmCount::getKeyUsage, PqcAlgorithmCount::getCount)
+                        PqcAlgorithmCount::getCurve, PqcAlgorithmCount::getCount)
                 .containsExactlyInAnyOrder(
-                        tuple("RSA", 2048, null, "keyEncipherment", 1L),
-                        tuple("RSA", 2048, null, "digitalSignature", 1L),
-                        tuple("EC", 384, "secp384r1", "digitalSignature", 1L),
-                        tuple(null, null, null, null, 1L));
+                        tuple("RSA", 2048, null, 2L),
+                        tuple("EC", 384, "secp384r1", 1L),
+                        tuple(null, null, null, 1L));
     }
 
     @Test
@@ -213,6 +217,40 @@ class CertificateRepositoryPqcTest {
                         PageRequest.of(0, 10, Sort.by("createdAt"))))
                 .extracting(PqcDiscoveredRow::getResourceId)
                 .containsExactly("k8s/default/hand-made");
+    }
+
+    @Test
+    void streamPqcHndlRows_scrollsTheNamesKeyAndKeyUsageOfTheCurrentCertificates() {
+        saveCert("first", 10, "SHA256withRSA", "RSA", 2048, "RENEW_SUCCESS");
+        saveCert("current", 10, "SHA256withECDSA", "EC", 256, "ACTIVE");
+        saveCert("foreign", 20, "SHA256withRSA", "RSA", 2048);
+        jdbcTemplate.update("update certificates set san_domains = array['www.d10.example.com', '*.d10.example.com'] "
+                + "where certificate_xref = 'current'");
+        saveMetadata("current", null, null, "digitalSignature");
+
+        try (Stream<PqcHndlRow> rows = certificateRepository.streamPqcHndlRowsByOrganizationId(ORG)) {
+            assertThat(rows.toList())
+                    .extracting(PqcHndlRow::getDomain, row -> List.of(row.getSanDomains()),
+                            PqcHndlRow::getPublicKeyAlgorithm, PqcHndlRow::getKeyUsage)
+                    .containsExactly(tuple("d10.example.com", List.of("www.d10.example.com", "*.d10.example.com"),
+                            "EC", "digitalSignature"));
+        }
+        assertThat(certificateRepository.findPqcRowsByOrganizationId(ORG, null, PageRequest.of(0, 10)).getContent())
+                .extracting(row -> List.of(row.getSanDomains()))
+                .containsExactly(List.of("www.d10.example.com", "*.d10.example.com"));
+
+        saveDiscovered(ORG, "k8s/lab/web", "RSA_2048", "AB01", null, "PRESENT");
+        saveDiscovered(ORG, "acm/removed", "RSA_2048", "EF03", false, "MISSING");
+        jdbcTemplate.update("update discovered_cert set domain = 'lab.example.com', san_domains = "
+                + "array['*.lab.example.com'], key_usage = 'keyEncipherment' where resource_id = 'k8s/lab/web'");
+
+        try (Stream<PqcDiscoveredHndlRow> rows = discoveredCertRepository.streamPqcHndlRowsByOrganizationId(ORG)) {
+            assertThat(rows.toList())
+                    .extracting(PqcDiscoveredHndlRow::getDomain, row -> List.of(row.getSanDomains()),
+                            PqcDiscoveredHndlRow::getKeyAlgorithm, PqcDiscoveredHndlRow::getKeyUsage)
+                    .containsExactly(tuple("lab.example.com", List.of("*.lab.example.com"), "RSA_2048",
+                            "keyEncipherment"));
+        }
     }
 
     @Test

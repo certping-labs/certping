@@ -16,6 +16,11 @@ import com.certmanagement.service.FeatureFlagService;
 import com.certmanagement.service.OrgTypeResolver;
 import com.certmanagement.service.agent.AgentDirectoryService;
 import com.certmanagement.service.audit.EndpointTlsAuditRecorder;
+import com.certmanagement.dto.pqc.PqcReadinessReport.HndlRisk;
+import com.certmanagement.repository.EndpointTlsCheckRepository;
+import com.certmanagement.repository.EndpointTlsCheckRepository.HndlEvidence;
+import com.certmanagement.service.cbom.HndlEndpoints;
+import com.certmanagement.service.cbom.pqc.HndlAssessor;
 import com.certmanagement.service.cbom.PqcReadinessService;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
@@ -64,7 +69,7 @@ import static org.mockito.Mockito.when;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({EndpointTlsService.class, EndpointTlsStore.class, EndpointTlsViews.class, EndpointTlsProperties.class,
-        PqcReadinessService.class, EndpointTlsPostgresTest.Beans.class})
+        PqcReadinessService.class, HndlEndpoints.class, EndpointTlsPostgresTest.Beans.class})
 class EndpointTlsPostgresTest {
 
     @Container
@@ -142,7 +147,9 @@ class EndpointTlsPostgresTest {
     @MockitoBean private FeatureFlagService featureFlags;
 
     @Autowired private EndpointTlsService service;
+    @Autowired private HndlEndpoints hndlEndpoints;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private EndpointTlsCheckRepository checks;
     @Autowired private ObjectMapper json;
 
     private long org;
@@ -243,6 +250,33 @@ class EndpointTlsPostgresTest {
         assertThat(jdbc.queryForObject("SELECT cert.value->>'serialHex' FROM endpoint_tls_check c "
                 + "CROSS JOIN LATERAL jsonb_array_elements(c.result_json->'certificates') AS cert "
                 + "WHERE c.organization_id = ?", String.class, org)).isEqualTo("04ab...");
+    }
+
+    @Test
+    void hndlReadsTheNewestCompletedCheckOfEachTargetOfTheOrganization() {
+        Endpoint classical = service.add(org, new AddRequest("classical.example.com", 443), null);
+        Endpoint rsa = service.add(org, new AddRequest("rsa.example.com", 443), null);
+        long other = organization();
+        Endpoint foreign = service.add(other, new AddRequest("classical.example.com", 443), null);
+        consume(org, response(org, "etp_%024x".formatted(1), classical.endpointXref(), "2026-12-10T10:00:00Z")
+                .replace("\"pqKeyExchange\": \"ACCEPTED\"", "\"pqKeyExchange\": \"REFUSED\""));
+        consume(org, response(org, "etp_%024x".formatted(2), classical.endpointXref(), "2026-12-11T10:00:00Z")
+                .replace("\"outcome\": \"HANDSHAKE_COMPLETED\"", "\"outcome\": \"UNREACHABLE\""));
+        consume(org, response(org, "etp_%024x".formatted(3), rsa.endpointXref(), "2026-12-10T10:00:00Z")
+                .replace("\"tls12\": { \"acceptance\": \"REFUSED\", \"cipherSuite\": null }",
+                        "\"tls12\": { \"acceptance\": \"ACCEPTED\", "
+                                + "\"cipherSuite\": \"TLS_RSA_WITH_AES_128_GCM_SHA256\" }"));
+        consume(other, response(other, "etp_%024x".formatted(4), foreign.endpointXref(), "2026-12-10T10:00:00Z"));
+
+        assertThat(checks.findHndlEvidence(org))
+                .extracting(HndlEvidence::getHost, HndlEvidence::getTlsVersion,
+                        HndlEvidence::getPostQuantumKeyExchange, HndlEvidence::getTls12CipherSuite)
+                .containsExactlyInAnyOrder(tuple("classical.example.com", "TLS 1.3", false, null),
+                        tuple("rsa.example.com", "TLS 1.3", true, "TLS_RSA_WITH_AES_128_GCM_SHA256"));
+        HndlAssessor endpoints = hndlEndpoints.forOrganization(org);
+        assertThat(endpoints.assess(List.of("classical.example.com"), false, null).risk()).isEqualTo(HndlRisk.HIGH);
+        assertThat(endpoints.assess(List.of("rsa.example.com"), true, "keyEncipherment").reason())
+                .isEqualTo(HndlAssessor.Reason.RSA_KEY_TRANSPORT);
     }
 
     @Test

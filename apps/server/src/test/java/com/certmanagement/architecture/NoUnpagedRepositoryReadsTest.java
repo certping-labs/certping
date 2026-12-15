@@ -37,7 +37,7 @@ class NoUnpagedRepositoryReadsTest {
             "findByOrganizationIdAndCertificateXrefIn", "xrefs from one page of deployments",
             "findActiveByUserDomainCertIdAndOrganizationId", "one domain's live certificates",
             "countByStatusForOrganization", "one row per status",
-            "countPqcAlgorithmsByOrganizationId", "one row per algorithm, key size, curve and usage",
+            "countPqcAlgorithmsByOrganizationId", "one row per algorithm, key size and curve",
             "findDistinctCertSecretHandlesByOrganizationId", "agent deep health check needs every path",
             "findDistinctAcmeAccountHandlesByOrganizationId", "agent deep health check needs every path",
             "findDistinctCaCredentialHandlesByOrganizationId", "agent deep health check needs every path",

@@ -12,6 +12,9 @@ import com.certmanagement.service.cbom.RemediationPlanner.Plan;
 import com.certmanagement.service.cbom.pqc.AlgorithmInfo;
 import com.certmanagement.service.cbom.pqc.Classification;
 import com.certmanagement.service.cbom.pqc.Classification.Finding;
+import com.certmanagement.service.cbom.pqc.HndlAssessor;
+import com.certmanagement.service.cbom.pqc.HndlAssessor.Assessment;
+import com.certmanagement.service.cbom.pqc.HndlAssessor.Reason;
 import com.certmanagement.service.cbom.pqc.TransitionSchedule;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -20,7 +23,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The fix, priority and deadlines per status and key usage, under final NIST IR 8547 and OMB M-26-15. Empty cells
+ * The fix, priority and deadlines per status and HNDL assessment, under final NIST IR 8547 and OMB M-26-15. Empty cells
  * are nulls.
  */
 class RemediationPlannerTest {
@@ -48,7 +51,7 @@ class RemediationPlannerTest {
     void planFollowsTheStatusAndWhatTheKeyIsUsedFor(QuantumStatus status, Finding finding, HndlRisk hndl,
                                                     ActionKind kind, Priority priority, String deadline,
                                                     String federal) {
-        Action action = planner.plan(classification(status, finding), hndl).action();
+        Action action = planner.plan(classification(status, finding), assessed(hndl)).action();
 
         assertThat(action.kind()).isEqualTo(kind);
         assertThat(action.priority()).isEqualTo(priority);
@@ -57,23 +60,45 @@ class RemediationPlannerTest {
     }
 
     @Test
-    void aKeyWhoseUsageIsNotRecordedIsPlannedAsExposedAndSaysSo() {
-        String advice = planner.plan(classification(QuantumStatus.DEPRECATED_2030, Finding.NONE), HndlRisk.UNKNOWN)
-                .advice();
+    void aCertificateWhoseHostsWereNeverCheckedIsPlannedAsExposedAndSaysSo() {
+        String advice = planner.plan(classification(QuantumStatus.DEPRECATED_2030, Finding.NONE),
+                assessed(HndlRisk.UNKNOWN)).advice();
 
-        assertThat(advice).startsWith("Key-exchange fix.").contains("key usage is not recorded")
-                .doesNotContain("nothing recorded today can be decrypted");
+        assertThat(advice).startsWith("Key-exchange fix.").contains("no endpoint check has completed")
+                .contains("Add the host on the Endpoints tab").contains("plan it as exposed")
+                .doesNotContain("stays safe");
+    }
+
+    @Test
+    void aDeviceCertificateGetsTheSignatureFix() {
+        Plan plan = planner.plan(classification(QuantumStatus.DEPRECATED_2030, Finding.NONE), HndlAssessor.DEVICE);
+
+        assertThat(plan.action().kind()).isEqualTo(ActionKind.MIGRATE_SIGNATURE);
+        assertThat(plan.advice()).startsWith("Certificate signature fix.").contains("device's TLS stack")
+                .doesNotContain("Endpoints tab");
+    }
+
+    @Test
+    void aPostQuantumCertificateOnAClassicalHostStillGetsTheMlKemAdvice() {
+        Plan plan = planner.plan(classification(QuantumStatus.PQC_COMPLIANT, Finding.NONE), assessed(HndlRisk.HIGH));
+
+        assertThat(plan.action().kind()).isEqualTo(ActionKind.NONE);
+        assertThat(plan.advice()).contains("needs no change")
+                .contains("shop.example.com negotiates only a classical key exchange")
+                .contains("hybrid ML-KEM key exchange (X25519MLKEM768, FIPS 203)");
     }
 
     @Test
     void theSignatureFixAndTheKeyExchangeFixGiveDifferentAdvice() {
-        Plan keyExchange = planner.plan(classification(QuantumStatus.DEPRECATED_2030, Finding.NONE), HndlRisk.HIGH);
-        Plan signature = planner.plan(classification(QuantumStatus.DEPRECATED_2030, Finding.NONE), HndlRisk.LOW);
+        Plan keyExchange = planner.plan(classification(QuantumStatus.DEPRECATED_2030, Finding.NONE),
+                assessed(HndlRisk.HIGH));
+        Plan signature = planner.plan(classification(QuantumStatus.DEPRECATED_2030, Finding.NONE),
+                assessed(HndlRisk.LOW));
 
         assertThat(keyExchange.advice()).startsWith("Key-exchange fix.").contains("ML-KEM")
                 .contains("31 December 2030 (OMB M-26-15)");
         assertThat(signature.advice()).startsWith("Certificate signature fix.").contains("ML-DSA")
-                .contains("in 2031 (OMB M-26-15, Phase 4)").doesNotContain("ML-KEM");
+                .contains("in 2031 (OMB M-26-15, Phase 4)").doesNotContain("Harvest Now Decrypt Later");
         assertThat(keyExchange.action().deadlineReference()).isEqualTo("NIST IR 8547 (final, Oct 2026): "
                 + "deprecated after 2030");
     }
@@ -81,9 +106,9 @@ class RemediationPlannerTest {
     @Test
     void aScheduleWithoutDeprecationDatesTheFixAtTheDisallowance() {
         Action signature = noDeprecation.plan(classification(QuantumStatus.DISALLOWED_2035, Finding.NONE),
-                HndlRisk.LOW).action();
+                assessed(HndlRisk.LOW)).action();
         Action keyExchange = noDeprecation.plan(classification(QuantumStatus.DISALLOWED_2035, Finding.NONE),
-                HndlRisk.HIGH).action();
+                assessed(HndlRisk.HIGH)).action();
 
         assertThat(signature.deadline()).isEqualTo("2035-12-31");
         assertThat(signature.priority()).isEqualTo(Priority.LOW);
@@ -91,6 +116,15 @@ class RemediationPlannerTest {
         assertThat(keyExchange.priority()).as("key exchange is exposed now, whatever the deadline")
                 .isEqualTo(Priority.HIGH);
         assertThat(keyExchange.federalDeadline()).isEqualTo("2030-12-31");
+    }
+
+    /** HIGH: a classical host; LOW: a hybrid one; UNKNOWN: no host checked. */
+    private static Assessment assessed(HndlRisk risk) {
+        return switch (risk) {
+            case HIGH -> new Assessment(risk, Reason.CLASSICAL_KEY_EXCHANGE, "shop.example.com");
+            case LOW -> new Assessment(risk, Reason.HYBRID_KEY_EXCHANGE, "shop.example.com");
+            case UNKNOWN -> HndlAssessor.NOT_CHECKED;
+        };
     }
 
     private static Classification classification(QuantumStatus status, Finding finding) {
