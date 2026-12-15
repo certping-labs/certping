@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 export type TopActionTone = "danger" | "neutral" | "success" | "warning";
 
 interface TopActionTileProps {
+  className?: string;
   description: string;
   icon: PhosphorIcon;
   label: string;
@@ -38,6 +39,7 @@ const TONE_STYLES: Record<TopActionTone, { icon: string; surface: string }> = {
 };
 
 export function TopActionTile({
+  className,
   description,
   icon: Icon,
   label,
@@ -50,7 +52,10 @@ export function TopActionTile({
   return (
     <button
       type="button"
-      className="group flex min-h-36 w-full flex-col items-start bg-card p-4 text-left transition-colors hover:bg-muted/35 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-hidden focus-visible:ring-inset sm:p-5"
+      className={cn(
+        "group flex min-h-36 w-full flex-col items-start bg-card p-4 text-left transition-colors hover:bg-muted/35 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-hidden focus-visible:ring-inset sm:p-5",
+        className,
+      )}
       onClick={onClick}
     >
       <div className="flex w-full items-start justify-between gap-4">

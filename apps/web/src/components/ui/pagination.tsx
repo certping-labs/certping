@@ -51,8 +51,9 @@ export function DataTablePagination<TData>({
         </Select>
       </div>
       <div className="flex min-w-[118px] items-center justify-start text-sm font-medium text-foreground sm:justify-center">
+        {/* An empty table is still one (empty) page, not "1 of 0". */}
         Page {table.getState().pagination.pageIndex + 1} of{" "}
-        {table.getPageCount()}
+        {Math.max(1, table.getPageCount())}
       </div>
       <div className="flex items-center justify-between gap-1.5 sm:justify-start">
         <Button

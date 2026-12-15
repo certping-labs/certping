@@ -57,4 +57,13 @@ describe("DataTablePagination", () => {
     await user.click(await screen.findByRole("option", { name: "20" }));
     expect(screen.getByText(/Rows/i)).toBeInTheDocument();
   });
+
+  it("says page 1 of 1 for an empty table, never page 1 of 0", () => {
+    render(<PaginationHarness data={[]} />);
+
+    expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Go to next page/i }),
+    ).toBeDisabled();
+  });
 });

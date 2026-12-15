@@ -21,6 +21,8 @@ interface TopActionsCardProps {
 }
 
 interface TopActionDefinition {
+  /** Grid placement; the disallowed-now tile takes a full row. */
+  className?: string;
   description: string;
   icon: PhosphorIcon;
   label: string;
@@ -64,6 +66,9 @@ function buildTopActions(
     disallowedNow > 0
       ? [
           {
+            // Four tiles fill the grid at every width; a fifth would leave empty
+            // cells, so the urgent one spans its own row above them.
+            className: "sm:col-span-2 xl:col-span-4",
             description:
               "Below NIST minimums today: RSA under 2048 bits, DSA, MD5 or SHA-1",
             icon: SirenIcon,
