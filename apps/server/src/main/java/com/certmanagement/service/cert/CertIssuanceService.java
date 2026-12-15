@@ -25,6 +25,7 @@ import com.certmanagement.exception.ResourceNotFoundException;
 import com.certmanagement.exception.ServiceUnavailableException;
 import com.certmanagement.service.FeatureFlagService;
 import com.certmanagement.service.audit.CertificateAuditRecorder;
+import com.certmanagement.service.IssuanceKeyTypeResolver;
 import com.certmanagement.service.OrgTypeResolver;
 import com.certmanagement.messaging.CertAgentPublisher;
 import com.certmanagement.messaging.PublishOutcome;
@@ -113,6 +114,7 @@ public class CertIssuanceService {
     private final RenewalDraftHelper              renewalDraftHelper;
     private final FeatureFlagService              featureFlagService;
     private final OrgTypeResolver orgTypeResolver;
+    private final IssuanceKeyTypeResolver issuanceKeyTypeResolver;
 
     /**
      * Runs the issuance writes in one transaction. Optional: absent in unit tests that build this service
@@ -237,6 +239,7 @@ public class CertIssuanceService {
                 .caCredentialHandle(ca   != null ? ca.getSecretHandle()  : null)
                 .sanDomainEntries(sanCommandEntries.isEmpty() ? null : sanCommandEntries)
                 .caOptions(request.getCaOptions())
+                .keyType(issuanceKeyTypeResolver.resolve(organizationId, cert.getUserDomainCertId()))
                 .build();
 
         publishIssuanceOrFail(command, certXref, organizationId, requestId, correlationId);
@@ -383,7 +386,8 @@ public class CertIssuanceService {
                 requestId,
                 correlationId,
                 primaryDnsCred,
-                sanEntries);
+                sanEntries,
+                issuanceKeyTypeResolver.resolve(organizationId, cert.getUserDomainCertId()));
 
         publishRenewalOrFail(command, certificateXref, renewedXref, organizationId, prevStatus, requestId, correlationId);
         log.info("Cert renewal submitted: xref={}, domain={}, organizationId={}",

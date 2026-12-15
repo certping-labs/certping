@@ -4,9 +4,12 @@
 package com.certping.agent.deployment.adapter.azure;
 
 import lombok.extern.slf4j.Slf4j;
+import org.bouncycastle.openssl.PEMKeyPair;
+import org.bouncycastle.openssl.PEMParser;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.StringReader;
 import java.util.Base64;
 
 /**
@@ -18,7 +21,7 @@ public final class AzurePemSupport {
 
     private AzurePemSupport() {}
 
-    /** Returns a PKCS#8-encoded PEM private key (input may be PKCS#1 or already PKCS#8). */
+    /** Returns a PKCS#8-encoded PEM private key (input may be PKCS#1 RSA, SEC1 EC or already PKCS#8). */
     public static String toPkcs8(String keyPem) {
         if (keyPem == null) return null;
         if (keyPem.contains("-----BEGIN PRIVATE KEY-----")) {
@@ -31,15 +34,27 @@ public final class AzurePemSupport {
                         .replace("-----END RSA PRIVATE KEY-----", "")
                         .replaceAll("\\s", "");
                 byte[] pkcs1 = Base64.getDecoder().decode(b64);
-                byte[] pkcs8 = wrapPkcs1InPkcs8(pkcs1);
-                String pkcs8B64 = Base64.getMimeEncoder(64, new byte[]{'\n'}).encodeToString(pkcs8);
-                return "-----BEGIN PRIVATE KEY-----\n" + pkcs8B64 + "\n-----END PRIVATE KEY-----";
+                return pkcs8Pem(wrapPkcs1InPkcs8(pkcs1));
             } catch (Exception e) {
                 log.warn("PKCS#1 → PKCS#8 conversion failed, using key as-is: {}", e.getMessage());
                 return keyPem;
             }
         }
+        if (keyPem.contains("-----BEGIN EC PRIVATE KEY-----")) {
+            try (PEMParser parser = new PEMParser(new StringReader(keyPem))) {
+                if (parser.readObject() instanceof PEMKeyPair pair) {
+                    return pkcs8Pem(pair.getPrivateKeyInfo().getEncoded());
+                }
+            } catch (Exception e) {
+                log.warn("SEC1 to PKCS#8 conversion failed, using key as-is: {}", e.getMessage());
+            }
+        }
         return keyPem;
+    }
+
+    private static String pkcs8Pem(byte[] pkcs8) {
+        String b64 = Base64.getMimeEncoder(64, new byte[]{'\n'}).encodeToString(pkcs8);
+        return "-----BEGIN PRIVATE KEY-----\n" + b64 + "\n-----END PRIVATE KEY-----";
     }
 
     private static byte[] wrapPkcs1InPkcs8(byte[] pkcs1) {

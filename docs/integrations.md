@@ -457,6 +457,9 @@ secret resource that points at the Key Vault secret with "latest version", and s
 the TLS settings of the selected custom domains. It finds each custom domain by host name, so the
 domain must already exist on the profile.
 
+Front Door does not accept ECDSA certificates, so a certificate with an `AZURE_AFD` target is issued
+with RSA 3072 whatever the organization's key type, and the agent refuses to deploy an ECDSA one.
+
 The deployment identity needs:
 
 | Scope | Permission | Built-in role |
@@ -502,6 +505,11 @@ All AWS targets import certificates into ACM. Grant:
 ```text
 acm:ImportCertificate
 ```
+
+ACM cannot reimport a certificate with another key type or size, so a renewal of a certificate
+deployed to an AWS target keeps the key type and size it has, whatever the organization's key type,
+and ACM reimports it into the same ARN. Issuing the same domain again keeps the key too. A
+domain's first certificate gets the organization's key type.
 
 Some targets also clean up an old certificate:
 
@@ -577,8 +585,12 @@ covers this; a custom role with only those certificate and map entry operations 
 
 These three share one implementation. The agent creates and deletes Compute SSL certificates, not
 Certificate Manager certificates, and reads and updates the configured target HTTPS proxy. For a
-regional proxy it creates the certificate in the proxy's region. Use a custom role in the target
-project; the built-in Compute roles grant far more than this. For a global proxy:
+regional proxy it creates the certificate in the proxy's region. A global Compute SSL certificate
+cannot hold an RSA key larger than 2048 bits, so the agent refuses one (the RSA 3072 organization key
+type, a larger key kept from an earlier certificate, RSA 3072 forced by an Azure Front Door target on
+the same domain, or a GlobalSign policy that allows only larger RSA keys) on a global proxy without a
+certificate map; use ECDSA P-256, a regional proxy or a certificate map. Use a custom role in the
+target project; the built-in Compute roles grant far more than this. For a global proxy:
 
 ```text
 compute.sslCertificates.create
@@ -626,8 +638,9 @@ certificatemanager.operations.get
 #### `GCP_PROXY_NLB`
 
 The agent creates and deletes Compute SSL certificates and reads and updates the configured target
-SSL proxy. Only global target SSL proxies are supported, so set `location` to `global`. Use a custom
-role in the target project with:
+SSL proxy. Only global target SSL proxies are supported, so set `location` to `global`. Without a
+certificate map it does not take an RSA key larger than 2048 bits (see above). Use a custom role in the target
+project with:
 
 ```text
 compute.sslCertificates.create

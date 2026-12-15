@@ -4,6 +4,7 @@
 package com.certmanagement.messaging.model;
 
 import com.certmanagement.enums.CaProvider;
+import com.certmanagement.enums.IssuanceKeyType;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Builder;
 import lombok.extern.jackson.Jacksonized;
@@ -89,6 +90,9 @@ public class CertRenewalCommand {
 
     /** Optional CA-specific options forwarded from the original issuance request. */
     private Map<String, String> caOptions;
+
+    /** Key the agent generates for the certificate. Older agents ignore it and keep their own default. */
+    private IssuanceKeyType keyType;
 
     /** ISO-8601 UTC timestamp when the server dispatched this command — matches agent model field */
     @Builder.Default

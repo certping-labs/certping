@@ -166,7 +166,8 @@ class RenewalHoldPostgresTest {
                 mock(CredentialReferenceService.class), publisher, statusValidator, new RenewalDraftHelper(), flags,
                 mock(AkamaiSpecialIssuanceService.class), mock(OrgTypeResolver.class), audit, resolver,
                 new AbandonedRenewalCleanup(certificates, schedules),
-                new CertPingDnsKeys(credentials, JsonMapper.builderWithJackson2Defaults().findAndAddModules().build()));
+                new CertPingDnsKeys(credentials, JsonMapper.builderWithJackson2Defaults().findAndAddModules().build()),
+                mock(com.certmanagement.service.IssuanceKeyTypeResolver.class));
 
         when(deployer.planAutoDeploy(any(), anyBoolean())).thenReturn(AutoDeployOutcome.NOTHING_TO_DEPLOY);
         processor = PostgresCertResponses.processor(certificates, cryptoMetadata, events, schedules, credConfigs,

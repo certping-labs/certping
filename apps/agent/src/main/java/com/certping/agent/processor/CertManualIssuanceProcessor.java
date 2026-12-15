@@ -13,6 +13,7 @@ import com.certping.agent.model.enums.CaProvider;
 import com.certping.agent.model.message.CertManualTxtRequestMessage;
 import com.certping.agent.model.message.CertManualTxtResponse;
 import com.certping.agent.model.message.CertManualValidateMessage;
+import com.certping.agent.ssl.IssuanceKeyType;
 import com.certping.agent.ssl.IssuanceResult;
 import com.certping.agent.ssl.acme.LetsEncryptManualService;
 import com.certping.agent.ssl.acme.ManualTxtResult;
@@ -119,7 +120,8 @@ public class CertManualIssuanceProcessor {
                     msg.getSanDomainEntries(),
                     msg.getAcmeOrderUrl(),
                     msg.getAcmeAccountHandle(),
-                    msg.getTxtRecords());
+                    msg.getTxtRecords(),
+                    IssuanceKeyType.fromWire(msg.getKeyType()));
         } catch (RuntimeException e) {
             throw DnsPropagationVerifier.retryUnlessFinal(e, finalWait);
         }

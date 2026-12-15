@@ -63,7 +63,8 @@ public class SslIssuanceService {
                         msg.getValidityDays(),
                         msg.getCheckpoint(),
                         msg.isFinalPropagationWait(),
-                        msg.getCheckpointRecorder());
+                        msg.getCheckpointRecorder(),
+                        IssuanceKeyType.fromWire(msg.getKeyType()));
             }
 
             case LETS_ENCRYPT -> {
@@ -84,7 +85,8 @@ public class SslIssuanceService {
                         msg.getCheckpoint(),
                         null,
                         msg.isFinalPropagationWait(),
-                        msg.getCheckpointRecorder());
+                        msg.getCheckpointRecorder(),
+                        IssuanceKeyType.fromWire(msg.getKeyType()));
             }
 
             case DIGICERT -> {
@@ -99,7 +101,8 @@ public class SslIssuanceService {
                         msg.getCaCredentialHandle(),
                         msg.getValidityDays(),
                         msg.getCheckpoint(),
-                        msg.getCheckpointRecorder());
+                        msg.getCheckpointRecorder(),
+                        IssuanceKeyType.fromWire(msg.getKeyType()));
             }
 
             default -> throw new PermanentAgentException("UNKNOWN_CA_PROVIDER",

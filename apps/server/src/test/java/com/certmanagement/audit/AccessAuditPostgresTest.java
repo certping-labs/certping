@@ -152,7 +152,8 @@ class AccessAuditPostgresTest {
             accessAudit.roleCreated(editor);
             accessAudit.ssoRolesAssigned(alice, alice.getRoles(), "DEFAULT_ROLE", "org-1-oidc");
             organizationAudit.organizationCreated(acme);
-            organizationAudit.organizationUpdated(organizationId, true, "acme.test", "acme.example", null, null);
+            organizationAudit.organizationUpdated(organizationId, true, "acme.test", "acme.example", null, null,
+                    null, null);
             featureAudit.recordOrganization(5L, organizationId, "PQC_READINESS", null,
                     new FeatureFlagChangeAudit.OverrideState(false, false), null);
             featureAudit.recordPlatformTransition(organizationId, "CERTIFICATE_DEPLOYMENT", true,

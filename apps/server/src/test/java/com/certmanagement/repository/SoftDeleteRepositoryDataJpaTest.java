@@ -58,6 +58,7 @@ class SoftDeleteRepositoryDataJpaTest {
                     agent_heartbeat_cadence_minutes integer not null default 5,
                     is_deleted boolean not null default false,
                     soft_delete_retention_days integer,
+                    issuance_key_type varchar(16) default 'ECDSA_P256' not null,
                     created_at timestamp with time zone not null default current_timestamp,
                     updated_at timestamp with time zone not null default current_timestamp
                 )

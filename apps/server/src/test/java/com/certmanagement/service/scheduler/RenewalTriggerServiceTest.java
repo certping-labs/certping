@@ -100,7 +100,8 @@ class RenewalTriggerServiceTest {
                 certificateAudit,
                 featureFlagResolver,
                 new AbandonedRenewalCleanup(certificateRepository, renewalScheduleRepository),
-                certPingDnsKeys);
+                certPingDnsKeys,
+                org.mockito.Mockito.mock(com.certmanagement.service.IssuanceKeyTypeResolver.class));
         lenient().when(orgTypeResolver.resolve(any(Long.class))).thenReturn("B2B");
         // Default all CA flags to enabled so existing tests aren't affected. Lenient because
         // tests that exit early (empty queue, cert not found) never reach featureFlagService.

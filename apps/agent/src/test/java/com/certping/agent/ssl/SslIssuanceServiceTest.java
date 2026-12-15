@@ -63,7 +63,8 @@ class SslIssuanceServiceTest {
     @Test
     void issue_letsEncrypt_routesToLeService() {
         CertIssuanceMessage msg = buildMessage(CaProvider.LETS_ENCRYPT);
-        when(leService.issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+        msg.setKeyType("ECDSA_P256");
+        when(leService.issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(FAKE_RESULT);
 
         IssuanceResult result = service.issue(msg);
@@ -73,14 +74,16 @@ class SslIssuanceServiceTest {
                 eq(Collections.emptyList()), eq(mockDnsProvider), anyMap(),
                 isNull(String.class),
                 isNull(Integer.class),
-                isNull(com.certping.agent.exception.IssuanceCheckpoint.class), isNull(), eq(false), any());
+                isNull(com.certping.agent.exception.IssuanceCheckpoint.class), isNull(), eq(false), any(),
+                eq(IssuanceKeyType.ECDSA_P256));
     }
 
     @Test
     void issue_digicert_routesToDigiCertService() {
         CertIssuanceMessage msg = buildMessage(CaProvider.DIGICERT);
         msg.setCaCredentialHandle("https://kv.vault.azure.net/secrets/dc-key");
-        when(digicertService.issue(anyString(), anyString(), any(), any(), any(), anyString(), any(), any(), any()))
+        msg.setKeyType("RSA_3072");
+        when(digicertService.issue(anyString(), anyString(), any(), any(), any(), anyString(), any(), any(), any(), any()))
                 .thenReturn(FAKE_RESULT);
 
         IssuanceResult result = service.issue(msg);
@@ -90,7 +93,7 @@ class SslIssuanceServiceTest {
                 eq(Collections.emptyList()), eq(mockDnsProvider), anyMap(),
                 eq("https://kv.vault.azure.net/secrets/dc-key"),
                 isNull(Integer.class),
-                isNull(com.certping.agent.exception.IssuanceCheckpoint.class), any());
+                isNull(com.certping.agent.exception.IssuanceCheckpoint.class), any(), eq(IssuanceKeyType.RSA_3072));
     }
 
     @Test
@@ -102,14 +105,14 @@ class SslIssuanceServiceTest {
         entry.setPatterns(List.of("www.example.com", "api.example.com"));
         msg.setSanDomainEntries(List.of(entry));
 
-        when(leService.issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+        when(leService.issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(FAKE_RESULT);
 
         service.issue(msg);
 
         verify(leService).issue(anyString(), anyString(), anyString(), anyBoolean(),
                 argThat(list -> list.contains("www.example.com") && list.contains("api.example.com")),
-                any(), anyMap(), any(), any(), any(), isNull(), eq(false), any());
+                any(), anyMap(), any(), any(), any(), isNull(), eq(false), any(), any());
         verify(credentialAccessService, times(2)).readSecret(anyString());
     }
 
@@ -117,7 +120,7 @@ class SslIssuanceServiceTest {
     void issue_nullSanEntries_usesEmptyCollections() {
         CertIssuanceMessage msg = buildMessage(CaProvider.LETS_ENCRYPT);
         msg.setSanDomainEntries(null);
-        when(leService.issue(anyString(), anyString(), anyString(), eq(false), eq(Collections.emptyList()), any(), eq(Collections.emptyMap()), any(), any(), any(), any(), anyBoolean(), any()))
+        when(leService.issue(anyString(), anyString(), anyString(), eq(false), eq(Collections.emptyList()), any(), eq(Collections.emptyMap()), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(FAKE_RESULT);
 
         IssuanceResult result = service.issue(msg);
@@ -142,7 +145,7 @@ class SslIssuanceServiceTest {
     @Test
     void issue_globalsign_routesToGlobalSignService() {
         CertIssuanceMessage msg = buildMessage(CaProvider.GLOBALSIGN);
-        when(globalSignService.issue(anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+        when(globalSignService.issue(anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(FAKE_RESULT);
 
         IssuanceResult result = service.issue(msg);
@@ -151,7 +154,7 @@ class SslIssuanceServiceTest {
         verify(globalSignService).issue(eq("xref-1"), eq("example.com"), eq(false),
                 eq(Collections.emptyList()), eq(mockDnsProvider), anyMap(),
                 isNull(Integer.class),
-                isNull(com.certping.agent.exception.IssuanceCheckpoint.class), eq(false), any());
+                isNull(com.certping.agent.exception.IssuanceCheckpoint.class), eq(false), any(), any());
     }
 
     @Test
@@ -173,7 +176,7 @@ class SslIssuanceServiceTest {
                 eq(mockDnsProvider), anyMap(), eq("https://kv.vault.azure.net/secrets/dc-key"), eq(msg.getCsrPem()),
                 isNull(Integer.class), eq(checkpoint), eq(msg.getCheckpointRecorder()));
         verify(digicertService, never()).issue(anyString(), anyString(), anyList(), any(), anyMap(), anyString(), any(),
-                any(), any());
+                any(), any(), any());
     }
 
     @Test
@@ -214,7 +217,7 @@ class SslIssuanceServiceTest {
         e2.setPatterns(java.util.Arrays.asList("a.example.com", null, "", "  ", "b.example.com"));
         msg.setSanDomainEntries(List.of(e1, e2));
 
-        when(leService.issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+        when(leService.issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(FAKE_RESULT);
 
         service.issue(msg);
@@ -384,16 +387,16 @@ class SslIssuanceServiceTest {
     @Test
     void csrKeyPairService_generateRsaKeyPair_returnsValidKey() {
         CsrKeyPairService svc = new CsrKeyPairService();
-        java.security.KeyPair kp = svc.generateKeyPair();
+        java.security.KeyPair kp = svc.generateKeyPair("RSA", 3072);
         assertThat(kp).isNotNull();
         assertThat(kp.getPublic().getAlgorithm()).isEqualTo("RSA");
     }
 
     @Test
-    void csrKeyPairService_generateKeyPairWithDefaults_returnsRsa() {
+    void csrKeyPairService_generateKeyPairWithDefaults_returnsEc() {
         CsrKeyPairService svc = new CsrKeyPairService();
         java.security.KeyPair kp = svc.generateKeyPair(null, null);
-        assertThat(kp.getPublic().getAlgorithm()).isEqualTo("RSA");
+        assertThat(kp.getPublic().getAlgorithm()).isEqualTo("EC");
     }
 
     @Test
@@ -417,7 +420,7 @@ class SslIssuanceServiceTest {
     @Test
     void csrKeyPairService_generateCsrAndKeyPair_singleDomain_serializesPem() {
         CsrKeyPairService svc = new CsrKeyPairService();
-        CsrKeyPairService.CsrKeyPairResult r = svc.generateCsrAndKeyPair("a.example.com", null);
+        CsrKeyPairService.CsrKeyPairResult r = svc.generateCsrAndKeyPair("a.example.com", null, IssuanceKeyType.DEFAULT);
         assertThat(r.csrPem()).contains("CERTIFICATE REQUEST");
         assertThat(r.privateKeyPem()).contains("PRIVATE KEY");
         assertThat(r.csrDer()).isNotEmpty();
@@ -427,7 +430,7 @@ class SslIssuanceServiceTest {
     void csrKeyPairService_generateCsrAndKeyPair_withSans_includesAll() {
         CsrKeyPairService svc = new CsrKeyPairService();
         CsrKeyPairService.CsrKeyPairResult r =
-                svc.generateCsrAndKeyPair("a.example.com", List.of("b.example.com"));
+                svc.generateCsrAndKeyPair("a.example.com", List.of("b.example.com"), IssuanceKeyType.RSA_3072);
         assertThat(r.csrPem()).contains("CERTIFICATE REQUEST");
         assertThat(r.csrDer()).isNotEmpty();
     }
@@ -445,7 +448,7 @@ class SslIssuanceServiceTest {
     void csrKeyPairService_buildCsr_emptyDomains_throws() {
         // CSRBuilder.sign with no domains should fail
         CsrKeyPairService svc = new CsrKeyPairService();
-        java.security.KeyPair kp = svc.generateKeyPair();
+        java.security.KeyPair kp = svc.generateKeyPair(null, null);
         assertThatThrownBy(() -> svc.buildCsr(List.of(), kp))
                 .isInstanceOf(PermanentAgentException.class)
                 .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())

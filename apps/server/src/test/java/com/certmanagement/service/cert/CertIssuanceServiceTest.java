@@ -14,6 +14,7 @@ import com.certmanagement.entity.DomainCredentialConfigEntity;
 import com.certmanagement.entity.RenewalScheduleEntity;
 import com.certmanagement.entity.UserDomainCertEntity;
 import com.certmanagement.enums.CaProvider;
+import com.certmanagement.enums.IssuanceKeyType;
 import com.certmanagement.exception.BadRequestException;
 import com.certmanagement.exception.DuplicateResourceException;
 import com.certmanagement.exception.ResourceNotFoundException;
@@ -78,6 +79,7 @@ class CertIssuanceServiceTest {
     @Mock private CertDeploymentConfigService      certDeploymentConfigService;
     @Mock private FeatureFlagService               featureFlagService;
     @Mock private com.certmanagement.service.OrgTypeResolver orgTypeResolver;
+    @Mock private com.certmanagement.service.IssuanceKeyTypeResolver issuanceKeyTypeResolver;
 
     private final CertificateStatusValidator certificateStatusValidator = new CertificateStatusValidator();
         private final RenewalDraftHelper renewalDraftHelper = new RenewalDraftHelper();
@@ -113,7 +115,8 @@ class CertIssuanceServiceTest {
                 certDeploymentConfigService,
                 renewalDraftHelper,
                 featureFlagService,
-                orgTypeResolver);
+                orgTypeResolver,
+                issuanceKeyTypeResolver);
         lenient().when(orgTypeResolver.resolve(any(Long.class))).thenReturn("B2B");
     }
 
@@ -134,6 +137,20 @@ class CertIssuanceServiceTest {
         assertThat(result.getStatus()).isEqualTo("PENDING");
         verify(persistenceService).persistIssuance(any(), any(), any(), any(), any());
         verify(publisher).publishIssuance(any());
+    }
+
+    @Test
+    void issue_carriesTheOrganizationsKeyType() {
+        stubDnsCredential(DNS_XREF);
+        stubUdcLookup();
+        when(persistenceService.persistIssuance(any(), any(), any(), any(), any())).thenReturn(buildCert("PENDING"));
+        when(issuanceKeyTypeResolver.resolve(org.mockito.ArgumentMatchers.eq(ORGANIZATION_ID), org.mockito.ArgumentMatchers.any())).thenReturn(IssuanceKeyType.RSA_3072);
+
+        service.issue(ORGANIZATION_ID, issuanceRequest());
+
+        ArgumentCaptor<CertIssuanceCommand> command = ArgumentCaptor.forClass(CertIssuanceCommand.class);
+        verify(publisher).publishIssuance(command.capture());
+        assertThat(command.getValue().getKeyType()).isEqualTo(IssuanceKeyType.RSA_3072);
     }
 
     @Test

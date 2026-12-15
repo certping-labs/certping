@@ -17,6 +17,7 @@ import com.certping.agent.model.message.SanDomainEntry;
 import com.certping.agent.ssl.CertificateMetadata;
 import com.certping.agent.ssl.CertificateMetadataExtractor;
 import com.certping.agent.ssl.CsrKeyPairService;
+import com.certping.agent.ssl.IssuanceKeyType;
 import com.certping.agent.ssl.IssuanceResult;
 import com.certping.agent.ssl.dns.DnsPropagationVerifier;
 import com.certping.agent.ssl.dns.DnsValidationDomainService;
@@ -157,7 +158,8 @@ public class LetsEncryptManualService {
             List<SanDomainEntry> sanDomainEntries,
             String acmeOrderUrl,
             String acmeAccountHandle,
-            List<CertManualValidateMessage.TxtRecordEntry> txtRecordHints) {
+            List<CertManualValidateMessage.TxtRecordEntry> txtRecordHints,
+            IssuanceKeyType keyType) {
 
         log.info("LE manual DNS validation: organizationId={}, domain={}, xref={}", organizationId, domain, certXref);
 
@@ -281,7 +283,7 @@ public class LetsEncryptManualService {
 
             log.info("LE manual finalize identifiers: primary={}, sans={}", primaryCsr, sanForCsr);
 
-            CsrKeyPairService.CsrKeyPairResult csr = csrKeyPairService.generateCsrAndKeyPair(primaryCsr, sanForCsr);
+            CsrKeyPairService.CsrKeyPairResult csr = csrKeyPairService.generateCsrAndKeyPair(primaryCsr, sanForCsr, keyType);
             executeOrderWithRetry(order, csr.csrDer());
             waitForOrderValid(order, domain);
 

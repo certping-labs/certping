@@ -138,14 +138,14 @@ class ResultRedeliveryTest {
     @Test
     void manualValidation_redeliveredAfterItsResultWasSent_sendsItAgainWithoutFinalizing() {
         when(letsEncryptManualService.completeValidation(anyString(), anyString(), anyString(), anyBoolean(),
-                anyBoolean(), any(), anyString(), anyString(), any())).thenReturn(storedCertificate());
+                anyBoolean(), any(), anyString(), anyString(), any(), any())).thenReturn(storedCertificate());
         InboundMessage delivery = delivery("CERT_MANUAL_DNS_VALIDATE", 42, ENQUEUED, Map.of());
 
         manual.processManualDnsValidation(validateMessage(), unsettled(delivery));
         manual.processManualDnsValidation(validateMessage(), settled(delivery));
 
         verify(letsEncryptManualService, times(1)).completeValidation(anyString(), anyString(), anyString(),
-                anyBoolean(), anyBoolean(), any(), anyString(), anyString(), any());
+                anyBoolean(), anyBoolean(), any(), anyString(), anyString(), any(), any());
         assertSentTwiceThenRecorded("ISSUED");
     }
 

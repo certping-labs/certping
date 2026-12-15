@@ -103,7 +103,7 @@ import static org.mockito.Mockito.when;
         com.certmanagement.service.audit.CredentialAuditRecorder.class,
         CertPersistenceService.class, CertIssuanceService.class,
         CertManualIssuanceService.class, CertConversionService.class, CertificateStatusValidator.class,
-        RenewalDraftHelper.class, RenewalTriggerService.class, AbandonedRenewalCleanup.class, CertPingDnsKeys.class,
+        RenewalDraftHelper.class, RenewalTriggerService.class, com.certmanagement.service.IssuanceKeyTypeResolver.class, AbandonedRenewalCleanup.class, CertPingDnsKeys.class,
         CertExpiryMarkService.class, CertExpiryCleanupService.class, DeploymentExecutionService.class, CertExportAuditRecorder.class,
         JacksonAutoConfiguration.class, CertificateAuditHooksPostgresTest.Beans.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)

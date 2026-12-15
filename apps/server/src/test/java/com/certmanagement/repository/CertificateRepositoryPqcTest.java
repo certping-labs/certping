@@ -3,6 +3,7 @@
 
 package com.certmanagement.repository;
 
+import com.certmanagement.repository.CertificateRepository.CertificateKeyRow;
 import com.certmanagement.repository.CertificateRepository.PqcAlgorithmCount;
 import com.certmanagement.repository.CertificateRepository.PqcCertificateRow;
 import com.certmanagement.repository.CertificateRepository.PqcHndlRow;
@@ -287,6 +288,38 @@ class CertificateRepositoryPqcTest {
                 .containsExactly(tuple("1.2.840.10045.2.1", "secp256r1", 256, "SHA-256"));
         assertThat(discoveredCertRepository.countPqcRowsByOrganizationId(ORG,
                 List.of("EC-256|1.2.840.10045.2.1|P-256|secp256r1|256|SHA256withECDSA|SHA-256"))).isEqualTo(1);
+    }
+
+    @Test
+    void newestIssuedKey_isTheNewestIssuedCertificateOfTheDomain() {
+        List<String> issued = List.of("ACTIVE", "RENEWING", "EXPIRED", "REVOKING", "REVOKED", "REVOCATION_FAILED");
+        insertKey(1, 10, "EXPIRED", "RSA", 2048, "2026-01-01 00:00:00Z", null);
+        insertKey(2, 10, "ACTIVE", "EC", 256, "2026-03-01 00:00:00Z", null);
+        insertKey(3, 10, "ACTIVE", "RSA", 3072, "2026-03-01 00:00:00Z", null);
+        // Newer, but never issued or deleted: not what the target holds.
+        insertKey(4, 10, "PENDING", "RSA", 4096, "2026-04-01 00:00:00Z", null);
+        insertKey(5, 10, "FAILED", "RSA", 4096, "2026-04-02 00:00:00Z", null);
+        insertKey(6, 10, "ACTIVE", "EC", 384, "2026-05-01 00:00:00Z", "2026-05-02 00:00:00Z");
+        insertKey(7, 11, "ACTIVE", "EC", 521, "2026-06-01 00:00:00Z", null);
+
+        // Same created_at: the higher id wins.
+        assertThat(certificateRepository.findFirstByUserDomainCertIdAndStatusInOrderByCreatedAtDescIdDesc(10L, issued))
+                .get().extracting(CertificateKeyRow::getPublicKeyAlgorithm, CertificateKeyRow::getKeySize)
+                .containsExactly("RSA", 3072);
+        assertThat(certificateRepository.findFirstByUserDomainCertIdAndStatusInOrderByCreatedAtDescIdDesc(11L, issued))
+                .get().extracting(CertificateKeyRow::getPublicKeyAlgorithm, CertificateKeyRow::getKeySize)
+                .containsExactly("EC", 521);
+        assertThat(certificateRepository.findFirstByUserDomainCertIdAndStatusInOrderByCreatedAtDescIdDesc(12L, issued))
+                .isEmpty();
+    }
+
+    private void insertKey(long id, long userDomainCertId, String status, String pubKeyAlg, Integer keySize,
+                           String createdAt, String deletedAt) {
+        jdbcTemplate.update("""
+                insert into certificates (id, certificate_xref, user_domain_cert_id, status, public_key_algorithm,
+                                          key_size, created_at, deleted_at)
+                values (?, ?, ?, ?, ?, ?, cast(? as timestamp with time zone), cast(? as timestamp with time zone))
+                """, id, "key-" + id, userDomainCertId, status, pubKeyAlg, keySize, createdAt, deletedAt);
     }
 
     private void saveCert(String xref, long userDomainCertId, String sigAlg, String pubKeyAlg, Integer keySize) {

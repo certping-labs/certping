@@ -4,6 +4,7 @@
 package com.certping.agent.deployment.adapter.gcp;
 
 import com.certping.agent.deployment.CertificateBundle;
+import com.certping.agent.deployment.util.CertificateIdentityUtils;
 import com.certping.agent.exception.PermanentAgentException;
 import com.certping.agent.exception.RateLimitClassifier;
 import com.certping.agent.exception.RetryableAgentException;
@@ -19,6 +20,7 @@ import com.google.cloud.compute.v1.SslCertificatesSettings;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.security.interfaces.RSAPublicKey;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -51,6 +53,9 @@ public class GcpComputeSslCertificateService {
         boolean regional = !GcpTargetProxyConfig.isGlobalLocation(location);
         String certPem = selectCertificatePem(bundle);
         String keyPem = requirePrivateKey(bundle.privateKey());
+        if (!regional) {
+            rejectRsaAbove2048(bundle);
+        }
 
         // Use the nested `selfManaged` shape — required by GCP when `type=SELF_MANAGED` is set
         // explicitly. The legacy top-level `certificate` / `privateKey` fields are still on the
@@ -156,6 +161,20 @@ public class GcpComputeSslCertificateService {
             }
         }
         return false;
+    }
+
+    /** Global self-managed SSL certificates take RSA 2048 and ECDSA P-256 only (GlobalSign may issue RSA 4096). */
+    static void rejectRsaAbove2048(CertificateBundle bundle) {
+        if (CertificateIdentityUtils.leafPublicKey(bundle.leafCertificate()).orElse(null) instanceof RSAPublicKey rsa
+                && rsa.getModulus().bitLength() > 2048) {
+            throw new PermanentAgentException("DEPLOY_CERT_KEY_UNSUPPORTED",
+                    "Global Google Cloud SSL certificates accept RSA keys up to 2048 bits, and this certificate "
+                            + "has an RSA " + rsa.getModulus().bitLength() + " key. Deploy it through a regional "
+                            + "load balancer or a Certificate Manager certificate map. Otherwise renew it with an "
+                            + "ECDSA P-256 or RSA 2048 key: choose ECDSA P-256 as the organization's key type if it "
+                            + "is RSA 3072, or, for GlobalSign, allow ECDSA or RSA 2048 in the account's validation "
+                            + "policy.");
+        }
     }
 
     /**

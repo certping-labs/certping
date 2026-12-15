@@ -97,6 +97,33 @@ class DigiCertIssuanceServiceTest {
                 new com.certping.agent.ssl.KeyStagingHelper(secretStore));
     }
 
+    // ── key type ──────────────────────────────────────────────────────────────
+
+    @Test
+    void issue_generatesTheKeyTypeTheMessageAsksFor() {
+        when(secretStore.read(anyString())).thenReturn("dc-api-key-12345");
+        givenValidCsr();
+        when(secretStore.create(anyString(), anyString())).thenThrow(new IllegalStateException("stop after CSR"));
+
+        assertThatThrownBy(() -> service.issue("xref-1", "example.com", List.of(), dnsProvider, Map.of(),
+                "https://kv.vault.azure.net/secrets/dc-api-key", null, null, CheckpointRecorder.NONE,
+                IssuanceKeyType.RSA_3072)).hasMessage("stop after CSR");
+
+        verify(csrKeyPairService).generateCsrAndKeyPair(eq("example.com"), any(), eq(IssuanceKeyType.RSA_3072));
+    }
+
+    @Test
+    void issue_withoutAKeyType_generatesEcdsaP256() {
+        when(secretStore.read(anyString())).thenReturn("dc-api-key-12345");
+        givenValidCsr();
+        when(secretStore.create(anyString(), anyString())).thenThrow(new IllegalStateException("stop after CSR"));
+
+        assertThatThrownBy(() -> service.issue("xref-1", "example.com", List.of(), dnsProvider, Map.of(),
+                "https://kv.vault.azure.net/secrets/dc-api-key", null)).hasMessage("stop after CSR");
+
+        verify(csrKeyPairService).generateCsrAndKeyPair(eq("example.com"), any(), eq(IssuanceKeyType.ECDSA_P256));
+    }
+
     // ── auth failure ──────────────────────────────────────────────────────────
 
     @Test
@@ -371,7 +398,7 @@ class DigiCertIssuanceServiceTest {
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private void givenValidCsr() {
-        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any()))
+        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any(), any()))
                 .thenReturn(new CsrKeyPairService.CsrKeyPairResult(
                         new byte[]{1, 2, 3},
                         "-----BEGIN CERTIFICATE REQUEST-----\nMIICVD==\n-----END CERTIFICATE REQUEST-----",
@@ -436,7 +463,7 @@ class DigiCertIssuanceServiceTest {
 
             IssuanceResult result = service.issue("xref-resume", "example.com", List.of(),
                     dnsProvider, Map.of(),
-                    "https://kv.vault.azure.net/secrets/dc-api-key", null, resume, CheckpointRecorder.NONE);
+                    "https://kv.vault.azure.net/secrets/dc-api-key", null, resume, CheckpointRecorder.NONE, IssuanceKeyType.DEFAULT);
 
             assertThat(result.certSecretHandle())
                     .isEqualTo("https://kv-agent.vault.azure.net/secrets/cert-xref-resume");
@@ -473,7 +500,7 @@ class DigiCertIssuanceServiceTest {
                 })) {
 
             assertThatThrownBy(() -> service.issue("xref-resume", "example.com", List.of(), dnsProvider, Map.of(),
-                    "https://kv.vault.azure.net/secrets/dc-api-key", null, resume, recorder))
+                    "https://kv.vault.azure.net/secrets/dc-api-key", null, resume, recorder, IssuanceKeyType.DEFAULT))
                     .isInstanceOfSatisfying(CaOrderPendingException.class, e -> {
                         assertThat(e.getOrderRef()).isEqualTo("9999");
                         assertThat(e.getRetryAfter()).isEqualTo(Duration.ofSeconds(15));
@@ -517,7 +544,7 @@ class DigiCertIssuanceServiceTest {
                 })) {
 
             IssuanceResult result = service.issue("xref-resume", "example.com", List.of(), dnsProvider, Map.of(),
-                    "https://kv.vault.azure.net/secrets/dc-api-key", null, resume, CheckpointRecorder.NONE);
+                    "https://kv.vault.azure.net/secrets/dc-api-key", null, resume, CheckpointRecorder.NONE, IssuanceKeyType.DEFAULT);
 
             assertThat(result.orderId()).isEqualTo("9999");
             verifyNoInteractions(dnsProvider);
@@ -617,7 +644,7 @@ class DigiCertIssuanceServiceTest {
                             .thenReturn(ResponseEntity.ok(pendingBody()));
                 })) {
             assertThatThrownBy(() -> service.issue("xref-1", "example.com", List.of(), dnsProvider, Map.of(),
-                    "https://kv.vault.azure.net/secrets/dc-api-key", null, null, recorder))
+                    "https://kv.vault.azure.net/secrets/dc-api-key", null, null, recorder, IssuanceKeyType.DEFAULT))
                     .isInstanceOfSatisfying(CaOrderPendingException.class, e -> {
                         assertThat(e.getProvider()).isEqualTo("DIGICERT");
                         assertThat(e.getOrderRef()).isEqualTo("9001");
@@ -651,7 +678,7 @@ class DigiCertIssuanceServiceTest {
                         .thenReturn(ResponseEntity.ok(pendingBody())))) {
 
             assertThatThrownBy(() -> service.issue("xref-resume", "example.com", List.of(), dnsProvider, Map.of(),
-                    "https://kv.vault.azure.net/secrets/dc-api-key", null, resume, CheckpointRecorder.NONE))
+                    "https://kv.vault.azure.net/secrets/dc-api-key", null, resume, CheckpointRecorder.NONE, IssuanceKeyType.DEFAULT))
                     .isInstanceOfSatisfying(CaOrderPendingException.class,
                             e -> assertThat(e.getRetryAfter()).isEqualTo(Duration.ofSeconds(30)));
 
@@ -675,7 +702,7 @@ class DigiCertIssuanceServiceTest {
                         .thenReturn(ResponseEntity.ok(pendingBody())))) {
 
             assertThatThrownBy(() -> service.issue("xref-resume", "example.com", List.of(), dnsProvider, Map.of(),
-                    "https://kv.vault.azure.net/secrets/dc-api-key", null, resume, CheckpointRecorder.NONE))
+                    "https://kv.vault.azure.net/secrets/dc-api-key", null, resume, CheckpointRecorder.NONE, IssuanceKeyType.DEFAULT))
                     .isInstanceOfSatisfying(PermanentAgentException.class, e -> {
                         assertThat(e.getErrorCode()).isEqualTo("CA_ORDER_TIMEOUT");
                         assertThat(e.getMessage()).contains("order 9999").contains("deadline 300 s");
@@ -706,7 +733,7 @@ class DigiCertIssuanceServiceTest {
                 })) {
 
             IssuanceResult result = service.issue("xref-resume", "example.com", List.of(), dnsProvider, Map.of(),
-                    "https://kv.vault.azure.net/secrets/dc-api-key", null, resume, CheckpointRecorder.NONE);
+                    "https://kv.vault.azure.net/secrets/dc-api-key", null, resume, CheckpointRecorder.NONE, IssuanceKeyType.DEFAULT);
 
             assertThat(result.orderId()).isEqualTo("9999");
             assertThat(result.certSecretHandle()).endsWith("cert-xref-resume");
@@ -745,7 +772,7 @@ class DigiCertIssuanceServiceTest {
                             .thenReturn(ResponseEntity.ok(pendingBody));
                 })) {
             assertThatThrownBy(() -> service.issue("xref-1", "example.com", List.of(), dnsProvider, Map.of(),
-                    "https://kv.vault.azure.net/secrets/dc-api-key", null, null, recorder))
+                    "https://kv.vault.azure.net/secrets/dc-api-key", null, null, recorder, IssuanceKeyType.DEFAULT))
                     .isInstanceOf(CaOrderPendingException.class);
         }
 
@@ -974,7 +1001,7 @@ class DigiCertIssuanceServiceTest {
                 })) {
 
             assertThatThrownBy(() -> service.issue("xref-1", "example.com", List.of(),
-                    dnsProvider, Map.of(), "https://kv.vault.azure.net/secrets/dc-api-key", null, null, recorder))
+                    dnsProvider, Map.of(), "https://kv.vault.azure.net/secrets/dc-api-key", null, null, recorder, IssuanceKeyType.DEFAULT))
                     .isInstanceOf(RetryableAgentException.class);
 
             verify(recorder).recordAnswered(argThat(created -> created.step()

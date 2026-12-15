@@ -12,6 +12,7 @@ import com.certping.agent.handler.acme.AcmeAccountService;
 import com.certping.agent.model.message.CertManualValidateMessage;
 import com.certping.agent.model.message.SanDomainEntry;
 import com.certping.agent.ssl.CsrKeyPairService;
+import com.certping.agent.ssl.IssuanceKeyType;
 import com.certping.agent.ssl.IssuanceResult;
 import com.certping.agent.ssl.dns.DnsPropagationVerifier;
 import com.certping.agent.ssl.dns.DnsValidationDomainService;
@@ -292,7 +293,7 @@ class LetsEncryptManualServiceTest {
     void completeValidation_missingOrderUrl_throws() {
         assertThatThrownBy(() -> service.completeValidation(
                 "t", "x", "example.com", false, false, List.of(),
-                " ", "path", List.of()))
+                " ", "path", List.of(), IssuanceKeyType.DEFAULT))
                 .isInstanceOf(PermanentAgentException.class)
                 .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                         .isEqualTo("ACME_ORDER_URL_MISSING"));
@@ -302,7 +303,7 @@ class LetsEncryptManualServiceTest {
     void completeValidation_missingAccountPath_throws() {
         assertThatThrownBy(() -> service.completeValidation(
                 "t", "x", "example.com", false, false, List.of(),
-                ORDER_URL, "  ", List.of()))
+                ORDER_URL, "  ", List.of(), IssuanceKeyType.DEFAULT))
                 .isInstanceOf(PermanentAgentException.class)
                 .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                         .isEqualTo("ACME_ACCOUNT_PATH_MISSING"));
@@ -325,7 +326,7 @@ class LetsEncryptManualServiceTest {
             assertThatThrownBy(() -> service.completeValidation(
                     "t", "xref-1", "example.com", false, false, List.of(),
                                         ORDER_URL, "https://kv/secrets/acct",
-                    List.of()))
+                    List.of(), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(PermanentAgentException.class)
                     .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                             .isEqualTo("ACME_NO_DNS_CHALLENGE"));
@@ -354,7 +355,7 @@ class LetsEncryptManualServiceTest {
         when(mockCert.getCertificateChain()).thenReturn(List.of(leaf));
         when(mockLogin.bindOrder(any(URL.class))).thenReturn(mockOrder);
 
-        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any()))
+        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any(), any()))
                 .thenReturn(new CsrKeyPairService.CsrKeyPairResult(
                         new byte[]{9}, "csr-pem", "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----"));
         when(secretStore.create(eq("xref-1"), anyString()))
@@ -370,7 +371,7 @@ class LetsEncryptManualServiceTest {
             IssuanceResult result = service.completeValidation(
                     "organization-1", "xref-1", "example.com", false, false, List.of(),
                     ORDER_URL, "https://kv.vault.azure.net/secrets/acct",
-                    List.of(hint));
+                    List.of(hint), IssuanceKeyType.DEFAULT);
 
             assertThat(result.certSecretHandle()).contains("cert-xref-1");
             assertThat(result.orderId()).isNull();
@@ -406,7 +407,7 @@ class LetsEncryptManualServiceTest {
             assertThatThrownBy(() -> service.completeValidation(
                     "t", "x", "example.com", false, false, List.of(),
                                         ORDER_URL, "https://kv/secrets/acct",
-                    List.of(hint)))
+                    List.of(hint), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(PermanentAgentException.class)
                     .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                             .isEqualTo("DNS_PROPAGATION_TIMEOUT"));
@@ -441,7 +442,7 @@ class LetsEncryptManualServiceTest {
             assertThatThrownBy(() -> service.completeValidation(
                     "t", "x", "example.com", false, false, List.of(),
                     ORDER_URL, "https://kv/secrets/acct",
-                    List.of(hint)))
+                    List.of(hint), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(PermanentAgentException.class)
                     .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                             .isEqualTo("ACME_CHALLENGE_FAILED"));
@@ -472,7 +473,7 @@ class LetsEncryptManualServiceTest {
 
         when(mockOrder.waitForCompletion(any(Duration.class))).thenReturn(Status.VALID);
 
-        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any()))
+        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any(), any()))
                 .thenReturn(new CsrKeyPairService.CsrKeyPairResult(
                         new byte[]{9}, "csr-pem", "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----"));
         when(secretStore.create(eq("xref-1"), anyString()))
@@ -488,7 +489,7 @@ class LetsEncryptManualServiceTest {
             IssuanceResult result = service.completeValidation(
                     "organization-1", "xref-1", "example.com", false, false, List.of(),
                     ORDER_URL, "https://kv.vault.azure.net/secrets/acct",
-                    List.of(hint));
+                    List.of(hint), IssuanceKeyType.DEFAULT);
 
             assertThat(result.certSecretHandle()).contains("cert-xref-1");
             verify(mockOrder).waitForCompletion(any(Duration.class));
@@ -534,7 +535,7 @@ class LetsEncryptManualServiceTest {
         when(mockCert.getCertificateChain()).thenReturn(List.of(leaf));
         when(mockLogin.bindOrder(any(URL.class))).thenReturn(mockOrder);
 
-        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any()))
+        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any(), any()))
                 .thenReturn(new CsrKeyPairService.CsrKeyPairResult(
                         new byte[]{9}, "csr-pem", "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----"));
         when(secretStore.create(eq("xref-1"), anyString()))
@@ -550,13 +551,13 @@ class LetsEncryptManualServiceTest {
             service.completeValidation(
                     "organization-1", "xref-1", "example.com", true, true, List.of(),
                     ORDER_URL, "https://kv.vault.azure.net/secrets/acct",
-                    List.of(hint));
+                    List.of(hint), IssuanceKeyType.DEFAULT);
 
             // sanDomainEntries is empty, buildOrderDomainList produces ["*.example.com", "example.com"].
             // The ACME order's extra identifiers (one.app.*, two.app.*) must NOT appear in the CSR.
             @SuppressWarnings("unchecked")
             ArgumentCaptor<List<String>> sanCaptor = ArgumentCaptor.forClass(List.class);
-            verify(csrKeyPairService).generateCsrAndKeyPair(eq("*.example.com"), sanCaptor.capture());
+            verify(csrKeyPairService).generateCsrAndKeyPair(eq("*.example.com"), sanCaptor.capture(), any());
             assertThat(sanCaptor.getValue()).containsExactly("example.com");
         }
     }
@@ -685,7 +686,7 @@ class LetsEncryptManualServiceTest {
 
             assertThatThrownBy(() -> service.completeValidation(
                     "t", "x", "example.com", false, false, List.of(),
-                    ORDER_URL, "https://kv/secrets/acct", List.of()))
+                    ORDER_URL, "https://kv/secrets/acct", List.of(), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(RetryableAgentException.class);
         }
     }
@@ -703,7 +704,7 @@ class LetsEncryptManualServiceTest {
 
             assertThatThrownBy(() -> service.completeValidation(
                     "t", "x", "example.com", false, false, List.of(),
-                    ORDER_URL, "https://kv/secrets/acct", List.of()))
+                    ORDER_URL, "https://kv/secrets/acct", List.of(), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(RetryableAgentException.class);
         }
     }
@@ -721,7 +722,7 @@ class LetsEncryptManualServiceTest {
 
             assertThatThrownBy(() -> service.completeValidation(
                     "t", "x", "example.com", false, false, List.of(),
-                    ORDER_URL, "https://kv/secrets/acct", List.of()))
+                    ORDER_URL, "https://kv/secrets/acct", List.of(), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(PermanentAgentException.class)
                     .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                             .isEqualTo("ACME_MANUAL_VALIDATE_FAILED"));
@@ -751,7 +752,7 @@ class LetsEncryptManualServiceTest {
         when(mockCert.getCertificateChain()).thenReturn(List.of(leaf));
         when(mockLogin.bindOrder(any(URL.class))).thenReturn(mockOrder);
 
-        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any()))
+        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any(), any()))
                 .thenReturn(new CsrKeyPairService.CsrKeyPairResult(
                         new byte[]{9}, "csr-pem", "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----"));
         when(secretStore.create(anyString(), anyString())).thenReturn("kv-path");
@@ -761,7 +762,7 @@ class LetsEncryptManualServiceTest {
 
             IssuanceResult r = service.completeValidation(
                     "t", "x", "example.com", false, false, List.of(),
-                    ORDER_URL, "https://kv/secrets/acct", null);
+                    ORDER_URL, "https://kv/secrets/acct", null, IssuanceKeyType.DEFAULT);
             assertThat(r).isNotNull();
         }
     }
@@ -796,7 +797,7 @@ class LetsEncryptManualServiceTest {
         when(mockCert.getCertificateChain()).thenReturn(List.of(leaf));
         when(mockLogin.bindOrder(any(URL.class))).thenReturn(mockOrder);
 
-        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any()))
+        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any(), any()))
                 .thenReturn(new CsrKeyPairService.CsrKeyPairResult(
                         new byte[]{9}, "csr-pem", "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----"));
         when(secretStore.create(anyString(), anyString())).thenReturn("kv-path");
@@ -810,7 +811,7 @@ class LetsEncryptManualServiceTest {
 
             IssuanceResult r = service.completeValidation(
                     "t", "x", "example.com", false, false, List.of(),
-                    ORDER_URL, "https://kv/secrets/acct", List.of(hint));
+                    ORDER_URL, "https://kv/secrets/acct", List.of(hint), IssuanceKeyType.DEFAULT);
             assertThat(r).isNotNull();
         }
     }
@@ -838,7 +839,7 @@ class LetsEncryptManualServiceTest {
         when(mockCert.getCertificateChain()).thenReturn(List.of(leaf));
         when(mockLogin.bindOrder(any(URL.class))).thenReturn(mockOrder);
 
-        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any()))
+        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any(), any()))
                 .thenReturn(new CsrKeyPairService.CsrKeyPairResult(
                         new byte[]{9}, "csr-pem", "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----"));
         when(secretStore.create(anyString(), anyString())).thenReturn("kv-path");
@@ -852,7 +853,7 @@ class LetsEncryptManualServiceTest {
 
             IssuanceResult r = service.completeValidation(
                     "t", "x", "example.com", false, false, List.of(),
-                    ORDER_URL, "https://kv/secrets/acct", List.of(hint));
+                    ORDER_URL, "https://kv/secrets/acct", List.of(hint), IssuanceKeyType.DEFAULT);
             assertThat(r).isNotNull();
             // trigger should NOT have been called (challenge was already VALID)
             verify(mockChallenge, never()).trigger();
@@ -883,7 +884,7 @@ class LetsEncryptManualServiceTest {
         when(mockCert.getCertificateChain()).thenReturn(List.of(leaf));
         when(mockLogin.bindOrder(any(URL.class))).thenReturn(mockOrder);
 
-        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any()))
+        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any(), any()))
                 .thenReturn(new CsrKeyPairService.CsrKeyPairResult(
                         new byte[]{9}, "csr-pem", "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----"));
         when(secretStore.create(anyString(), anyString())).thenReturn("kv-path");
@@ -901,7 +902,7 @@ class LetsEncryptManualServiceTest {
             IssuanceResult r = service.completeValidation(
                     "t", "x", "example.com", false, false, List.of(),
                     ORDER_URL, "https://kv/secrets/acct",
-                    java.util.Arrays.asList(blankHint, nullHint, null));
+                    java.util.Arrays.asList(blankHint, nullHint, null), IssuanceKeyType.DEFAULT);
 
             assertThat(r).isNotNull();
         }
@@ -935,7 +936,7 @@ class LetsEncryptManualServiceTest {
 
             assertThatThrownBy(() -> service.completeValidation(
                     "t", "x", "example.com", false, false, List.of(),
-                    ORDER_URL, "https://kv/secrets/acct", List.of(hint)))
+                    ORDER_URL, "https://kv/secrets/acct", List.of(hint), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(PermanentAgentException.class)
                     .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                             .isEqualTo("ACME_CHALLENGE_TIMEOUT"));
@@ -969,7 +970,7 @@ class LetsEncryptManualServiceTest {
 
             assertThatThrownBy(() -> service.completeValidation(
                     "t", "x", "example.com", false, false, List.of(),
-                    ORDER_URL, "https://kv/secrets/acct", List.of(hint)))
+                    ORDER_URL, "https://kv/secrets/acct", List.of(hint), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(PermanentAgentException.class)
                     .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                             .isEqualTo("ACME_CHALLENGE_TIMEOUT"));
@@ -1005,7 +1006,7 @@ class LetsEncryptManualServiceTest {
 
             assertThatThrownBy(() -> service.completeValidation(
                     "t", "x", "example.com", false, false, List.of(),
-                    ORDER_URL, "https://kv/secrets/acct", List.of(hint)))
+                    ORDER_URL, "https://kv/secrets/acct", List.of(hint), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(PermanentAgentException.class)
                     .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                             .isEqualTo("ACME_CHALLENGE_TIMEOUT"));
@@ -1039,7 +1040,7 @@ class LetsEncryptManualServiceTest {
 
             assertThatThrownBy(() -> service.completeValidation(
                     "t", "x", "example.com", false, false, List.of(),
-                    ORDER_URL, "https://kv/secrets/acct", List.of(hint)))
+                    ORDER_URL, "https://kv/secrets/acct", List.of(hint), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(PermanentAgentException.class)
                     .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                             .isEqualTo("ACME_CHALLENGE_FAILED"));
@@ -1073,7 +1074,7 @@ class LetsEncryptManualServiceTest {
 
             assertThatThrownBy(() -> service.completeValidation(
                     "t", "x", "example.com", false, false, List.of(),
-                    ORDER_URL, "https://kv/secrets/acct", List.of(hint)))
+                    ORDER_URL, "https://kv/secrets/acct", List.of(hint), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(PermanentAgentException.class)
                     .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                             .isEqualTo("ACME_CHALLENGE_TIMEOUT"));
@@ -1100,7 +1101,7 @@ class LetsEncryptManualServiceTest {
                 .thenThrow(new org.shredzone.acme4j.exception.AcmeException("order poll failed"));
         when(mockLogin.bindOrder(any(URL.class))).thenReturn(mockOrder);
 
-        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any()))
+        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any(), any()))
                 .thenReturn(new CsrKeyPairService.CsrKeyPairResult(
                         new byte[]{9}, "csr-pem", "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----"));
 
@@ -1113,7 +1114,7 @@ class LetsEncryptManualServiceTest {
 
             assertThatThrownBy(() -> service.completeValidation(
                     "t", "x", "example.com", false, false, List.of(),
-                    ORDER_URL, "https://kv/secrets/acct", List.of(hint)))
+                    ORDER_URL, "https://kv/secrets/acct", List.of(hint), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(PermanentAgentException.class)
                     .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                             .isEqualTo("ACME_ORDER_TIMEOUT"));
@@ -1148,7 +1149,7 @@ class LetsEncryptManualServiceTest {
 
             assertThatThrownBy(() -> service.completeValidation(
                     "t", "x", "example.com", false, false, List.of(),
-                    ORDER_URL, "https://kv/secrets/acct", List.of(hint)))
+                    ORDER_URL, "https://kv/secrets/acct", List.of(hint), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(PermanentAgentException.class)
                     .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                             .isEqualTo("ACME_CHALLENGE_FAILED"));

@@ -15,6 +15,7 @@ import com.certping.agent.ssl.CaOrderPolling;
 import com.certping.agent.ssl.CertificateMetadata;
 import com.certping.agent.ssl.CertificateMetadataExtractor;
 import com.certping.agent.ssl.CsrKeyPairService;
+import com.certping.agent.ssl.IssuanceKeyType;
 import com.certping.agent.ssl.IssuanceResult;
 import com.certping.agent.ssl.KeyCustody;
 import com.certping.agent.ssl.dns.DnsProvider;
@@ -71,7 +72,7 @@ public class DigiCertIssuanceService {
             String caCredentialHandle,
             Integer validityDays) {
         return issue(certificateXref, domain, sanDomains, rootDnsProvider, sanDnsProviders,
-                caCredentialHandle, validityDays, null, CheckpointRecorder.NONE);
+                caCredentialHandle, validityDays, null, CheckpointRecorder.NONE, IssuanceKeyType.DEFAULT);
     }
 
     /** Overload that accepts a resume checkpoint from a prior failed attempt. */
@@ -84,7 +85,8 @@ public class DigiCertIssuanceService {
             String caCredentialHandle,
             Integer validityDays,
             com.certping.agent.exception.IssuanceCheckpoint resumeCheckpoint,
-            CheckpointRecorder recorder) {
+            CheckpointRecorder recorder,
+            IssuanceKeyType keyType) {
 
         log.info("DigiCert issuance started: domain={}, xref={}, validityDays={}, resumeStep={}",
                 domain, certificateXref, validityDays,
@@ -97,7 +99,7 @@ public class DigiCertIssuanceService {
         CsrKeyPairService.CsrKeyPairResult csrResult;
         String privateKeyKvPath;
         if (resumeCheckpoint == null || resumeCheckpoint.privateKeyKvPath() == null) {
-            csrResult = csrKeyPairService.generateCsrAndKeyPair(domain, sanDomains);
+            csrResult = csrKeyPairService.generateCsrAndKeyPair(domain, sanDomains, keyType);
             privateKeyKvPath = keyStagingHelper.stage(certificateXref,
                     csrResult.privateKeyPem(), csrResult.csrPem());
         } else {

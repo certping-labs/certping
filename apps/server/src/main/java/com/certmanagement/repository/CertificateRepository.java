@@ -624,6 +624,16 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
        """)
     Stream<PqcHndlRow> streamPqcHndlRowsByOrganizationId(@Param("organizationId") Long organizationId);
 
+    /** The recorded key of an issued certificate. */
+    interface CertificateKeyRow {
+        String getPublicKeyAlgorithm();
+        Integer getKeySize();
+    }
+
+    /** The key of the domain's newest certificate in one of {@code statuses}; its fields are null when not recorded. */
+    Optional<CertificateKeyRow> findFirstByUserDomainCertIdAndStatusInOrderByCreatedAtDescIdDesc(
+            Long userDomainCertId, Collection<String> statuses);
+
     /** Projection pairing a certificate's serial number with its xref. */
     interface SerialXref {
         String getSerialNumber();

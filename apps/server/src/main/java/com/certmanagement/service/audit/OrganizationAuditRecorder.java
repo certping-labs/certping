@@ -9,6 +9,7 @@ import com.certmanagement.audit.AuditEvents;
 import com.certmanagement.audit.AuditRecorder;
 import com.certmanagement.audit.AuditSubject;
 import com.certmanagement.entity.Organization;
+import com.certmanagement.enums.IssuanceKeyType;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -47,13 +48,15 @@ public class OrganizationAuditRecorder {
      * @param renamed whether its name changed: kept as the field name, never the names
      */
     public void organizationUpdated(long organizationId, boolean renamed, String domainBefore, String domainAfter,
-                                    Boolean activeBefore, Boolean activeAfter) {
+                                    Boolean activeBefore, Boolean activeAfter,
+                                    IssuanceKeyType keyTypeBefore, IssuanceKeyType keyTypeAfter) {
         List<AuditChange> changes = new ArrayList<>();
         if (renamed) {
             changes.add(new AuditChange("name", null, null));
         }
         change(changes, "domain", domainBefore, domainAfter);
         change(changes, "active", activeBefore, activeAfter);
+        change(changes, "issuanceKeyType", keyTypeBefore, keyTypeAfter);
         recorder.record(AuditEvents.success(AuditEventType.ORGANIZATION_UPDATED, organization(organizationId)
                 .changes(changes).build()));
     }

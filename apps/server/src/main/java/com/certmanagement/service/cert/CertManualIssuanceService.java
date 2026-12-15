@@ -25,6 +25,7 @@ import com.certmanagement.repository.CertificateEventRepository;
 import com.certmanagement.repository.DomainCredentialConfigRepository;
 import com.certmanagement.repository.UserDomainCertRepository;
 import com.certmanagement.security.GatewayRequestContext;
+import com.certmanagement.service.IssuanceKeyTypeResolver;
 import com.certmanagement.service.OrgTypeResolver;
 import com.certmanagement.service.audit.CertificateAuditRecorder;
 import com.certmanagement.util.MdcIds;
@@ -85,6 +86,7 @@ public class CertManualIssuanceService {
     private final OrgTypeResolver orgTypeResolver;
     /** Writes the request's audit row in this transaction: a publish failure rolls it back with the rest. */
     private final CertificateAuditRecorder certificateAudit;
+    private final IssuanceKeyTypeResolver issuanceKeyTypeResolver;
 
     // ------------------------------------------------------------------ //
     //  Step 1 — Initiate
@@ -278,7 +280,7 @@ public class CertManualIssuanceService {
         try {
             publisher.publishManualDnsValidate(cert,
                     orgTypeResolver.resolve(cert.getOrganizationId()),
-                    state, requestId, correlationId);
+                    state, issuanceKeyTypeResolver.resolve(cert.getOrganizationId(), cert.getUserDomainCertId()), requestId, correlationId);
         } catch (Exception e) {
             log.error("queue publish failed for CERT_MANUAL_DNS_VALIDATE xref={}: {}",
                     certXref, e.getMessage(), e);

@@ -3,6 +3,7 @@
 
 package com.certmanagement.entity;
 
+import com.certmanagement.enums.IssuanceKeyType;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.SQLRestriction;
@@ -56,6 +57,11 @@ public class Organization {
     @Column(name = "soft_delete_retention_days")
     private Integer softDeleteRetentionDays;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "issuance_key_type", nullable = false, length = 16)
+    @Builder.Default
+    private IssuanceKeyType issuanceKeyType = IssuanceKeyType.DEFAULT;
+
     @Column(name = "is_deleted", nullable = false)
     @Builder.Default
     private Boolean isDeleted = false;
@@ -66,6 +72,9 @@ public class Organization {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
         if (isDeleted == null) {
             isDeleted = false;
+        }
+        if (issuanceKeyType == null) {
+            issuanceKeyType = IssuanceKeyType.DEFAULT;
         }
     }
 
