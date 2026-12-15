@@ -7,6 +7,7 @@ import com.certmanagement.config.CacheConfig;
 import com.certmanagement.iot.certificate.IotDeviceCertificateRepository;
 import com.certmanagement.repository.CertificateRepository;
 import com.certmanagement.repository.DiscoveredCertRepository;
+import com.certmanagement.service.cbom.pqc.HndlAssessor;
 import com.github.benmanes.caffeine.cache.Cache;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,6 +55,7 @@ class PqcSummaryCachingTest {
         @Bean IotDeviceCertificateRepository iotCertificateRepository() {
             return mock(IotDeviceCertificateRepository.class);
         }
+        @Bean HndlEndpoints hndlEndpoints() { return mock(HndlEndpoints.class); }
     }
 
     static class RecordingTransactionManager extends AbstractPlatformTransactionManager {
@@ -73,6 +75,7 @@ class PqcSummaryCachingTest {
         listener = context.getBean(CertificateInventoryEntityListener.class);
         transactions = context.getBean(RecordingTransactionManager.class);
         when(repository.countPqcAlgorithmsByOrganizationId(anyLong())).thenReturn(List.of());
+        when(context.getBean(HndlEndpoints.class).forOrganization(anyLong())).thenReturn(HndlAssessor.NONE);
     }
 
     @AfterEach
@@ -99,6 +102,7 @@ class PqcSummaryCachingTest {
         new TransactionTemplate(transactions).executeWithoutResult(status -> listener.onChange(new Object()));
 
         assertThat(nativeCache().asMap()).isEmpty();
+        transactions.onCommit = () -> { };
         service.summary(1L);
         verify(repository, times(2)).countPqcAlgorithmsByOrganizationId(1L);
     }

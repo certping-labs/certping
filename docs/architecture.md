@@ -646,20 +646,32 @@ An RSA or DSA key whose size is not recorded is not assumed to be 2048 bits: it 
 `DEPRECATED_2030` and its advice says it may already be disallowed. NIST's 2030 milestone is a
 deprecation, not a ban: a deprecated algorithm may still be used while you accept the risk.
 
-Certificates whose key usage includes key agreement or key encipherment are also flagged for
-harvest-now-decrypt-later risk, because traffic protected by them can be recorded today and
-decrypted later.
+Each certificate also gets a harvest-now-decrypt-later (HNDL) risk: whether traffic to the hosts
+that serve it can be recorded today and decrypted by a future quantum computer. That depends on the
+TLS key exchange, not on the certificate, so it comes from the newest completed endpoint TLS check
+(below) of every host matching the certificate's domain or SANs (a wildcard covers hosts one label
+deep):
+
+| HNDL risk | When |
+| --- | --- |
+| `HIGH` | A matching host has no hybrid post-quantum key exchange (it refused X25519MLKEM768 or has no TLS 1.3), or its TLS 1.2 handshake used RSA key transport and the certificate is RSA (key usage allowing key encipherment, or not recorded) |
+| `LOW` | Every checked matching host negotiates a hybrid ML-KEM key exchange |
+| `UNKNOWN` | No matching host has a completed check, or whether it accepts the hybrid was not tested. IoT device certificates are always `UNKNOWN`: the device's TLS stack chooses the key exchange and no endpoint check covers it |
+
+The advice for `HIGH` is to enable hybrid ML-KEM key exchange (FIPS 203) on the server, which needs
+no new certificate; for a certificate whose hosts were never checked it is to add the host on the
+**Endpoints** tab.
 
 #### Actions, deadlines and priority
 
 Each certificate in the list carries an `action`: what to do, by when, and how urgently. The fix
-depends on what the key is used for:
+depends on the HNDL risk above:
 
 | Action | When | Priority |
 | --- | --- | --- |
 | `REPLACE_NOW` | `DISALLOWED_NOW` | Critical |
-| `MIGRATE_KEY_EXCHANGE` (key-exchange fix: move key establishment to ML-KEM, for example the X25519MLKEM768 TLS group) | A classical key used for key agreement or key encipherment (high harvest-now-decrypt-later risk), or whose key usage is not recorded (treated as exposed until known) | High |
-| `MIGRATE_SIGNATURE` (certificate signature fix: reissue with ML-DSA or SLH-DSA once your CA and clients support it) | A classical signature-only key, a classical issuer signature on a post-quantum key, or FN-DSA | Medium when deprecated after 2030, low for a 2035-only deadline or FN-DSA |
+| `MIGRATE_KEY_EXCHANGE` (key-exchange fix: move key establishment to ML-KEM, for example the X25519MLKEM768 TLS group) | A classical certificate whose HNDL risk is `HIGH`, or `UNKNOWN` because no endpoint check covers its hosts (treated as exposed until checked) | High |
+| `MIGRATE_SIGNATURE` (certificate signature fix: reissue with ML-DSA or SLH-DSA once your CA and clients support it) | A classical certificate whose hosts all negotiate a hybrid, an IoT device certificate, a classical issuer signature on a post-quantum key, or FN-DSA | Medium when deprecated after 2030, low for a 2035-only deadline or FN-DSA |
 | `COLLECT_METADATA` | `UNKNOWN`: no algorithm recorded | Medium |
 | `PLAN_PURE_PQC` | `HYBRID_COMPOSITE` | Low |
 | `NONE` | `PQC_COMPLIANT` | None |
@@ -718,7 +730,9 @@ reached first, within 12 seconds; the follow-ups (2 to 5) run in parallel:
    gives the version, the cipher suite and the certificate chain.
 2. **Hybrid only:** TLS 1.3 offering only X25519MLKEM768. Java does not report which group a
    handshake agreed, so this handshake is what proves the server accepts the hybrid.
-3. **Other hybrids:** TLS 1.3 offering only SecP256r1MLKEM768 and SecP384r1MLKEM1024.
+3. **Other hybrids:** TLS 1.3 offering only SecP256r1MLKEM768 and SecP384r1MLKEM1024, with a
+   ClientHello of the agent's own carrying a key share for each, since Java offers neither. The
+   group in the server's reply names the hybrid it accepted.
 4. **TLS 1.2 only**, and 5. **TLS 1.0 and 1.1 only**: whether the server still accepts them. TLS 1.0
    and 1.1 are tested with a ClientHello of the agent's own, read up to the server's reply, so the
    agent's other connections keep the JDK's protocol limits. TLS 1.2 falls back to the same kind of
@@ -752,8 +766,12 @@ cadence). The page then says to start or reconnect the agent, and the daily run 
 organization rather than leave its hosts **Checking**.
 
 Each result is scored with `pqc-score-v1`, the method of the certping.com post-quantum check: 14
-checks, a score from 0 to 100 and a grade from A+ to F. The one difference is the private CA state
-above, which the hosted check, seeing only public hosts, does not have. The X25519MLKEM768 key exchange is worth the
+checks, a score from 0 to 100 and a grade from A+ to F. It differs in two ways: the private CA state
+above, which the hosted check, seeing only public hosts, does not have, and a server that accepts
+SecP256r1MLKEM768 or SecP384r1MLKEM1024 but not X25519MLKEM768 is credited with a post-quantum key
+exchange, though not with the other-hybrids points, so it never scores above a server that accepts only
+X25519MLKEM768. The endpoint's post-quantum flag, which the summary counts and the harvest-now-decrypt-later
+rating reads, means X25519MLKEM768 only, the hybrid browsers use. That key exchange is worth the
 most, and the A grades need it. The certificate keeps its NIST IR 8547 status: under the
 final report every classical key, P-384 and RSA 2048 alike, is `DEPRECATED_2030`. A leaf key of ECDSA P-384 or RSA 3072 bits or more also
 gets a note that NSA's interim CNSA 1.0 approves it for now; it is classical, not post-quantum.

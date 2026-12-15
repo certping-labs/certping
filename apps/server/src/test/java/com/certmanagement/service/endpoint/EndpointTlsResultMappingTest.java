@@ -32,7 +32,7 @@ class EndpointTlsResultMappingTest {
     private static final Instant NOW = Instant.parse("2026-12-10T10:00:05Z");
 
     private final ObjectMapper json = JsonMapper.builder().build();
-    private final EndpointTlsViews views = new EndpointTlsViews(new PqcReadinessService(null, null, null), json);
+    private final EndpointTlsViews views = new EndpointTlsViews(new PqcReadinessService(null, null, null, null), json);
     private final EndpointTlsService service = new EndpointTlsService(null, null, null, views, null,
             new EndpointTlsProperties(), null, null, null, null, null, null, json, Clock.fixed(NOW, ZoneOffset.UTC));
     private final EndpointTlsTargetEntity target = EndpointTlsTargetEntity.builder().id(7L)
@@ -114,17 +114,34 @@ class EndpointTlsResultMappingTest {
 
     @ParameterizedTest
     @CsvSource(nullValues = "null", value = {
-            "ACCEPTED,   X25519MLKEM768, true",
-            "REFUSED,    null,           false",
-            "NOT_TESTED, null,           null",
+            "ACCEPTED,   NOT_TESTED, null,               X25519MLKEM768,     true",
+            "ACCEPTED,   ACCEPTED,   SecP256r1MLKEM768,  X25519MLKEM768,     true",
+            "REFUSED,    ACCEPTED,   SecP384r1MLKEM1024, SecP384r1MLKEM1024, false",
+            "NOT_TESTED, ACCEPTED,   SecP256r1MLKEM768,  SecP256r1MLKEM768,  null",
+            "REFUSED,    REFUSED,    null,               null,               false",
+            "REFUSED,    NOT_TESTED, null,               null,               false",
+            "NOT_TESTED, NOT_TESTED, null,               null,               null",
     })
-    void theKeyExchangeIsNamedOnlyWhenTheHybridWasAccepted(String pq, String keyExchange, Boolean postQuantum) {
-        EndpointTlsCheckEntity check = stored(completed().pqKeyExchange(pq).build());
+    void theKeyExchangeIsNamedOnlyWhenAHybridWasAccepted(String pq, String other, String otherGroup, String keyExchange,
+                                                        Boolean postQuantum) {
+        EndpointTlsCheckEntity check = stored(completed().pqKeyExchange(pq).otherPqGroups(other)
+                .otherPqGroup(otherGroup).build());
         LastCheck shown = views.lastCheck(check);
 
         assertThat(check.getPostQuantumKeyExchange()).isEqualTo(postQuantum);
         assertThat(shown.keyExchange()).isEqualTo(keyExchange);
         assertThat(shown.postQuantumKeyExchange()).isEqualTo(postQuantum);
+    }
+
+    @Test
+    void aHybridAcceptedOnlyBesideATls12HandshakeIsNeitherStoredNorNamed() {
+        EndpointTlsCheckEntity check = stored(completed().tlsVersion("TLS 1.2").pqKeyExchange("REFUSED")
+                .otherPqGroups("ACCEPTED").otherPqGroup("SecP256r1MLKEM768").build());
+        LastCheck shown = views.lastCheck(check);
+
+        assertThat(check.getPostQuantumKeyExchange()).isFalse();
+        assertThat(shown.keyExchange()).isNull();
+        assertThat(shown.postQuantumKeyExchange()).isFalse();
     }
 
     @ParameterizedTest

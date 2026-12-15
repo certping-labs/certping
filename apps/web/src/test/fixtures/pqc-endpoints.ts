@@ -209,6 +209,7 @@ export const hybridDetail: PqcEndpointDetail = {
       score: 95,
       grade: "A+",
       tlsVersion: "TLS 1.3",
+      keyExchange: "X25519MLKEM768",
       postQuantumKeyExchange: true,
     },
     {
@@ -217,6 +218,7 @@ export const hybridDetail: PqcEndpointDetail = {
       score: 60,
       grade: "C",
       tlsVersion: "TLS 1.2",
+      keyExchange: null,
       postQuantumKeyExchange: false,
     },
     {
@@ -225,6 +227,7 @@ export const hybridDetail: PqcEndpointDetail = {
       score: null,
       grade: null,
       tlsVersion: null,
+      keyExchange: null,
       postQuantumKeyExchange: null,
     },
   ],

@@ -98,8 +98,8 @@ class EndpointTlsProberTest {
             assertThat(result.getOutcome()).isEqualTo(Outcome.HANDSHAKE_COMPLETED);
             assertThat(result.getTlsVersion()).isEqualTo("TLS 1.3");
             assertThat(result.getPqKeyExchange()).isEqualTo(Acceptance.REFUSED);
-            boolean otherHybridsOffered = EndpointTlsProber.OTHER_HYBRIDS.stream().anyMatch(NamedGroupSupport::offers);
-            assertThat(result.getOtherPqGroups()).isEqualTo(otherHybridsOffered ? Acceptance.REFUSED : Acceptance.NOT_TESTED);
+            assertThat(result.getOtherPqGroups()).isEqualTo(Acceptance.REFUSED);
+            assertThat(result.getOtherPqGroup()).isNull();
         }
     }
 

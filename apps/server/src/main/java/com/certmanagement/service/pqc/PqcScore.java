@@ -30,12 +30,15 @@ import java.util.stream.Collectors;
  *
  * <p>Only the input differs. The agent cannot read the negotiated group from JSSE, so the post-quantum key
  * exchange is what a separate TLS 1.3 handshake offering only X25519MLKEM768 showed ({@code pqKeyExchange}), and
- * the other hybrids are one answer for both ({@code otherPqGroups}). Certificates come leaf first as the server
- * sent them, with one {@code chainTrust} for name and chain.
+ * the other hybrids are one handshake offering both ({@code otherPqGroups}), naming the one the server chose
+ * ({@code otherPqGroup}). Certificates come leaf first as the server sent them, with one {@code chainTrust} for
+ * name and chain.
  *
- * <p>One grading difference: a chain the agent reports as {@code PRIVATE_CA} (it reaches only a root the operator
- * added) is warned about but not capped, and the browser rules for CA keys and lifetimes are not applied. The
- * hosted check sees only public hosts, so it has no such state.
+ * <p>Two grading differences. A chain the agent reports as {@code PRIVATE_CA} (it reaches only a root the operator
+ * added) is warned about but not capped, and the browser rules for CA keys and lifetimes are not applied; the
+ * hosted check sees only public hosts, so it has no such state. And a server that accepts SecP256r1MLKEM768 or
+ * SecP384r1MLKEM1024 but refuses X25519MLKEM768 is credited with a post-quantum key exchange, though not with
+ * the other-hybrids points, so it never outscores one that accepts only X25519MLKEM768.
  */
 public final class PqcScore {
 
@@ -101,9 +104,27 @@ public final class PqcScore {
     private PqcScore() {
     }
 
-    /** Whether the result shows a hybrid post-quantum key exchange a browser would get. */
+    /** Whether the result shows the server accepting a hybrid post-quantum key exchange. */
     public static boolean postQuantum(Result p) {
-        return TLS_13.equals(p.getTlsVersion()) && ACCEPTED.equals(p.getPqKeyExchange());
+        return keyExchangeGroup(p) != null;
+    }
+
+    /**
+     * The hybrid the server accepted: X25519MLKEM768, the one browsers offer, when it did, otherwise the other
+     * hybrid it chose; null when it accepted none.
+     */
+    public static String keyExchangeGroup(Result p) {
+        if (!TLS_13.equals(p.getTlsVersion())) {
+            return null;
+        }
+        if (ACCEPTED.equals(p.getPqKeyExchange())) {
+            return HYBRID;
+        }
+        return ACCEPTED.equals(p.getOtherPqGroups()) ? otherGroup(p) : null;
+    }
+
+    private static String otherGroup(Result p) {
+        return isEmpty(p.getOtherPqGroup()) ? OTHER_HYBRIDS : p.getOtherPqGroup();
     }
 
     /** Scores a completed handshake's result as of {@code now}, the time of the check. */
@@ -162,9 +183,17 @@ public final class PqcScore {
     private static final class Protocol {
 
         static Rated pqKeyExchange(Result p) {
-            if (postQuantum(p)) {
+            String group = keyExchangeGroup(p);
+            if (HYBRID.equals(group)) {
                 return Rated.full(CheckId.PQ_KEY_EXCHANGE, "The server accepted " + HYBRID + ", a hybrid "
                         + "post-quantum key exchange, in a TLS 1.3 handshake that offered only that group.", HYBRID);
+            }
+            if (group != null) {
+                String browsers = REFUSED.equals(p.getPqKeyExchange())
+                        ? " It refused " + HYBRID + ", the hybrid browsers offer." : "";
+                return Rated.full(CheckId.PQ_KEY_EXCHANGE, "The server accepted " + group + ", a hybrid "
+                        + "post-quantum key exchange, in a TLS 1.3 handshake that offered only SecP256r1MLKEM768 "
+                        + "and SecP384r1MLKEM1024." + browsers, group);
             }
             if (TLS_12.equals(p.getTlsVersion())) {
                 return Rated.of(CheckId.PQ_KEY_EXCHANGE, CheckStatus.FAIL, 0, "The server answered with TLS 1.2, "
@@ -181,9 +210,13 @@ public final class PqcScore {
         }
 
         static Rated pqGroups(Result p) {
+            if (ACCEPTED.equals(p.getOtherPqGroups()) && REFUSED.equals(p.getPqKeyExchange())) {
+                return Rated.of(CheckId.PQ_GROUPS, CheckStatus.WARN, 0, "The server accepts " + otherGroup(p)
+                        + " but refused " + HYBRID + ", the hybrid browsers offer.", otherGroup(p));
+            }
             if (ACCEPTED.equals(p.getOtherPqGroups())) {
-                return Rated.full(CheckId.PQ_GROUPS, "The server also accepts " + OTHER_HYBRIDS
-                        + ", so clients that prefer another ML-KEM hybrid are protected too.", OTHER_HYBRIDS);
+                return Rated.full(CheckId.PQ_GROUPS, "The server accepts " + otherGroup(p)
+                        + ", so clients that prefer another ML-KEM hybrid are protected too.", otherGroup(p));
             }
             if (REFUSED.equals(p.getOtherPqGroups())) {
                 CheckStatus status = postQuantum(p) ? CheckStatus.WARN : CheckStatus.FAIL;

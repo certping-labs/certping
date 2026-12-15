@@ -15,11 +15,17 @@ import com.certmanagement.iot.certificate.IotDeviceCertificateRepository.PqcIotR
 import com.certmanagement.repository.CertificateRepository;
 import com.certmanagement.repository.CertificateRepository.PqcAlgorithmCount;
 import com.certmanagement.repository.CertificateRepository.PqcCertificateRow;
+import com.certmanagement.repository.CertificateRepository.PqcHndlRow;
 import com.certmanagement.repository.DiscoveredCertRepository;
 import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredAlgorithmCount;
+import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredHndlRow;
 import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredRow;
 import com.certmanagement.service.cbom.InventoryAlgorithms;
+import com.certmanagement.service.cbom.HndlEndpoints;
 import com.certmanagement.service.cbom.PqcReadinessService;
+import com.certmanagement.service.cbom.pqc.HndlAssessor;
+import com.certmanagement.service.cbom.pqc.HndlAssessor.Endpoint;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -36,12 +42,15 @@ import org.springframework.data.domain.Sort;
 import java.io.StringWriter;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -58,8 +67,20 @@ class PqcReadinessServiceTest {
     @Mock
     private IotDeviceCertificateRepository iotCertificateRepository;
 
+    @Mock
+    private HndlEndpoints hndlEndpoints;
+
     @InjectMocks
     private PqcReadinessService pqcReadinessService;
+
+    @BeforeEach
+    void noEndpointResults() {
+        lenient().when(hndlEndpoints.forOrganization(anyLong())).thenReturn(HndlAssessor.NONE);
+    }
+
+    private void endpoints(Endpoint... endpoints) {
+        when(hndlEndpoints.forOrganization(1L)).thenReturn(new HndlAssessor(List.of(endpoints)));
+    }
 
     // -------------------------------------------------------------------------
     // classify() — a key alone, as endpoint checks use it (full table: QuantumClassifierTest)
@@ -127,35 +148,87 @@ class PqcReadinessServiceTest {
     }
 
     // -------------------------------------------------------------------------
-    // resolveHndlRisk() — Harvest Now Decrypt Later risk from keyUsage
+    // HNDL risk, from the endpoint checks of the certificate's names
     // -------------------------------------------------------------------------
 
-    @ParameterizedTest(name = "keyUsage={0} → {1}")
-    @CsvSource({
-        "keyEncipherment,              HIGH",
-        "Key_Encipherment,             HIGH",
-        "KEYENCIPHERMENT,              HIGH",
-        "keyAgreement,                 HIGH",
-        "KEY_AGREEMENT,                HIGH",
-        "digitalSignature,             LOW",
-        "contentCommitment,            LOW",
-        "digitalSignature keyEncipherment, HIGH",
-        "'[]',                         UNKNOWN",
-        "'[ ]',                        UNKNOWN",
-        "'[\"digitalSignature\"]',     LOW",
-    })
-    void resolveHndlRisk_fromKeyUsageString(String keyUsage, HndlRisk expected) {
-        assertThat(pqcReadinessService.resolveHndlRisk(keyUsage)).isEqualTo(expected);
+    @Test
+    void certificates_anEcdsaCertificateOnAClassicalEndpointIsHighWithMlKemAdvice() {
+        endpoints(new Endpoint("shop.example.com", true, false, false));
+        Pageable page = PageRequest.of(0, 1);
+        when(certificateRepository.findPqcRowsByOrganizationId(1L, null, page)).thenReturn(new PageImpl<>(List.of(
+                row("cert-1", null, "shop.example.com", "SHA256withECDSA", "EC", 256, "prime256v1",
+                        "digitalSignature"))));
+
+        CertDetail detail = pqcReadinessService.certificates(1L, null, page).getContent().get(0);
+
+        assertThat(detail.hndlRisk()).isEqualTo(HndlRisk.HIGH);
+        assertThat(detail.remediationAdvice())
+                .contains("shop.example.com negotiates only a classical key exchange")
+                .contains("Enable hybrid ML-KEM key exchange (X25519MLKEM768, FIPS 203)");
     }
 
     @Test
-    void resolveHndlRisk_nullKeyUsage_isUnknown() {
-        assertThat(pqcReadinessService.resolveHndlRisk(null)).isEqualTo(HndlRisk.UNKNOWN);
+    void certificates_anRsaCertificateOnAHybridEndpointIsLow() {
+        endpoints(new Endpoint("api.example.com", true, true, false));
+        Pageable page = PageRequest.of(0, 1);
+        when(certificateRepository.findPqcRowsByOrganizationId(1L, null, page)).thenReturn(new PageImpl<>(List.of(
+                row("cert-1", null, "api.example.com", "SHA256withRSA", "RSA", 2048, null,
+                        "digitalSignature, keyEncipherment"))));
+
+        CertDetail detail = pqcReadinessService.certificates(1L, null, page).getContent().get(0);
+
+        assertThat(detail.hndlRisk()).isEqualTo(HndlRisk.LOW);
+        assertThat(detail.remediationAdvice()).doesNotContain("Harvest Now Decrypt Later");
     }
 
     @Test
-    void resolveHndlRisk_blankKeyUsage_isUnknown() {
-        assertThat(pqcReadinessService.resolveHndlRisk("  ")).isEqualTo(HndlRisk.UNKNOWN);
+    void certificates_anRsaCertificateUsedForTls12KeyTransportIsHighEvenOnAHybridEndpoint() {
+        endpoints(new Endpoint("api.example.com", true, true, true));
+        Pageable page = PageRequest.of(0, 1);
+        when(certificateRepository.findPqcRowsByOrganizationId(1L, null, page)).thenReturn(new PageImpl<>(List.of(
+                row("cert-1", null, "api.example.com", "SHA256withRSA", "RSA", 2048, null, "keyEncipherment"))));
+
+        CertDetail detail = pqcReadinessService.certificates(1L, null, page).getContent().get(0);
+
+        assertThat(detail.hndlRisk()).isEqualTo(HndlRisk.HIGH);
+        assertThat(detail.remediationAdvice()).contains("Turn off the TLS_RSA cipher suites");
+    }
+
+    @Test
+    void certificates_aCertificateWhoseHostWasNeverCheckedIsUnknownWithAdviceToAddIt() {
+        Pageable page = PageRequest.of(0, 1);
+        when(certificateRepository.findPqcRowsByOrganizationId(1L, null, page)).thenReturn(new PageImpl<>(List.of(
+                row("cert-1", null, "intranet.example.com", "SHA256withRSA", "RSA", 2048, null, "keyEncipherment"))));
+
+        CertDetail detail = pqcReadinessService.certificates(1L, null, page).getContent().get(0);
+
+        assertThat(detail.hndlRisk()).isEqualTo(HndlRisk.UNKNOWN);
+        assertThat(detail.remediationAdvice()).contains("Add the host on the Endpoints tab");
+    }
+
+    @Test
+    void summary_highHndlRisk_countsManagedAndDiscoveredCertsOnClassicalEndpoints() {
+        endpoints(new Endpoint("shop.example.com", true, false, false), new Endpoint("api.example.com", true, true, false),
+                new Endpoint("a.lab.example.com", true, false, false));
+        when(certificateRepository.countPqcAlgorithmsByOrganizationId(1L)).thenReturn(List.of());
+        when(certificateRepository.streamPqcHndlRowsByOrganizationId(1L)).thenReturn(Stream.of(
+                hndlRow("shop.example.com", null, "EC", null),
+                hndlRow("api.example.com", null, "RSA", "keyEncipherment"),
+                hndlRow("old.example.com", new String[] {"www.shop.example.com", "shop.example.com"}, "RSA", null),
+                hndlRow("unchecked.example.com", null, "EC", null)));
+        when(discoveredCertRepository.streamPqcHndlRowsByOrganizationId(1L)).thenReturn(Stream.of(
+                discoveredHndlRow("*.lab.example.com", "RSA_2048")));
+
+        assertThat(pqcReadinessService.summary(1L).summary().highHndlRisk()).isEqualTo(3);
+    }
+
+    @Test
+    void summary_withoutEndpointResultsSkipsTheHndlScan() {
+        when(certificateRepository.countPqcAlgorithmsByOrganizationId(1L)).thenReturn(List.of(
+                count("RSA", 2048, null, "keyEncipherment", 5)));
+
+        assertThat(pqcReadinessService.summary(1L).summary().highHndlRisk()).isZero();
+        verify(certificateRepository, never()).streamPqcHndlRowsByOrganizationId(any());
     }
 
     // -------------------------------------------------------------------------
@@ -178,18 +251,6 @@ class PqcReadinessServiceTest {
         assertThat(report.summary().pqcCompliant()).isEqualTo(1);
         assertThat(report.summary().unknown()).isEqualTo(4);
         assertThat(report.summary().highHndlRisk()).isZero();
-    }
-
-    @Test
-    void summary_highHndlRisk_countsKeyExchangeRows() {
-        when(certificateRepository.countPqcAlgorithmsByOrganizationId(1L)).thenReturn(List.of(
-                count("RSA", 2048, null, "keyEncipherment", 5),
-                count("RSA", 2048, null, "digitalSignature", 2)));
-
-        PqcReadinessReport report = pqcReadinessService.summary(1L);
-
-        assertThat(report.summary().total()).isEqualTo(7);
-        assertThat(report.summary().highHndlRisk()).isEqualTo(5);
     }
 
     @Test
@@ -229,6 +290,7 @@ class PqcReadinessServiceTest {
 
     @Test
     void certificates_withoutStatusFilter_pagesEveryRow() {
+        endpoints(new Endpoint("cert-1.example.com", true, false, false));
         Pageable page = PageRequest.of(0, 2);
         when(certificateRepository.findPqcRowsByOrganizationId(1L, null, page)).thenReturn(new PageImpl<>(
                 List.of(row("cert-1", "my.domain.com", "cert-1.example.com", "SHA256withRSA", "RSA", 2048, null, "keyEncipherment"),
@@ -346,7 +408,6 @@ class PqcReadinessServiceTest {
         assertThat(report.summary().disallowed2035()).isZero();
         assertThat(report.summary().deprecated2030()).isEqualTo(6);
         assertThat(report.summary().unknown()).isEqualTo(1);
-        assertThat(report.summary().highHndlRisk()).isEqualTo(1);
         assertThat(report.algorithms()).extracting(PqcReadinessReport.AlgorithmGroup::certificates)
                 .containsExactly(3L, 3L, 1L);
     }
@@ -489,7 +550,7 @@ class PqcReadinessServiceTest {
         assertThat(report.summary().total()).isEqualTo(7);
         assertThat(report.summary().deprecated2030()).isEqualTo(6);
         assertThat(report.summary().disallowedNow()).isEqualTo(1);
-        assertThat(report.summary().highHndlRisk()).as("IoT key usage is a JSON list").isEqualTo(3);
+        assertThat(report.summary().highHndlRisk()).as("no endpoint rates a device certificate").isZero();
     }
 
     @Test
@@ -558,7 +619,9 @@ class PqcReadinessServiceTest {
     // -------------------------------------------------------------------------
 
     @Test
-    void certificates_aKeyExchangeCertificateGetsTheKeyExchangeFixAndASignatureOnlyOneTheSignatureFix() {
+    void certificates_aClassicalHostGetsTheKeyExchangeFixAndAHybridOneTheSignatureFix() {
+        endpoints(new Endpoint("kex.example.com", true, false, false),
+                new Endpoint("sig.example.com", true, true, false));
         Pageable page = PageRequest.of(0, 2);
         when(certificateRepository.findPqcRowsByOrganizationId(1L, null, page)).thenReturn(new PageImpl<>(List.of(
                 row("kex", null, "kex.example.com", "SHA256withRSA", "RSA", 2048, null,
@@ -583,8 +646,10 @@ class PqcReadinessServiceTest {
         assertThat(signature.action().deadline()).isEqualTo("2030-12-31");
         assertThat(signature.action().federalDeadline()).isEqualTo("2031-12-31");
         assertThat(signature.remediationAdvice()).startsWith("Certificate signature fix.")
-                .contains("ML-DSA").doesNotContain("ML-KEM");
+                .contains("ML-DSA").contains("hosts negotiate a hybrid").doesNotContain("Harvest Now Decrypt Later");
         assertThat(signature.remediationAdvice()).isNotEqualTo(keyExchange.remediationAdvice());
+        assertThat(keyExchange.hndlRisk()).isEqualTo(HndlRisk.HIGH);
+        assertThat(signature.hndlRisk()).isEqualTo(HndlRisk.LOW);
     }
 
     @Test
@@ -614,12 +679,35 @@ class PqcReadinessServiceTest {
         assertThat(lines.get(1)).startsWith("MANAGED,kex,'=cmd|' /C calc'!A0,DEPRECATED_2030,MIGRATE_KEY_EXCHANGE,"
                 + "HIGH,2030-12-31,");
         assertThat(lines.get(2)).startsWith("IOT,i1,sensor-i1,DEPRECATED_2030,MIGRATE_SIGNATURE,MEDIUM,2030-12-31,");
+        int hndl = PqcReadinessService.CSV_HEADER.indexOf("hndlRisk");
+        assertThat(cells(lines.get(1))[hndl]).as("no endpoint check for this name").isEqualTo("UNKNOWN");
+        assertThat(cells(lines.get(2))[hndl]).isEqualTo("UNKNOWN");
         assertThat(out.toString()).contains("\r\n");
     }
 
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    private static PqcHndlRow hndlRow(String domain, String[] sanDomains, String publicKeyAlgorithm, String keyUsage) {
+        return new PqcHndlRow() {
+            @Override public String getDomain() { return domain; }
+            @Override public String[] getSanDomains() { return sanDomains; }
+            @Override public String getPublicKeyAlgorithm() { return publicKeyAlgorithm; }
+            @Override public String getPublicKeyAlgorithmOid() { return null; }
+            @Override public String getKeyUsage() { return keyUsage; }
+        };
+    }
+
+    private static PqcDiscoveredHndlRow discoveredHndlRow(String domain, String keyAlgorithm) {
+        return new PqcDiscoveredHndlRow() {
+            @Override public String getDomain() { return domain; }
+            @Override public String[] getSanDomains() { return null; }
+            @Override public String getKeyAlgorithm() { return keyAlgorithm; }
+            @Override public String getPublicKeyAlgorithmOid() { return null; }
+            @Override public String getKeyUsage() { return null; }
+        };
+    }
 
     private static PqcDiscoveredAlgorithmCount discoveredCount(String keyAlgorithm, String keyUsage, long count) {
         return new Discovered(keyAlgorithm, null, null, null, null, null, null, keyUsage, count, null, null, null);
@@ -661,6 +749,12 @@ class PqcReadinessServiceTest {
         @Override public String getCertificateXref() { return certificateXref; }
         @Override public String getCommonName() { return commonName; }
         @Override public String getDomain() { return domain; }
+        @Override public String[] getSanDomains() { return null; }
+    }
+
+    /** Splits a CSV line on the commas outside quoted cells. */
+    private static String[] cells(String line) {
+        return line.split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)", -1);
     }
 
     private static PqcIotRow iotRow(String xref) {
@@ -701,6 +795,7 @@ class PqcReadinessServiceTest {
         @Override public long getCount() { return count; }
         @Override public String getResourceId() { return resourceId; }
         @Override public String getDomain() { return domain; }
+        @Override public String[] getSanDomains() { return null; }
         @Override public String getSubjectDn() { return subjectDn; }
     }
 }

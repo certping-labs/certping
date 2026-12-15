@@ -38,6 +38,8 @@ public class EndpointTlsProbeResponse {
         private String cipherSuite;
         private String pqKeyExchange;
         private String otherPqGroups;
+        /** SecP256r1MLKEM768 or SecP384r1MLKEM1024, whichever the server chose; null from agents before it was sent. */
+        private String otherPqGroup;
         private Handshake tls12;
         private Handshake legacyTls;
         private String chainTrust;

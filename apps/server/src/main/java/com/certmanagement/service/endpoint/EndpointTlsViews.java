@@ -56,7 +56,9 @@ class EndpointTlsViews {
         return new Detail(target.getEndpointXref(), target.getHost(), target.getPort(), target.getSource(),
                 target.isPending(now), lastCheck(last), checks, chain(last),
                 history.stream().map(c -> new HistoryEntry(c.getCheckedAt().toInstant().toString(), c.getOutcome(),
-                        c.getScore(), c.getGrade(), c.getTlsVersion(), c.getPostQuantumKeyExchange())).toList());
+                        c.getScore(), c.getGrade(), c.getTlsVersion(),
+                        COMPLETED.equals(c.getOutcome()) ? PqcScore.keyExchangeGroup(result(c)) : null,
+                        c.getPostQuantumKeyExchange())).toList());
     }
 
     static Summary summary(List<Endpoint> endpoints) {
@@ -75,10 +77,9 @@ class EndpointTlsViews {
         }
         Result result = result(check);
         boolean completed = COMPLETED.equals(check.getOutcome());
-        boolean pq = completed && PqcScore.ACCEPTED.equals(result.getPqKeyExchange());
         return new LastCheck(check.getCheckedAt().toInstant().toString(), check.getOutcome(),
                 check.getTlsVersion(), tls13Only(result),
-                pq ? PqcScore.HYBRID : null, completed ? check.getPostQuantumKeyExchange() : null,
+                completed ? PqcScore.keyExchangeGroup(result) : null, completed ? check.getPostQuantumKeyExchange() : null,
                 completed ? leaf(result) : null, check.getScore(), check.getGrade(), check.getGradeCap(),
                 check.getMethod(), completed ? null : result.getErrorCode(), completed ? null : result.getErrorMessage());
     }

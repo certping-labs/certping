@@ -149,7 +149,7 @@ describe("EndpointReadiness", () => {
       rowFor("down.example.com:443").getByText("Unreachable"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/^Classical: the server did not accept/, {
+      screen.getByText(/^Classical: the server accepted no ML-KEM hybrid/, {
         selector: "p",
       }),
     ).toBeInTheDocument();
@@ -527,10 +527,46 @@ describe("EndpointReadiness", () => {
       const rows = within(history).getAllByRole("row");
       expect(rows).toHaveLength(4);
       expect(within(rows[1]).getByText("A+ (95)")).toBeInTheDocument();
+      expect(within(rows[1]).getByText("X25519MLKEM768")).toBeInTheDocument();
       expect(within(rows[2]).getByText("Classical")).toBeInTheDocument();
       expect(within(rows[3]).getByText("Unreachable")).toBeInTheDocument();
       expect(dialog.getByText(CNSA_NOTE)).toBeInTheDocument();
       expect(mockGet).toHaveBeenCalledWith("ept_hybrid");
+    });
+
+    it("names the other hybrid a server accepted", async () => {
+      const user = userEvent.setup();
+      mockGet.mockResolvedValue({
+        ...hybridDetail,
+        lastCheck: {
+          ...hybridDetail.lastCheck,
+          keyExchange: "SecP256r1MLKEM768",
+          postQuantumKeyExchange: false,
+        },
+        history: [
+          {
+            ...hybridDetail.history[0],
+            keyExchange: "SecP256r1MLKEM768",
+            postQuantumKeyExchange: false,
+          },
+        ],
+      });
+      renderView();
+
+      await user.click(
+        await screen.findByRole("button", {
+          name: "View details for www.example.com:443",
+        }),
+      );
+      const dialog = within(await screen.findByRole("dialog"));
+      const history = await dialog.findByRole("table", {
+        name: "Check history",
+      });
+      const rows = within(history).getAllByRole("row");
+      expect(
+        within(rows[1]).getByText("SecP256r1MLKEM768"),
+      ).toBeInTheDocument();
+      expect(dialog.getAllByText("SecP256r1MLKEM768")).toHaveLength(2);
     });
 
     it("explains a grade cap and a failed handshake", async () => {
