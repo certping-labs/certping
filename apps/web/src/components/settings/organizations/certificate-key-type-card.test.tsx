@@ -44,7 +44,9 @@ describe("CertificateKeyTypeCard", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/fails with an error that names both targets/),
+      screen.getByText(
+        /fails with an error that names the conflicting targets/,
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(

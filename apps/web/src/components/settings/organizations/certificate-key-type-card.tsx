@@ -116,7 +116,7 @@ export function CertificateKeyTypeCard({
           because ACM cannot change a certificate&apos;s key. A domain&apos;s
           first certificate gets this key type. When another deployment target
           of the certificate cannot take that key, issuing or renewing it fails
-          with an error that names both targets.
+          with an error that names the conflicting targets.
         </p>
         <p className="text-sm text-muted-foreground">
           Agents older than this release keep issuing RSA 2048 until they are

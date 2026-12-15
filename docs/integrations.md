@@ -516,7 +516,7 @@ and ACM reimports it into the same ARN. Issuing the same domain again keeps the 
 domain's first certificate gets the organization's key type, or the key every other target accepts.
 When another target of the certificate does not accept the kept key (Azure Front Door and an ECDSA
 key, or a global Google Cloud proxy and an RSA key larger than 2048 bits), the renewal fails with a
-message naming both targets instead of replacing the key.
+message naming the conflicting targets instead of replacing the key.
 
 Some targets also clean up an old certificate:
 
@@ -597,7 +597,7 @@ takes only ECDSA P-256 and RSA 2048 keys. For a target whose location is `global
 server therefore issues one of those: ECDSA P-256 stays, RSA 3072 becomes RSA 2048, and with an Azure
 Front Door target on the same certificate it is RSA 2048. Once a deployment went through the proxy's
 certificate map, later renewals get the organization's key type again. A key kept for an AWS target
-that is larger than RSA 2048 conflicts, and the request fails naming both targets. The agent still
+that is larger than RSA 2048 conflicts, and the request fails naming the conflicting targets. The agent still
 refuses an RSA key larger than 2048 bits on a global proxy without a certificate map (a target added
 after issuance, or a GlobalSign policy that allows only larger RSA keys); use ECDSA P-256, a regional
 proxy or a certificate map. Use a custom role in the
