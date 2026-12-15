@@ -136,13 +136,21 @@ public final class CryptoPolicyRules {
         };
     }
 
+    /**
+     * Passes when pqc-score-v1's PQ_KEY_EXCHANGE check would: a TLS 1.3 handshake accepted X25519MLKEM768 or one of
+     * the SecP hybrids. Both probes refused is a violation; a probe that did not run cannot show compliance.
+     */
     private static Optional<String> keyExchange(Result r) {
-        if (PqcScore.ACCEPTED.equals(r.getPqKeyExchange()) || PqcScore.ACCEPTED.equals(r.getOtherPqGroups())) {
-            return Optional.empty();
+        if (PqcScore.postQuantum(r)) return Optional.empty();
+        if (!PqcScore.TLS_13.equals(r.getTlsVersion())) {
+            return Optional.of("Negotiated " + (r.getTlsVersion() == null ? "no TLS version" : r.getTlsVersion())
+                    + ", which has no post-quantum key exchange");
         }
-        return Optional.of(PqcScore.REFUSED.equals(r.getPqKeyExchange())
-                ? "Accepts no post-quantum hybrid key exchange"
-                : "Post-quantum key exchange not tested");
+        boolean x25519Refused = PqcScore.REFUSED.equals(r.getPqKeyExchange());
+        boolean othersRefused = PqcScore.REFUSED.equals(r.getOtherPqGroups());
+        if (x25519Refused && othersRefused) return Optional.of("Accepts no post-quantum hybrid key exchange");
+        if (x25519Refused) return Optional.of("Refuses X25519MLKEM768; the other hybrids were not tested");
+        return Optional.of("Post-quantum key exchange not tested");
     }
 
     private static Optional<String> tlsVersion(String minimum, Result r) {

@@ -137,6 +137,20 @@ class CryptoPolicyRulesTest {
                 .contains("Accepts no post-quantum hybrid key exchange");
         assertThat(endpoint(ENDPOINT_PQ_KEY_EXCHANGE, p, result("TLS 1.3", "NOT_TESTED", "NOT_TESTED"), "C"))
                 .contains("Post-quantum key exchange not tested");
+        assertThat(endpoint(ENDPOINT_PQ_KEY_EXCHANGE, p, result("TLS 1.3", "REFUSED", "NOT_TESTED"), "C"))
+                .contains("Refuses X25519MLKEM768; the other hybrids were not tested");
+        assertThat(endpoint(ENDPOINT_PQ_KEY_EXCHANGE, p, result("TLS 1.3", "REFUSED", null), "C"))
+                .contains("Refuses X25519MLKEM768; the other hybrids were not tested");
+    }
+
+    @Test
+    void hybridKeyExchange_needsTls13LikeTheGrade() {
+        CryptoPolicyParams p = normalize(ENDPOINT_PQ_KEY_EXCHANGE, CryptoPolicyParams.minimum(null));
+
+        assertThat(endpoint(ENDPOINT_PQ_KEY_EXCHANGE, p, result("TLS 1.2", "ACCEPTED", "ACCEPTED"), "B"))
+                .contains("Negotiated TLS 1.2, which has no post-quantum key exchange");
+        assertThat(endpoint(ENDPOINT_PQ_KEY_EXCHANGE, p, result(null, "ACCEPTED", null), "B"))
+                .contains("Negotiated no TLS version, which has no post-quantum key exchange");
     }
 
     @Test

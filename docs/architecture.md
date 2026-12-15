@@ -790,7 +790,7 @@ of each endpoint. A rule is one of:
 | Allowed key algorithms | Certificates | The key's family (`ML_DSA`), parameter set (`ML-DSA-87`) or curve (`P-384`) is not listed |
 | Allowed signature algorithms | Certificates | The issuer's signature is not listed |
 | Allowed signature hashes | Certificates | The signature's hash is not listed; ML-DSA, SLH-DSA and EdDSA, which fix their hash internally, pass |
-| Post-quantum key exchange | Endpoints | The host accepts no post-quantum hybrid, or that was not tested |
+| Post-quantum key exchange | Endpoints | The host accepts no post-quantum hybrid in TLS 1.3 (X25519MLKEM768, SecP256r1MLKEM768 or SecP384r1MLKEM1024, as the `pqc-score-v1` key exchange check counts them), or that was not tested. HNDL risk counts only X25519MLKEM768, so a host with only a SecP hybrid passes this rule and can still rate HIGH |
 | Minimum TLS version | Endpoints | The host negotiates an older version, still accepts one, or an older version was not tested |
 | Minimum grade | Endpoints | The `pqc-score-v1` grade is lower |
 | Allowed cipher suites | Endpoints | The negotiated suite is not listed |
