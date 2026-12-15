@@ -7,6 +7,8 @@ import com.certmanagement.entity.CredentialReferenceEntity;
 import com.certmanagement.entity.DomainCredentialConfigEntity;
 import com.certmanagement.entity.Organization;
 import com.certmanagement.enums.IssuanceKeyType;
+import com.certmanagement.repository.CertificateRepository;
+import com.certmanagement.repository.CertificateRepository.CertificateKeyRow;
 import com.certmanagement.repository.CredentialReferenceRepository;
 import com.certmanagement.repository.DomainCredentialConfigRepository;
 import com.certmanagement.repository.OrganizationRepository;
@@ -32,6 +34,7 @@ class IssuanceKeyTypeResolverTest {
     @Mock private OrganizationRepository organizationRepository;
     @Mock private DomainCredentialConfigRepository domainCredentialConfigRepository;
     @Mock private CredentialReferenceRepository credentialReferenceRepository;
+    @Mock private CertificateRepository certificateRepository;
     @InjectMocks private IssuanceKeyTypeResolver resolver;
 
     private void orgChose(IssuanceKeyType keyType) {
@@ -44,7 +47,8 @@ class IssuanceKeyTypeResolverTest {
         List<CredentialReferenceEntity> creds = new ArrayList<>();
         for (String provider : providers) {
             xrefs.add("cred-" + provider);
-            creds.add(CredentialReferenceEntity.builder().credentialXref("cred-" + provider).provider(provider).build());
+            creds.add(CredentialReferenceEntity.builder().credentialXref("cred-" + provider).provider(provider)
+                    .organizationId(ORG_ID).build());
         }
         when(domainCredentialConfigRepository.findByUserDomainCertId(UDC_ID)).thenReturn(Optional.of(
                 DomainCredentialConfigEntity.builder().userDomainCertId(UDC_ID).deploymentTargets(xrefs).build()));
@@ -54,15 +58,27 @@ class IssuanceKeyTypeResolverTest {
     @Test
     void keepsTheOrganizationsChoiceWithoutAnRsaOnlyTarget() {
         orgChose(IssuanceKeyType.ECDSA_P256);
-        deploysTo("AWS_ALB", "AZURE_KV");
+        deploysTo("NGINX", "AZURE_KV");
         assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.ECDSA_P256);
     }
 
     @Test
     void azureFrontDoorTargetForcesRsa() {
         orgChose(IssuanceKeyType.ECDSA_P256);
-        deploysTo("AWS_ALB", "AZURE_AFD");
+        deploysTo("NGINX", "AZURE_AFD");
         assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.RSA_3072);
+    }
+
+    @Test
+    void anotherOrganizationsCredentialIsIgnored() {
+        orgChose(IssuanceKeyType.ECDSA_P256);
+        List<String> xrefs = List.of("cred-other");
+        when(domainCredentialConfigRepository.findByUserDomainCertId(UDC_ID)).thenReturn(Optional.of(
+                DomainCredentialConfigEntity.builder().userDomainCertId(UDC_ID).deploymentTargets(xrefs).build()));
+        when(credentialReferenceRepository.findByCredentialXrefIn(xrefs)).thenReturn(List.of(
+                CredentialReferenceEntity.builder().credentialXref("cred-other").provider("AZURE_AFD")
+                        .organizationId(ORG_ID + 1).build()));
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.ECDSA_P256);
     }
 
     @Test
@@ -78,6 +94,69 @@ class IssuanceKeyTypeResolverTest {
                 DomainCredentialConfigEntity.builder().userDomainCertId(UDC_ID)
                         .deploymentTargets(List.of("cred-AZURE_AFD")).isDeleted(true).build()));
         assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.ECDSA_P256);
+    }
+
+    private void issuedWith(String algorithm, Integer keySize) {
+        CertificateKeyRow key = new CertificateKeyRow() {
+            @Override public String getPublicKeyAlgorithm() { return algorithm; }
+            @Override public Integer getKeySize() { return keySize; }
+        };
+        when(certificateRepository.findFirstByUserDomainCertIdAndStatusInOrderByCreatedAtDescIdDesc(
+                UDC_ID, IssuanceKeyTypeResolver.ISSUED)).thenReturn(Optional.of(key));
+    }
+
+    @Test
+    void acmTargetKeepsTheIssuedCertificatesKey() {
+        orgChose(IssuanceKeyType.ECDSA_P256);
+        deploysTo("AWS_ALB");
+        issuedWith("RSA", 2048);
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.RSA_2048);
+    }
+
+    @Test
+    void everyAcmBackedTargetKeepsTheKey() {
+        for (String provider : List.of("AWS_ACM", "AWS_ALB", "AWS_NLB", "AWS_CLOUDFRONT", "AWS_API_GW_HTTP",
+                "AWS_API_GW_REST")) {
+            org.mockito.Mockito.reset(organizationRepository, domainCredentialConfigRepository,
+                    credentialReferenceRepository, certificateRepository);
+            orgChose(IssuanceKeyType.RSA_3072);
+            deploysTo(provider);
+            issuedWith("EC", 256);
+            assertThat(resolver.resolve(ORG_ID, UDC_ID)).as(provider).isEqualTo(IssuanceKeyType.ECDSA_P256);
+        }
+    }
+
+    @Test
+    void acmTargetKeepsLargerKeys() {
+        orgChose(IssuanceKeyType.ECDSA_P256);
+        deploysTo("AWS_CLOUDFRONT");
+        issuedWith("RSA", 4096);
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.RSA_4096);
+    }
+
+    @Test
+    void acmTargetWithAnUnrecordedKeyKeepsRsa2048() {
+        orgChose(IssuanceKeyType.ECDSA_P256);
+        deploysTo("AWS_ACM");
+        issuedWith(null, null);
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.RSA_2048);
+    }
+
+    @Test
+    void newCertificateOnAnAcmTargetGetsTheOrganizationsChoice() {
+        orgChose(IssuanceKeyType.ECDSA_P256);
+        deploysTo("AWS_ACM");
+        when(certificateRepository.findFirstByUserDomainCertIdAndStatusInOrderByCreatedAtDescIdDesc(
+                UDC_ID, IssuanceKeyTypeResolver.ISSUED)).thenReturn(Optional.empty());
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.ECDSA_P256);
+    }
+
+    @Test
+    void anEcKeyIsNotKeptWhenAzureFrontDoorIsAlsoATarget() {
+        orgChose(IssuanceKeyType.ECDSA_P256);
+        deploysTo("AWS_ACM", "AZURE_AFD");
+        issuedWith("EC", 256);
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.RSA_3072);
     }
 
     @Test

@@ -10,6 +10,7 @@ import com.certmanagement.dto.organization.OrganizationDto;
 import com.certmanagement.dto.organization.UpdateOrganizationRequest;
 import com.certmanagement.entity.Organization;
 import com.certmanagement.enums.IssuanceKeyType;
+import com.certmanagement.exception.BadRequestException;
 import com.certmanagement.exception.DuplicateResourceException;
 import com.certmanagement.exception.ResourceNotFoundException;
 import com.certmanagement.interceptor.RequestContextInterceptor;
@@ -182,6 +183,19 @@ class OrganizationServiceTest {
         // organization.updated: the rename by field name only, the other settings with their values.
         verify(organizationAuditRecorder).organizationUpdated(eq(1L), eq(true), eq("old.com"), eq("new.com"),
                 eq(Boolean.TRUE), eq(Boolean.FALSE), eq(IssuanceKeyType.ECDSA_P256), eq(IssuanceKeyType.RSA_3072));
+    }
+
+    @Test
+    void updateOrganization_refusesAKeyTypeOnlyKeptForExistingCertificates() {
+        Organization existing = organization(1L, "Old Corp", "old.com", "old-corp");
+        when(organizationRepository.findById(1L)).thenReturn(Optional.of(existing));
+
+        UpdateOrganizationRequest req = new UpdateOrganizationRequest();
+        req.setIssuanceKeyType(IssuanceKeyType.RSA_2048);
+
+        assertThatThrownBy(() -> organizationService.updateOrganization(1L, req))
+                .isInstanceOf(BadRequestException.class);
+        verify(organizationRepository, never()).save(any());
     }
 
     @AfterEach

@@ -383,41 +383,6 @@ class AwsApiGatewayRestDeploymentAdapterTest {
     }
 
     @Test
-    void deploy_rotation_keyTypeChanged_patchesDomainWithNewArn() {
-        when(awsCredentialResolver.resolve(any(AwsAuthMode.class), any(AwsAuthScope.class),
-                any(AwsAuthSecret.class), anyString()))
-                .thenReturn(mock(AwsCredentialsProvider.class));
-        String oldArn = "arn:aws:acm:us-east-1:123456789012:certificate/old-rsa";
-        String newArn = "arn:aws:acm:us-east-1:123456789012:certificate/new-ec";
-        when(acmImportService.importCertificate(any(), anyString(), any(),
-                org.mockito.ArgumentMatchers.eq(oldArn),
-                org.mockito.ArgumentMatchers.argThat(tags -> !tags.isEmpty())))
-                .thenReturn(newArn);
-
-        ApiGatewayClient mockClient = mock(ApiGatewayClient.class);
-        when(mockClient.getDomainName(any(GetDomainNameRequest.class)))
-                .thenReturn(GetDomainNameResponse.builder().build());
-        when(mockClient.updateDomainName(any(UpdateDomainNameRequest.class)))
-                .thenReturn(UpdateDomainNameResponse.builder().build());
-        ApiGatewayClientBuilder builder = mock(ApiGatewayClientBuilder.class, RETURNS_SELF);
-        when(builder.build()).thenReturn(mockClient);
-
-        CertDeploymentMessage msg = buildMessage();
-        msg.setCredentialScopeJson(SCOPE_JSON);
-        msg.setTargetsJson(TARGETS_JSON);
-        msg.setConfigJson("{\"arn\":\"" + oldArn + "\"}");
-
-        try (MockedStatic<ApiGatewayClient> staticMock = mockStatic(ApiGatewayClient.class)) {
-            staticMock.when(ApiGatewayClient::builder).thenReturn(builder);
-            assertThat(adapter.deploy(buildBundle(), msg).configJson()).contains(newArn).doesNotContain(oldArn);
-            org.mockito.ArgumentCaptor<UpdateDomainNameRequest> req =
-                    org.mockito.ArgumentCaptor.forClass(UpdateDomainNameRequest.class);
-            verify(mockClient).updateDomainName(req.capture());
-            assertThat(req.getValue().patchOperations().get(0).value()).isEqualTo(newArn);
-        }
-    }
-
-    @Test
     void deploy_accessDenied_throwsPermanentAccessDenied() {
         when(awsCredentialResolver.resolve(any(AwsAuthMode.class), any(AwsAuthScope.class),
                 any(AwsAuthSecret.class), anyString()))

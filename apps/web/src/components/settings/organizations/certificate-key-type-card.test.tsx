@@ -39,7 +39,7 @@ describe("CertificateKeyTypeCard", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/except Azure Front Door/)).toBeInTheDocument();
     expect(
-      screen.getByText(/imports a new ACM certificate/),
+      screen.getByText(/already deployed to AWS keep the key they have/),
     ).toBeInTheDocument();
   });
 

@@ -111,9 +111,9 @@ export function CertificateKeyTypeCard({
         )}
         <p className="text-sm text-muted-foreground">{current.description}</p>
         <p className="text-sm text-muted-foreground">
-          AWS cannot change the key of an ACM certificate, so when the key type
-          changes, the next renewal imports a new ACM certificate and moves the
-          target to it. The old one stays in ACM.
+          Certificates already deployed to AWS keep the key they have when they
+          renew, because ACM cannot change a certificate&apos;s key. They get
+          this key type when they are issued again as new certificates.
         </p>
         <p className="text-sm text-muted-foreground">
           Agents older than this release keep issuing RSA 2048 until they are

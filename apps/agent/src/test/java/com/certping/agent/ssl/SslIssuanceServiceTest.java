@@ -63,6 +63,7 @@ class SslIssuanceServiceTest {
     @Test
     void issue_letsEncrypt_routesToLeService() {
         CertIssuanceMessage msg = buildMessage(CaProvider.LETS_ENCRYPT);
+        msg.setKeyType("ECDSA_P256");
         when(leService.issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(FAKE_RESULT);
 

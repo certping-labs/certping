@@ -97,7 +97,7 @@ public class AwsElbDeploymentAdapter implements DeploymentAdapter {
 
         String arn = acmImportService.importCertificate(
                 bundle, scope.region(), creds, existingArn,
-                buildTags(domain, message));
+                isFirstDeploy ? buildTags(domain, message) : List.of());
 
         try (ElasticLoadBalancingV2Client elb = ElasticLoadBalancingV2Client.builder()
                 .region(Region.of(scope.region()))

@@ -11,10 +11,22 @@ import java.util.Locale;
 @Slf4j
 public enum IssuanceKeyType {
     ECDSA_P256("ECDSA", 256),
-    RSA_3072("RSA", 3072);
+    RSA_3072("RSA", 3072),
+    /**
+     * What every certificate got before the server sent a key type. Like the two below, never an organization's
+     * choice: the server sends it to keep a certificate's current key on a target that cannot change it (ACM).
+     */
+    RSA_2048("RSA", 2048),
+    RSA_4096("RSA", 4096),
+    ECDSA_P384("ECDSA", 384);
 
-    /** A message from a server that sends no key type, or one this agent does not know. */
+    /** A key type this agent does not know, from a newer server. */
     public static final IssuanceKeyType DEFAULT = ECDSA_P256;
+    /**
+     * A message with no key type comes from a server older than the organization setting, which can neither
+     * choose a key nor keep Azure Front Door on RSA, so the agent keeps the key those servers always got.
+     */
+    public static final IssuanceKeyType LEGACY = RSA_2048;
 
     private final String algorithm;
     private final int keySize;
@@ -34,7 +46,7 @@ public enum IssuanceKeyType {
 
     public static IssuanceKeyType fromWire(String value) {
         if (value == null || value.isBlank()) {
-            return DEFAULT;
+            return LEGACY;
         }
         try {
             return valueOf(value.trim().toUpperCase(Locale.ROOT));

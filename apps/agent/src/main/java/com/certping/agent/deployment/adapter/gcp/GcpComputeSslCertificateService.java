@@ -54,7 +54,7 @@ public class GcpComputeSslCertificateService {
         String certPem = selectCertificatePem(bundle);
         String keyPem = requirePrivateKey(bundle.privateKey());
         if (!regional) {
-            rejectRsa3072(bundle);
+            rejectRsaAbove2048(bundle);
         }
 
         // Use the nested `selfManaged` shape — required by GCP when `type=SELF_MANAGED` is set
@@ -163,13 +163,14 @@ public class GcpComputeSslCertificateService {
         return false;
     }
 
-    static void rejectRsa3072(CertificateBundle bundle) {
+    /** Global self-managed SSL certificates take RSA 2048 and ECDSA P-256 only (GlobalSign may issue RSA 4096). */
+    static void rejectRsaAbove2048(CertificateBundle bundle) {
         if (CertificateIdentityUtils.leafPublicKey(bundle.leafCertificate()).orElse(null) instanceof RSAPublicKey rsa
-                && rsa.getModulus().bitLength() == 3072) {
+                && rsa.getModulus().bitLength() > 2048) {
             throw new PermanentAgentException("DEPLOY_CERT_KEY_UNSUPPORTED",
-                    "Global Google Cloud SSL certificates do not accept RSA 3072 keys. Use a regional load "
-                            + "balancer or Certificate Manager, or set the organization's key type to ECDSA P-256 "
-                            + "and renew this certificate.");
+                    "Global Google Cloud SSL certificates do not accept RSA " + rsa.getModulus().bitLength()
+                            + " keys. Use a regional load balancer or Certificate Manager, or set the "
+                            + "organization's key type to ECDSA P-256 and renew this certificate.");
         }
     }
 

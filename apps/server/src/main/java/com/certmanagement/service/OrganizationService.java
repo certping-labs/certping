@@ -7,6 +7,7 @@ import com.certmanagement.dto.organization.OrganizationDto;
 import com.certmanagement.dto.organization.UpdateOrganizationRequest;
 import com.certmanagement.entity.Organization;
 import com.certmanagement.enums.IssuanceKeyType;
+import com.certmanagement.exception.BadRequestException;
 import com.certmanagement.exception.DuplicateResourceException;
 import com.certmanagement.exception.ResourceNotFoundException;
 import com.certmanagement.repository.*;
@@ -70,7 +71,7 @@ public class OrganizationService {
             .active(dto.getActive() != null ? dto.getActive() : true)
             .agentHeartbeatCadenceMinutes(
                 dto.getAgentHeartbeatCadenceMinutes() != null ? dto.getAgentHeartbeatCadenceMinutes() : 5)
-            .issuanceKeyType(dto.getIssuanceKeyType() != null ? dto.getIssuanceKeyType() : IssuanceKeyType.DEFAULT)
+            .issuanceKeyType(dto.getIssuanceKeyType() != null ? selectable(dto.getIssuanceKeyType()) : IssuanceKeyType.DEFAULT)
             .build();
 
         Organization saved = organizationRepository.save(organization);
@@ -145,7 +146,7 @@ public class OrganizationService {
         }
 
         if (request.getIssuanceKeyType() != null) {
-            existing.setIssuanceKeyType(request.getIssuanceKeyType());
+            existing.setIssuanceKeyType(selectable(request.getIssuanceKeyType()));
         }
 
         Organization updated = organizationRepository.save(existing);
@@ -253,5 +254,13 @@ public class OrganizationService {
                 RequestContextInterceptor.getCurrentRequestId(),
                 RequestContextInterceptor.getCurrentCorrelationId(),
                 RequestContextInterceptor.getCurrentIdempotencyKey());
+    }
+
+    /** Only ECDSA P-256 and RSA 3072 can be an organization's key type; the others only keep an existing key. */
+    private static IssuanceKeyType selectable(IssuanceKeyType keyType) {
+        if (!keyType.selectable()) {
+            throw new BadRequestException("The certificate key type is ECDSA_P256 or RSA_3072.");
+        }
+        return keyType;
     }
 }

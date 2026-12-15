@@ -76,7 +76,7 @@ public class AwsDeploymentAdapter implements DeploymentAdapter {
                     scope.region(),
                     creds,
                     existingArn,
-                    buildTags(domain, message));
+                    isFirstDeploy ? buildTags(domain, message) : List.of());
 
             log.info("AWS ACM certificate imported: domain={}, arn={}", domain, arn);
             return DeploymentResult.of(arn, toArnJson(arn));

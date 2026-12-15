@@ -327,8 +327,15 @@ class GcpComputeSslCertificateServiceThrottleTest {
     }
 
     @Test
-    void rejectRsa3072_allowsOtherKeys() throws Exception {
-        GcpComputeSslCertificateService.rejectRsa3072(rsaBundle(2048));
-        GcpComputeSslCertificateService.rejectRsa3072(bundle());
+    void rejectRsaAbove2048_refusesRsa4096FromAGlobalSignPolicy() throws Exception {
+        assertThatThrownBy(() -> GcpComputeSslCertificateService.rejectRsaAbove2048(rsaBundle(4096)))
+                .isInstanceOf(PermanentAgentException.class)
+                .hasMessageContaining("RSA 4096");
+    }
+
+    @Test
+    void rejectRsaAbove2048_allowsOtherKeys() throws Exception {
+        GcpComputeSslCertificateService.rejectRsaAbove2048(rsaBundle(2048));
+        GcpComputeSslCertificateService.rejectRsaAbove2048(bundle());
     }
 }

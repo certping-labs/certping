@@ -504,11 +504,11 @@ All AWS targets import certificates into ACM. Grant:
 
 ```text
 acm:ImportCertificate
-acm:DescribeCertificate
 ```
 
-`acm:DescribeCertificate` lets a renewal see that the key type changed and import a new
-certificate, since ACM cannot reimport one with another key type or size.
+ACM cannot reimport a certificate with another key type or size, so a renewal of a certificate
+deployed to an AWS target keeps the key type and size it has, whatever the organization's key type,
+and ACM reimports it into the same ARN. A new certificate gets the organization's key type.
 
 Some targets also clean up an old certificate:
 
@@ -521,7 +521,6 @@ Scope permissions to the intended region and certificate resources where AWS sup
 #### `AWS_ACM`
 
 - `acm:ImportCertificate`
-- `acm:DescribeCertificate`
 
 #### `AWS_ALB` and `AWS_NLB`
 
@@ -586,8 +585,8 @@ covers this; a custom role with only those certificate and map entry operations 
 These three share one implementation. The agent creates and deletes Compute SSL certificates, not
 Certificate Manager certificates, and reads and updates the configured target HTTPS proxy. For a
 regional proxy it creates the certificate in the proxy's region. A global Compute SSL certificate
-cannot hold an RSA 3072 key, so with that organization key type the agent refuses a global proxy
-without a certificate map; use ECDSA P-256, a regional proxy or a certificate map. Use a custom role
+cannot hold an RSA key larger than 2048 bits, so with the RSA 3072 organization key type the agent
+refuses a global proxy without a certificate map; use ECDSA P-256, a regional proxy or a certificate map. Use a custom role
 in the target project; the built-in Compute roles grant far more than this. For a global proxy:
 
 ```text
@@ -637,7 +636,7 @@ certificatemanager.operations.get
 
 The agent creates and deletes Compute SSL certificates and reads and updates the configured target
 SSL proxy. Only global target SSL proxies are supported, so set `location` to `global`. Without a
-certificate map it does not take an RSA 3072 key (see above). Use a custom role in the target
+certificate map it does not take an RSA key larger than 2048 bits (see above). Use a custom role in the target
 project with:
 
 ```text

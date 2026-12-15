@@ -40,29 +40,29 @@ const PROVIDER_GUIDANCE: Record<string, readonly string[]> = {
     getPrivateKubernetesConnectivityGuidance(),
   ],
   AWS_ACM: [
-    "Grant acm:ImportCertificate and acm:DescribeCertificate on the intended AWS Certificate Manager resources.",
-    "For certificate discovery, also grant the read-only acm:ListCertificates.",
+    "Grant acm:ImportCertificate on the intended AWS Certificate Manager resources.",
+    "For certificate discovery, also grant the read-only acm:ListCertificates and acm:DescribeCertificate.",
     "acm:GetCertificate is optional - discovery uses it only to resolve the key algorithm of imported certificates; without it those rows show the key algorithm as Unknown.",
     "Limit access to the intended AWS account and region.",
   ],
   AWS_ALB: [
-    "Grant acm:ImportCertificate, acm:DescribeCertificate, elasticloadbalancing:AddListenerCertificates, and elasticloadbalancing:RemoveListenerCertificates.",
+    "Grant acm:ImportCertificate, elasticloadbalancing:AddListenerCertificates, and elasticloadbalancing:RemoveListenerCertificates.",
     "Limit access to the intended AWS account, region, and listeners.",
   ],
   AWS_NLB: [
-    "Grant acm:ImportCertificate, acm:DescribeCertificate, elasticloadbalancing:AddListenerCertificates, and elasticloadbalancing:RemoveListenerCertificates.",
+    "Grant acm:ImportCertificate, elasticloadbalancing:AddListenerCertificates, and elasticloadbalancing:RemoveListenerCertificates.",
     "Limit access to the intended AWS account, region, and listeners.",
   ],
   AWS_API_GW_REST: [
-    "Grant acm:ImportCertificate, acm:DescribeCertificate, apigateway:GET, and apigateway:PATCH.",
+    "Grant acm:ImportCertificate, apigateway:GET, and apigateway:PATCH.",
     "Limit access to the intended AWS account, region, and domain names.",
   ],
   AWS_API_GW_HTTP: [
-    "Grant acm:ImportCertificate, acm:DescribeCertificate, and apigateway:PATCH.",
+    "Grant acm:ImportCertificate and apigateway:PATCH.",
     "Limit access to the intended AWS account, region, and domain names.",
   ],
   AWS_CLOUDFRONT: [
-    "Grant acm:ImportCertificate, acm:DescribeCertificate, acm:DeleteCertificate, cloudfront:GetDistribution, cloudfront:GetDistributionConfig, and cloudfront:UpdateDistribution.",
+    "Grant acm:ImportCertificate, acm:DeleteCertificate, cloudfront:GetDistribution, cloudfront:GetDistributionConfig, and cloudfront:UpdateDistribution.",
     "CloudFront certificates must be stored in the us-east-1 AWS region.",
   ],
   GCP_CERT_MANAGER: [

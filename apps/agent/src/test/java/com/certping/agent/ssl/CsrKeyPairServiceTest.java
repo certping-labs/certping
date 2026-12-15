@@ -42,6 +42,16 @@ class CsrKeyPairServiceTest {
     }
 
     @Test
+    void keptKeyTypes_generateTheirKey() throws Exception {
+        assertThat(((RSAPublicKey) publicKeyOf(service.generateCsrAndKeyPair("example.com", null,
+                IssuanceKeyType.fromWire("RSA_2048")))).getModulus().bitLength()).isEqualTo(2048);
+        assertThat(((ECPublicKey) publicKeyOf(service.generateCsrAndKeyPair("example.com", null,
+                IssuanceKeyType.fromWire("ECDSA_P384")))).getParams().getCurve().getField().getFieldSize())
+                .isEqualTo(384);
+        assertThat(IssuanceKeyType.fromWire("RSA_4096").keySize()).isEqualTo(4096);
+    }
+
+    @Test
     void generateKeyPair_withoutTypeOrSize_isNotRsa2048() {
         assertThat(service.generateKeyPair(null, null).getPublic()).isInstanceOf(ECPublicKey.class);
         assertThat(((RSAPublicKey) service.generateKeyPair("RSA", null).getPublic()).getModulus().bitLength())

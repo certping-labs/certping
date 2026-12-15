@@ -33,7 +33,9 @@ class CertIssuanceMessageJsonTest {
 
         assertThat(msg.getKeyCustody()).isNull();
         assertThat(msg.getCsrPem()).isNull();
-        assertThat(IssuanceKeyType.fromWire(msg.getKeyType())).isEqualTo(IssuanceKeyType.ECDSA_P256);
+        // A server older than the key type setting always got RSA-2048, and cannot keep Azure Front Door on RSA.
+        assertThat(IssuanceKeyType.fromWire(msg.getKeyType())).isEqualTo(IssuanceKeyType.RSA_2048);
+        assertThat(IssuanceKeyType.fromWire(" ")).isEqualTo(IssuanceKeyType.RSA_2048);
     }
 
     @Test

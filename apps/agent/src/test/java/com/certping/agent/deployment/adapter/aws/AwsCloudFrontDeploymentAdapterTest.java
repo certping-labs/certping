@@ -859,10 +859,6 @@ class AwsCloudFrontDeploymentAdapterTest {
             assertThat(spyAdapter.deploy(buildBundle(), msg).targetResourceId())
                     .isEqualTo(NEW_ACM_ARN);
             verify(mockCf).updateDistribution(any(java.util.function.Consumer.class));
-            verify(mockAcm, never()).deleteCertificate(any(java.util.function.Consumer.class));
-            verify(acmImportService).importCertificate(any(), anyString(), any(),
-                    org.mockito.ArgumentMatchers.eq(OLD_ACM_ARN),
-                    org.mockito.ArgumentMatchers.argThat(tags -> !tags.isEmpty()));
         }
     }
 
