@@ -435,6 +435,19 @@ public enum AuditEventType {
             ResourceType.ENDPOINT, FeatureFlags.PQC_READINESS, Allowed.NONE,
             s -> "Started a TLS readiness check of " + endpoints(s),
             s -> "Could not start a TLS readiness check of " + endpoints(s)),
+    // A member's crypto policy rules (PQC readiness, Policy). The name is the rule as one line.
+    CRYPTO_POLICY_RULE_ADDED("crypto_policy.rule_added", CUSTOMER, ORGANIZATION, "CREATE",
+            ResourceType.ORGANIZATION, FeatureFlags.PQC_READINESS, Allowed.NONE.attributes("kind", "preset"),
+            s -> "Added the crypto policy rule" + quoted(s.name()),
+            s -> "Could not add a crypto policy rule"),
+    CRYPTO_POLICY_RULE_CHANGED("crypto_policy.rule_changed", CUSTOMER, ORGANIZATION, "UPDATE",
+            ResourceType.ORGANIZATION, FeatureFlags.PQC_READINESS, Allowed.NONE.changes("enabled", "severity"),
+            s -> "Changed the crypto policy rule" + quoted(s.name()),
+            s -> "Could not change the crypto policy rule" + quoted(s.name())),
+    CRYPTO_POLICY_RULE_DELETED("crypto_policy.rule_deleted", CUSTOMER, ORGANIZATION, "DELETE",
+            ResourceType.ORGANIZATION, FeatureFlags.PQC_READINESS, Allowed.NONE.attributes("kind"),
+            s -> "Removed the crypto policy rule" + quoted(s.name()),
+            s -> "Could not remove the crypto policy rule" + quoted(s.name())),
 
 
     // ── Monitoring and alerts ────────────────────────────────────────────

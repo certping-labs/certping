@@ -68,6 +68,10 @@ public class SchedulerJobs {
     @Scheduled(cron = "${certping.endpoint-tls.daily-cron:0 30 3 * * *}", zone = "UTC")
     public void endpointTlsDailyRecheck() { safeRun("endpoint-tls-daily-recheck"); }
 
+    @RegisteredJob("crypto-policy-evaluation")
+    @Scheduled(cron = "${certping.jobs.crypto-policy-evaluation.cron:0 45 * * * *}", zone = "UTC")
+    public void cryptoPolicyEvaluation() { safeRun("crypto-policy-evaluation"); }
+
     @RegisteredJob("expiry-cleanup")
     @Scheduled(cron = "${certping.jobs.expiry-cleanup.cron}", zone = "UTC")
     public void expiryCleanup() { safeRun("expiry-cleanup"); }

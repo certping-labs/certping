@@ -245,6 +245,11 @@ certping:
       cron:          "${CERTPING_JOBS_TRIGGER_IOT_ACTIVITY_DIGEST_CRON:0 0 7 * * *}"
       enabled:       ${CERTPING_JOBS_TRIGGER_IOT_ACTIVITY_DIGEST_ENABLED:true}
       lookback-hours: ${CERTPING_JOBS_TRIGGER_IOT_ACTIVITY_DIGEST_LOOKBACK_HOURS:24}
+    crypto-policy-evaluation:
+      # Hourly at :45: evaluates each organization's crypto policy rules (PQC readiness, Policy) and raises one
+      # in-app alert per rule with new violations. A violation that persists alerts once.
+      cron:    "${CERTPING_JOBS_CRYPTO_POLICY_EVALUATION_CRON:0 45 * * * *}"
+      enabled: ${CERTPING_JOBS_CRYPTO_POLICY_EVALUATION_ENABLED:true}
     trigger-iot-fleet-health-check:
       # Hourly at :20 so a new problem surfaces within the hour; every alert dedupes on the day, so
       # a condition that persists is one alert per day rather than one per run.

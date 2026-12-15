@@ -10,6 +10,9 @@ import com.certmanagement.security.GatewayRequestContext;
 import com.certmanagement.service.FeatureFlagService;
 import com.certmanagement.service.cbom.CbomProjectionService;
 import com.certmanagement.service.cbom.PqcReadinessService;
+import com.certmanagement.service.policy.CryptoPolicyEvaluator;
+import com.certmanagement.service.policy.CryptoPolicyPreset;
+import com.certmanagement.service.policy.CryptoPolicyService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +37,8 @@ class PqcFeatureGateTest {
     @Mock private FeatureFlagService featureFlagService;
     @Mock private PqcReadinessService pqcReadinessService;
     @Mock private CbomProjectionService cbomProjectionService;
+    @Mock private CryptoPolicyService cryptoPolicyService;
+    @Mock private CryptoPolicyEvaluator cryptoPolicyEvaluator;
 
     @BeforeEach
     void setUp() {
@@ -87,5 +92,17 @@ class PqcFeatureGateTest {
         assertThatThrownBy(() -> controller.downloadCbom(mock(HttpServletResponse.class)))
                 .isInstanceOf(FeatureDisabledException.class);
         verifyNoInteractions(cbomProjectionService);
+    }
+
+    @Test
+    void cryptoPolicy_isRefusedWhenFlagOff() {
+        CryptoPolicyController controller = gated(new CryptoPolicyController(cryptoPolicyService,
+                cryptoPolicyEvaluator));
+
+        assertThatThrownBy(controller::list).isInstanceOf(FeatureDisabledException.class);
+        assertThatThrownBy(() -> controller.applyPreset(CryptoPolicyPreset.CNSA_2_0))
+                .isInstanceOf(FeatureDisabledException.class);
+        assertThatThrownBy(controller::evaluate).isInstanceOf(FeatureDisabledException.class);
+        verifyNoInteractions(cryptoPolicyService, cryptoPolicyEvaluator);
     }
 }

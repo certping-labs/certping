@@ -113,6 +113,22 @@ public interface DiscoveredCertRepository
             @Param("keyAlgorithms") Collection<String> keyAlgorithms,
             Pageable pageable);
 
+    /** A {@link PqcDiscoveredRow} with its id, for reading in id order without OFFSET. */
+    interface PqcDiscoveredKeysetRow extends PqcDiscoveredRow {
+        Long getId();
+    }
+
+    /** The next rows after {@code afterId} in id order whose {@link #PQC_DISCOVERED_KEY} is in {@code keyAlgorithms}. */
+    @Query("SELECT d.id AS id, d.resourceId AS resourceId, d.domain AS domain, d.sanDomains AS sanDomains, "
+            + "d.subjectDn AS subjectDn, d.keyUsage AS keyUsage, " + PQC_DISCOVERED_COLUMNS + " "
+            + "FROM DiscoveredCertEntity d WHERE " + PQC_ELIGIBLE
+            + " AND d.id > :afterId AND " + PQC_DISCOVERED_KEY + " IN :keyAlgorithms ORDER BY d.id")
+    List<PqcDiscoveredKeysetRow> findPqcRowsAfterId(
+            @Param("organizationId") Long organizationId,
+            @Param("keyAlgorithms") Collection<String> keyAlgorithms,
+            @Param("afterId") long afterId,
+            Pageable pageable);
+
     @Query("SELECT COUNT(d) FROM DiscoveredCertEntity d WHERE " + PQC_ELIGIBLE
             + " AND (:keyAlgorithms IS NULL OR " + PQC_DISCOVERED_KEY + " IN :keyAlgorithms)")
     long countPqcRowsByOrganizationId(

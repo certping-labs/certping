@@ -91,6 +91,13 @@ export const apiRoutes = {
       pqcReadinessEndpoint: (endpointXref: string) =>
         `/api/v1/pqc-readiness/endpoints/${encodeURIComponent(endpointXref)}`,
       pqcReadinessEndpointsCheck: "/api/v1/pqc-readiness/endpoints/check",
+      pqcPolicyRules: "/api/v1/pqc-readiness/policy/rules",
+      pqcPolicyRule: (ruleXref: string) =>
+        `/api/v1/pqc-readiness/policy/rules/${encodeURIComponent(ruleXref)}`,
+      pqcPolicyPreset: (preset: string) =>
+        `/api/v1/pqc-readiness/policy/presets/${encodeURIComponent(preset)}`,
+      pqcPolicyViolations: "/api/v1/pqc-readiness/policy/violations",
+      pqcPolicyEvaluate: "/api/v1/pqc-readiness/policy/evaluate",
       detail: (certificateXref: string) =>
         `/api/v1/certs/${encodeURIComponent(certificateXref)}`,
       txtRecords: (certificateXref: string) =>

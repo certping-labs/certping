@@ -395,7 +395,7 @@ public class PqcReadinessService {
     }
 
     /** Mirrors {@link CertificateRepository#PQC_ALGORITHM_KEY}. */
-    private static String algorithmKey(PqcAlgorithmColumns row) {
+    public static String algorithmKey(PqcAlgorithmColumns row) {
         return String.join("|", Objects.toString(row.getPublicKeyAlgorithm(), ""),
                 row.getKeySize() == null ? "" : row.getKeySize().toString(),
                 Objects.toString(row.getCurve(), ""), Objects.toString(row.getPublicKeyAlgorithmOid(), ""),
@@ -405,7 +405,7 @@ public class PqcReadinessService {
     }
 
     /** Mirrors {@link DiscoveredCertRepository#PQC_DISCOVERED_KEY}. */
-    private static String discoveredKey(PqcDiscoveredAlgorithmColumns row) {
+    public static String discoveredKey(PqcDiscoveredAlgorithmColumns row) {
         return String.join("|", Objects.toString(row.getKeyAlgorithm(), ""),
                 Objects.toString(row.getPublicKeyAlgorithmOid(), ""),
                 Objects.toString(row.getPublicKeyParameterSet(), ""), Objects.toString(row.getCurveName(), ""),
@@ -414,7 +414,7 @@ public class PqcReadinessService {
     }
 
     /** Mirrors {@link IotDeviceCertificateRepository#PQC_IOT_KEY}. */
-    private static String iotKey(PqcIotAlgorithmColumns row) {
+    public static String iotKey(PqcIotAlgorithmColumns row) {
         return String.join("|", Objects.toString(row.getPublicKeyAlgorithm(), ""),
                 row.getKeySize() == null ? "" : row.getKeySize().toString(),
                 Objects.toString(row.getPublicKeyCurve(), ""), Objects.toString(row.getSignatureAlgorithm(), ""),

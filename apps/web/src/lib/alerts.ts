@@ -3,13 +3,14 @@
 
 export type CertificateAlertType = "CERTIFICATE_FAILURE" | "DEPLOYMENT_FAILURE";
 
-export type AlertType = CertificateAlertType;
+export type AlertType = CertificateAlertType | "CRYPTO_POLICY_VIOLATION";
 
 export type AlertSeverity = "CRITICAL" | "WARNING" | "INFO";
 
 export const ALERT_TYPE_LABELS: Record<AlertType, string> = {
   CERTIFICATE_FAILURE: "Certificate failure",
   DEPLOYMENT_FAILURE: "Deployment failure",
+  CRYPTO_POLICY_VIOLATION: "Crypto policy violation",
 };
 
 export const getAlertTypeLabel = (alertType: AlertType | undefined): string =>

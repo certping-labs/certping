@@ -19,6 +19,7 @@ import {
 import type { QuantumStatus } from "@/types/cbom-pqc";
 import { AlgorithmTimeline } from "./pqc-dashboard/algorithm-timeline";
 import { CbomExport } from "./pqc-dashboard/cbom-export";
+import { CryptoPolicy } from "./pqc-dashboard/crypto-policy";
 import {
   CertificateInventory,
   INVENTORY_PAGE_SIZES,
@@ -107,6 +108,7 @@ export function CbomPqcDashboard() {
         <TabsList variant="underline" aria-label="PQC readiness views">
           <TabsTrigger value="certificates">Certificates</TabsTrigger>
           <TabsTrigger value="endpoints">Endpoints</TabsTrigger>
+          <TabsTrigger value="policy">Policy</TabsTrigger>
         </TabsList>
         <TabsContent value="certificates" className="space-y-5">
           <DashboardDataAlert
@@ -158,6 +160,9 @@ export function CbomPqcDashboard() {
         </TabsContent>
         <TabsContent value="endpoints">
           <EndpointReadiness />
+        </TabsContent>
+        <TabsContent value="policy">
+          <CryptoPolicy />
         </TabsContent>
       </Tabs>
     </main>

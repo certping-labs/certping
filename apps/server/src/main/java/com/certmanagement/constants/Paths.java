@@ -108,6 +108,11 @@ public final class Paths {
 	public static final String PQC_READINESS_ENDPOINTS = "/api/v1/pqc-readiness/endpoints";
 	public static final String PQC_READINESS_ENDPOINT = "/api/v1/pqc-readiness/endpoints/{endpointXref}";
 	public static final String PQC_READINESS_ENDPOINTS_CHECK = "/api/v1/pqc-readiness/endpoints/check";
+	public static final String PQC_POLICY_RULES = "/api/v1/pqc-readiness/policy/rules";
+	public static final String PQC_POLICY_RULE = "/api/v1/pqc-readiness/policy/rules/{ruleXref}";
+	public static final String PQC_POLICY_PRESET = "/api/v1/pqc-readiness/policy/presets/{preset}";
+	public static final String PQC_POLICY_VIOLATIONS = "/api/v1/pqc-readiness/policy/violations";
+	public static final String PQC_POLICY_EVALUATE = "/api/v1/pqc-readiness/policy/evaluate";
 
 	// CertCredentialController — credential references of the caller's organization
 	public static final String CERT_CREDS_BASE = "/api/v1/credentials";
