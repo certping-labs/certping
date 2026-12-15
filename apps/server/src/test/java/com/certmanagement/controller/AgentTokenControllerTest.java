@@ -60,7 +60,7 @@ class AgentTokenControllerTest {
                 .contains("CERTPING_SERVER_URL=https://certping.example.com")
                 .contains("CERTPING_AGENT_TOKEN=cpa_abcdefSECRET")
                 .contains("SPRING_PROFILES_ACTIVE=selfhosted")
-                // No version known in a unit test: the first release, never :latest.
+                // No version known in a unit test: the fallback release, never :latest.
                 .endsWith("ghcr.io/certping-labs/certping-agent:0.1.0-beta.1")
                 .doesNotContain(":latest");
     }
