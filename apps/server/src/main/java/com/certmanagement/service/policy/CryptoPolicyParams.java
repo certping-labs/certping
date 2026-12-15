@@ -32,7 +32,6 @@ public record CryptoPolicyParams(String family, Integer minBits, String minimum,
     public static final String RSA = "RSA";
     public static final String EC = "EC";
     public static final String HYBRID = "HYBRID";
-    public static final String ML_KEM_1024 = "ML_KEM_1024";
     public static final List<String> TLS_VERSIONS = List.of("TLS 1.0", "TLS 1.1", "TLS 1.2", "TLS 1.3");
     static final List<String> HASHES = List.of("SHA-224", "SHA-256", "SHA-384", "SHA-512", "SHA3-256", "SHA3-384",
             "SHA3-512", "SHAKE128", "SHAKE256");
@@ -76,7 +75,7 @@ public record CryptoPolicyParams(String family, Integer minBits, String minimum,
             }
             case CERT_FORBIDDEN_QUANTUM_STATUS -> list(p.values(), value -> {
                 try {
-                    return QuantumStatus.valueOf(value.toUpperCase(Locale.ROOT)).name();
+                    return QuantumStatus.valueOf(value.trim().toUpperCase(Locale.ROOT)).name();
                 } catch (IllegalArgumentException e) {
                     throw new BadRequestException("Unknown quantum status: " + value);
                 }
@@ -92,8 +91,9 @@ public record CryptoPolicyParams(String family, Integer minBits, String minimum,
             });
             case ENDPOINT_PQ_KEY_EXCHANGE -> {
                 String minimum = p.minimum() == null ? HYBRID : p.minimum().trim().toUpperCase(Locale.ROOT);
-                if (!HYBRID.equals(minimum) && !ML_KEM_1024.equals(minimum)) {
-                    throw new BadRequestException("The key exchange requirement is HYBRID or ML_KEM_1024.");
+                if (!HYBRID.equals(minimum)) {
+                    throw new BadRequestException("The key exchange requirement is HYBRID. A pure ML-KEM-1024 "
+                            + "key exchange cannot be tested yet.");
                 }
                 yield minimum(minimum);
             }

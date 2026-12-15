@@ -53,10 +53,10 @@ const RSA_RULE: CryptoPolicyRule = {
 
 const CNSA_RULE: CryptoPolicyRule = {
   ruleXref: "cpr_bbbbbbbbbbbbbbbbbbbbbbbb",
-  kind: "ENDPOINT_PQ_KEY_EXCHANGE",
+  kind: "ENDPOINT_MIN_TLS_VERSION",
   scope: "ENDPOINT",
-  params: { minimum: "ML_KEM_1024" },
-  description: "Endpoints accept an ML-KEM-1024 key exchange",
+  params: { minimum: "TLS 1.3" },
+  description: "Endpoints use TLS 1.3 or later, and nothing older",
   severity: "WARNING",
   enabled: true,
   preset: "CNSA_2_0",

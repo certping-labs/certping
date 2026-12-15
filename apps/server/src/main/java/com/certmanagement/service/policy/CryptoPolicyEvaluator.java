@@ -65,6 +65,7 @@ public class CryptoPolicyEvaluator {
     static final int PAGE = 500;
     /** Asset names listed in one alert. */
     static final int ALERT_NAMES = 3;
+    static final int ALERT_NAME_MAX = 255;
     private static final String COMPLETED = "HANDSHAKE_COMPLETED";
 
     private final CryptoPolicyRuleRepository rules;
@@ -245,18 +246,25 @@ public class CryptoPolicyEvaluator {
 
     private void alert(CryptoPolicyRuleEntity rule, List<String> names) {
         String description = CryptoPolicyRules.describe(rule.getKind(), params(rule));
-        String listed = names.stream().limit(ALERT_NAMES).collect(Collectors.joining(", "));
+        String listed = names.stream().limit(ALERT_NAMES).map(CryptoPolicyEvaluator::clip)
+                .collect(Collectors.joining(", "));
         String more = names.size() > ALERT_NAMES ? " and " + (names.size() - ALERT_NAMES) + " more" : "";
         alerts.saveAlert(AlertEntity.builder()
                 .organizationId(rule.getOrganizationId())
                 .alertType(AlertTypeEnum.CRYPTO_POLICY_VIOLATION)
                 .status(AlertStatus.NEW)
                 .severity(rule.getSeverity())
-                .domain(names.size() == 1 ? names.get(0) : null)
+                .domain(names.size() == 1 ? clip(names.get(0)) : null)
                 .message("Crypto policy \"" + description + "\": " + names.size()
                         + (names.size() == 1 ? " new violation: " : " new violations: ") + listed + more + ".")
                 .unread(true)
                 .build());
+    }
+
+    /** Fits {@code alert.domain}, varchar(255): a discovered certificate's name can be a long subject DN. */
+    static String clip(String name) {
+        if (name == null || name.codePointCount(0, name.length()) <= ALERT_NAME_MAX) return name;
+        return name.substring(0, name.offsetByCodePoints(0, ALERT_NAME_MAX - 1)) + "\u2026";
     }
 
     private static List<Found> unique(List<Found> found) {

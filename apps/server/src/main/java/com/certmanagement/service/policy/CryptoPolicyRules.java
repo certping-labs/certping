@@ -20,7 +20,6 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
-import static com.certmanagement.service.policy.CryptoPolicyParams.HYBRID;
 import static com.certmanagement.service.policy.CryptoPolicyParams.RSA;
 import static com.certmanagement.service.policy.CryptoPolicyParams.TLS_VERSIONS;
 
@@ -46,9 +45,7 @@ public final class CryptoPolicyRules {
             case CERT_ALLOWED_KEY_ALGORITHMS -> "Certificate keys are " + names(p.values());
             case CERT_ALLOWED_SIGNATURE_ALGORITHMS -> "Certificates are signed with " + names(p.values());
             case CERT_ALLOWED_SIGNATURE_HASHES -> "Certificate signatures use " + String.join(", ", p.values());
-            case ENDPOINT_PQ_KEY_EXCHANGE -> HYBRID.equals(p.minimum())
-                    ? "Endpoints accept a post-quantum hybrid key exchange"
-                    : "Endpoints accept an ML-KEM-1024 key exchange";
+            case ENDPOINT_PQ_KEY_EXCHANGE -> "Endpoints accept a post-quantum hybrid key exchange";
             case ENDPOINT_MIN_TLS_VERSION -> "Endpoints use " + p.minimum() + " or later, and nothing older";
             case ENDPOINT_MIN_GRADE -> "Endpoints grade " + p.minimum() + " or better";
             case ENDPOINT_ALLOWED_CIPHER_SUITES -> "Endpoints negotiate " + String.join(", ", p.values());
@@ -96,7 +93,7 @@ public final class CryptoPolicyRules {
     public static Optional<String> endpoint(CryptoPolicyRuleKind kind, CryptoPolicyParams p, Result result,
                                             String grade) {
         return switch (kind) {
-            case ENDPOINT_PQ_KEY_EXCHANGE -> keyExchange(p.minimum(), result);
+            case ENDPOINT_PQ_KEY_EXCHANGE -> keyExchange(result);
             case ENDPOINT_MIN_TLS_VERSION -> tlsVersion(p.minimum(), result);
             case ENDPOINT_MIN_GRADE -> {
                 int have = gradeRank(grade);
@@ -139,19 +136,13 @@ public final class CryptoPolicyRules {
         };
     }
 
-    private static Optional<String> keyExchange(String minimum, Result r) {
-        boolean x25519 = PqcScore.ACCEPTED.equals(r.getPqKeyExchange());
-        boolean others = PqcScore.ACCEPTED.equals(r.getOtherPqGroups());
-        if (HYBRID.equals(minimum)) {
-            if (x25519 || others) return Optional.empty();
-            return Optional.of(PqcScore.REFUSED.equals(r.getPqKeyExchange())
-                    ? "Accepts no post-quantum hybrid key exchange"
-                    : "Post-quantum key exchange not tested");
+    private static Optional<String> keyExchange(Result r) {
+        if (PqcScore.ACCEPTED.equals(r.getPqKeyExchange()) || PqcScore.ACCEPTED.equals(r.getOtherPqGroups())) {
+            return Optional.empty();
         }
-        // The probe offers SecP256r1MLKEM768 and SecP384r1MLKEM1024 together, so it cannot show ML-KEM-1024 alone.
-        return Optional.of(others ? "Accepts SecP256r1MLKEM768 or SecP384r1MLKEM1024; ML-KEM-1024 not confirmed"
-                : x25519 ? "Accepts X25519MLKEM768 (ML-KEM-768), not ML-KEM-1024"
-                : "No ML-KEM-1024 key exchange found");
+        return Optional.of(PqcScore.REFUSED.equals(r.getPqKeyExchange())
+                ? "Accepts no post-quantum hybrid key exchange"
+                : "Post-quantum key exchange not tested");
     }
 
     private static Optional<String> tlsVersion(String minimum, Result r) {
@@ -159,17 +150,22 @@ public final class CryptoPolicyRules {
         int negotiated = TLS_VERSIONS.indexOf(r.getTlsVersion());
         if (negotiated < 0) return Optional.of("TLS version not recorded");
         if (negotiated < floor) return Optional.of("Negotiated " + r.getTlsVersion());
-        if (floor > TLS_VERSIONS.indexOf("TLS 1.2") && accepted(r.getTls12())) {
-            return Optional.of("Also accepts TLS 1.2");
+        if (floor > TLS_VERSIONS.indexOf("TLS 1.2")) {
+            Optional<String> tls12 = older(r.getTls12(), "TLS 1.2");
+            if (tls12.isPresent()) return tls12;
         }
-        if (floor >= TLS_VERSIONS.indexOf("TLS 1.2") && accepted(r.getLegacyTls())) {
-            return Optional.of("Also accepts TLS 1.0 or 1.1");
+        if (floor >= TLS_VERSIONS.indexOf("TLS 1.2")) {
+            return older(r.getLegacyTls(), "TLS 1.0 or 1.1");
         }
         return Optional.empty();
     }
 
-    private static boolean accepted(Handshake handshake) {
-        return handshake != null && PqcScore.ACCEPTED.equals(handshake.getAcceptance());
+    /** An older version the floor excludes: refused passes; accepted or untested fails. */
+    private static Optional<String> older(Handshake handshake, String version) {
+        String acceptance = handshake == null ? null : handshake.getAcceptance();
+        if (PqcScore.REFUSED.equals(acceptance)) return Optional.empty();
+        return Optional.of(PqcScore.ACCEPTED.equals(acceptance) ? "Also accepts " + version
+                : version + " support not tested");
     }
 
     /** 0 for A+, higher is worse; -1 for none. */

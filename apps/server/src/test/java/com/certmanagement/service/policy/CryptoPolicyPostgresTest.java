@@ -235,16 +235,15 @@ class CryptoPolicyPostgresTest {
         PresetResult again = service.applyPreset(org, CryptoPolicyPreset.CNSA_2_0, null);
         evaluator.evaluate(org);
 
-        assertThat(first.added()).isEqualTo(6);
+        assertThat(first.added()).isEqualTo(5);
         assertThat(again.added()).isZero();
-        assertThat(service.list(org).rules()).hasSize(6).allSatisfy(r -> assertThat(r.preset()).isEqualTo("CNSA_2_0"));
+        assertThat(service.list(org).rules()).hasSize(5).allSatisfy(r -> assertThat(r.preset()).isEqualTo("CNSA_2_0"));
         assertThat(violations(null)).extracting(Violation::assetName, Violation::detail).containsExactlyInAnyOrder(
-                tuple("api.example.com:443", "Accepts X25519MLKEM768 (ML-KEM-768), not ML-KEM-1024"),
                 tuple("api.example.com:443", "Negotiated TLS_AES_128_GCM_SHA256"),
                 tuple("ec.example.com", "ECDSA P-256 key"),
                 tuple("ec.example.com", "Signed with SHA256withECDSA"),
                 tuple("ec.example.com", "Signed with SHA-256"));
-        assertThat(alerts()).hasSize(5);
+        assertThat(alerts()).hasSize(4);
     }
 
     @Test
@@ -309,6 +308,21 @@ class CryptoPolicyPostgresTest {
         assertThat(service.list(org).rules()).hasSize(1);
         service.delete(org, rule.ruleXref());
         assertThat(service.list(org).rules()).isEmpty();
+    }
+
+    @Test
+    void longAssetName_isClippedInTheAlert_notAbortingTheEvaluation() {
+        String subjectDn = "CN=" + "a".repeat(297);
+        jdbc.update("INSERT INTO discovered_cert (organization_id, request_id, target_type, resource_id, subject_dn, "
+                + "key_algorithm, signature_algorithm, inventory_status) VALUES (?, 'req', 'AWS_ACM', 'arn:long', ?, "
+                + "'RSA_2048', 'SHA256WITHRSA', 'PRESENT')", org, subjectDn);
+        service.add(org, new CreateRequest(CryptoPolicyRuleKind.CERT_MIN_KEY_SIZE,
+                CryptoPolicyParams.minKeySize("RSA", 3072), null), null);
+
+        assertThat(evaluator.evaluate(org)).isEqualTo(new EvaluationResult(true, 1, 1));
+        assertThat(violations(null)).extracting(Violation::assetName).containsExactly(subjectDn);
+        assertThat(jdbc.queryForObject("SELECT char_length(domain) FROM alert WHERE organization_id = ?",
+                Integer.class, org)).isEqualTo(255);
     }
 
     private List<Violation> violations(String ruleXref) {

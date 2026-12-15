@@ -14,9 +14,9 @@ public enum CryptoPolicyRuleKind {
     CERT_ALLOWED_KEY_ALGORITHMS(Scope.CERTIFICATE),
     /** An issuer signature whose family or parameter set is in {@code values}. */
     CERT_ALLOWED_SIGNATURE_ALGORITHMS(Scope.CERTIFICATE),
-    /** An issuer signature digest in {@code values}; a signature without one (ML-DSA, EdDSA) passes. */
+    /** An issuer signature digest in {@code values}; ML-DSA, SLH-DSA and EdDSA, which fix it internally, pass. */
     CERT_ALLOWED_SIGNATURE_HASHES(Scope.CERTIFICATE),
-    /** {@code minimum} HYBRID (any post-quantum hybrid group) or ML_KEM_1024. */
+    /** {@code minimum} HYBRID: any post-quantum hybrid group accepted. */
     ENDPOINT_PQ_KEY_EXCHANGE(Scope.ENDPOINT),
     /** {@code minimum} TLS 1.2 or TLS 1.3, and no older version accepted. */
     ENDPOINT_MIN_TLS_VERSION(Scope.ENDPOINT),

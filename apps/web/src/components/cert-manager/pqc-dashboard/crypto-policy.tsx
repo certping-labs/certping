@@ -45,7 +45,7 @@ const SEVERITY_VARIANT = {
 } as const;
 
 export const CNSA_PRESET_NOTE =
-  "CNSA 2.0 asks for ML-DSA-87 certificates, SHA-384 or better, and TLS 1.3 with ML-KEM-1024 and AES-256. Few public CAs issue ML-DSA certificates and the endpoint check cannot confirm ML-KEM-1024 yet, so expect most assets to fail it today: it measures the distance to the target.";
+  "CNSA 2.0 asks for ML-DSA-87 certificates, SHA-384 or SHA-512, and TLS 1.3 with AES-256 and a pure ML-KEM-1024 key exchange. The endpoint check cannot test pure ML-KEM-1024 yet, so these rules leave it out. Few public CAs issue ML-DSA certificates, so expect most assets to fail the rest today: it measures the distance to the target.";
 
 export function CryptoPolicy() {
   const canView = useAuthStore((state) => canViewCertificates(state.user));

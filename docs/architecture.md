@@ -772,8 +772,8 @@ of each endpoint. A rule is one of:
 | Allowed key algorithms | Certificates | The key's family (`ML_DSA`), parameter set (`ML-DSA-87`) or curve (`P-384`) is not listed |
 | Allowed signature algorithms | Certificates | The issuer's signature is not listed |
 | Allowed signature hashes | Certificates | The signature's hash is not listed; ML-DSA, SLH-DSA and EdDSA, which fix their hash internally, pass |
-| Post-quantum key exchange | Endpoints | The host accepts no post-quantum hybrid, or no ML-KEM-1024 group |
-| Minimum TLS version | Endpoints | The host negotiates an older version, or still accepts one |
+| Post-quantum key exchange | Endpoints | The host accepts no post-quantum hybrid, or that was not tested |
+| Minimum TLS version | Endpoints | The host negotiates an older version, still accepts one, or an older version was not tested |
 | Minimum grade | Endpoints | The `pqc-score-v1` grade is lower |
 | Allowed cipher suites | Endpoints | The negotiated suite is not listed |
 
@@ -782,11 +782,11 @@ recorded, counts as a violation: compliance that cannot be shown is not assumed.
 last check did not complete keeps the violations it had. An endpoint never checked yet has no
 violations until its first check (endpoints are checked daily).
 
-**Add CNSA 2.0 rules** adds NSA's CNSA 2.0 profile as six rules: ML-DSA-87 or ML-KEM-1024 keys,
-ML-DSA-87 signatures, SHA-384 or SHA-512, TLS 1.3 only, an ML-KEM-1024 key exchange and
-`TLS_AES_256_GCM_SHA384`. Few public CAs issue ML-DSA certificates yet, and the endpoint check
-offers SecP256r1MLKEM768 and SecP384r1MLKEM1024 together, so it cannot confirm ML-KEM-1024: expect
-most assets to fail the profile today.
+**Add CNSA 2.0 rules** adds NSA's CNSA 2.0 profile as five rules: ML-DSA-87 or ML-KEM-1024 keys,
+ML-DSA-87 signatures, SHA-384 or SHA-512, TLS 1.3 only and `TLS_AES_256_GCM_SHA384`. The profile's
+key exchange, pure ML-KEM-1024, has no rule: the endpoint check does not offer that group, so it
+cannot be tested yet, and no rule can require it. Few public CAs issue ML-DSA certificates yet:
+expect most assets to fail the profile today.
 
 Rules are evaluated when one is added, changed or turned on, on **Evaluate now**, and every hour
 (`CERTPING_JOBS_CRYPTO_POLICY_EVALUATION_CRON`). Each violation is stored once per rule and asset;

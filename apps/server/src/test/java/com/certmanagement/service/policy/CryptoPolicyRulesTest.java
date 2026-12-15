@@ -140,13 +140,10 @@ class CryptoPolicyRulesTest {
     }
 
     @Test
-    void mlKem1024KeyExchange_isNeverConfirmedByTodaysProbe() {
-        CryptoPolicyParams p = normalize(ENDPOINT_PQ_KEY_EXCHANGE, CryptoPolicyParams.minimum("ml_kem_1024"));
-
-        assertThat(endpoint(ENDPOINT_PQ_KEY_EXCHANGE, p, result("TLS 1.3", "ACCEPTED", "REFUSED"), "A+"))
-                .contains("Accepts X25519MLKEM768 (ML-KEM-768), not ML-KEM-1024");
-        assertThat(endpoint(ENDPOINT_PQ_KEY_EXCHANGE, p, result("TLS 1.3", "ACCEPTED", "ACCEPTED"), "A+").orElseThrow())
-                .contains("ML-KEM-1024 not confirmed");
+    void pureMlKem1024KeyExchange_isRefusedBecauseTheCheckCannotTestIt() {
+        assertThatThrownBy(() -> normalize(ENDPOINT_PQ_KEY_EXCHANGE, CryptoPolicyParams.minimum("ML_KEM_1024")))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("cannot be tested yet");
     }
 
     @Test
@@ -166,6 +163,23 @@ class CryptoPolicyRulesTest {
         assertThat(endpoint(ENDPOINT_MIN_TLS_VERSION, tls13, legacy, "C")).contains("Negotiated TLS 1.2");
         assertThat(endpoint(ENDPOINT_MIN_TLS_VERSION, tls12, legacy, "C")).contains("Also accepts TLS 1.0 or 1.1");
         assertThat(endpoint(ENDPOINT_MIN_TLS_VERSION, tls12, also12, "A")).isEmpty();
+    }
+
+    @Test
+    void minimumTlsVersion_failsWhenAnOlderVersionWasNotTested() {
+        CryptoPolicyParams tls13 = normalize(ENDPOINT_MIN_TLS_VERSION, CryptoPolicyParams.minimum("TLS 1.3"));
+        CryptoPolicyParams tls12 = normalize(ENDPOINT_MIN_TLS_VERSION, CryptoPolicyParams.minimum("TLS 1.2"));
+        Result untested12 = result("TLS 1.3", "ACCEPTED", "REFUSED");
+        untested12.setTls12(new Handshake("NOT_TESTED", null));
+        Result missingLegacy = result("TLS 1.3", "ACCEPTED", "REFUSED");
+        missingLegacy.setLegacyTls(null);
+
+        assertThat(endpoint(ENDPOINT_MIN_TLS_VERSION, tls13, untested12, "A")).contains("TLS 1.2 support not tested");
+        assertThat(endpoint(ENDPOINT_MIN_TLS_VERSION, tls12, untested12, "A")).isEmpty();
+        assertThat(endpoint(ENDPOINT_MIN_TLS_VERSION, tls13, missingLegacy, "A"))
+                .contains("TLS 1.0 or 1.1 support not tested");
+        assertThat(endpoint(ENDPOINT_MIN_TLS_VERSION, tls12, missingLegacy, "A"))
+                .contains("TLS 1.0 or 1.1 support not tested");
     }
 
     @Test
@@ -219,7 +233,7 @@ class CryptoPolicyRulesTest {
 
     @Test
     void cnsaPreset_isStoredAlreadyNormalized() {
-        assertThat(CryptoPolicyPreset.CNSA_2_0.rules()).hasSize(6).allSatisfy(rule ->
+        assertThat(CryptoPolicyPreset.CNSA_2_0.rules()).hasSize(5).allSatisfy(rule ->
                 assertThat(normalize(rule.kind(), rule.params())).isEqualTo(rule.params()));
     }
 

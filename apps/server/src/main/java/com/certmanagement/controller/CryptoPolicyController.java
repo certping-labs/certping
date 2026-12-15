@@ -115,7 +115,8 @@ public class CryptoPolicyController {
     @PreAuthorize("hasPermission(null, '" + ORGANIZATION_MANAGE + "')")
     @Operation(summary = "Add the rules of a built-in profile",
                description = "CNSA_2_0: ML-KEM-1024 and ML-DSA-87 certificates, SHA-384 or SHA-512 signatures, "
-                       + "TLS 1.3 with an ML-KEM-1024 key exchange and TLS_AES_256_GCM_SHA384. Rules the "
+                       + "TLS 1.3 only and TLS_AES_256_GCM_SHA384. Its pure ML-KEM-1024 key exchange cannot be "
+                       + "tested yet, so it has no rule. Rules the "
                        + "organization already has are not added twice.")
     @AuditFailure(AuditEventType.CRYPTO_POLICY_RULE_ADDED)
     public ResponseEntity<PresetResult> applyPreset(@PathVariable CryptoPolicyPreset preset) {

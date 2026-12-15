@@ -57,7 +57,7 @@ export const RULE_KIND_OPTIONS: readonly RuleKindOption[] = [
     input: {
       type: "list",
       placeholder: "SHA-384, SHA-512",
-      help: "Signatures without a separate hash, such as ML-DSA, pass.",
+      help: "ML-DSA, SLH-DSA and EdDSA signatures, which fix their hash, pass.",
     },
   },
   {
@@ -65,7 +65,7 @@ export const RULE_KIND_OPTIONS: readonly RuleKindOption[] = [
     label: "Endpoints: post-quantum key exchange",
     input: {
       type: "choice",
-      options: ["HYBRID", "ML_KEM_1024"],
+      options: ["HYBRID"],
       defaultValue: "HYBRID",
     },
   },
@@ -100,7 +100,6 @@ export const RULE_KIND_OPTIONS: readonly RuleKindOption[] = [
 
 export const CHOICE_LABEL: Record<string, string> = {
   HYBRID: "Any post-quantum hybrid",
-  ML_KEM_1024: "ML-KEM-1024",
 };
 
 export const ASSET_TYPE_LABEL: Record<CryptoPolicyAssetType, string> = {
