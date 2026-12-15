@@ -47,15 +47,16 @@ the move to post-quantum cryptography:
    discovery found and the IoT device certificates CertPing issued. Each certificate gets an action
    (replace now, fix the key exchange, reissue with a post-quantum signature, and so on), a
    priority, its NIST deadline and the US federal one from OMB M-26-15 (post-quantum key
-   establishment by 31 December 2030, signatures in 2031); the list exports as CSV. The whole
-   inventory, with the endpoints below, exports as a CycloneDX 1.6 CBOM (cryptographic bill of
-   materials). Its **Endpoints** tab has an agent check the TLS of each host: the domains of your
-   managed certificates and any `host:port` you add, internal hosts included. Every host is checked
-   daily and on **Check now** (when an agent is online), and gets a score from 0 to 100 and a grade
-   from A+ to F. A certificate's "harvest now, decrypt later" risk comes from the key exchange
-   those checks find: high when a host serving it does not accept the hybrid ML-KEM key exchange
-   X25519MLKEM768 (or uses RSA key transport), low when every checked host accepts it, and unknown
-   until its hosts are checked.
+   establishment for high-value assets by 31 December 2030, signatures in 2031); the list exports
+   as CSV. The whole inventory, with the endpoints below, exports as a CycloneDX 1.6 CBOM
+   (cryptographic bill of materials). The report's **Endpoints** tab has an agent check the TLS of
+   each host: the domains of your managed certificates (wildcards skipped) and any `host:port` you
+   add, internal hosts included. Every host is checked daily and on **Check now** (when an agent is
+   online), and gets a score from 0 to 100 and a grade from A+ to F. A certificate's "harvest now,
+   decrypt later" risk comes from the key exchange those checks find: high when a host serving it
+   does not accept the hybrid ML-KEM key exchange X25519MLKEM768 (or an RSA certificate's key is
+   used for RSA key transport), low when every checked host accepts it, and unknown until its
+   hosts are checked ([details](docs/architecture.md#pqc-readiness)).
 
 CertPing is not a certificate authority. You keep the CAs you use today, and CertPing manages
 their certificates for you. Version 0.0.1-beta is a public beta.
@@ -162,7 +163,7 @@ The hot-reload setup needs a small `apps/web/.env.local` file; see
 | --- | --- |
 | [`apps/web`](apps/web/README.md) | Web app (Next.js, TypeScript) |
 | [`apps/server`](apps/server/README.md) | API, scheduler and job queue (Java, Spring Boot, PostgreSQL) |
-| [`apps/agent`](apps/agent/README.md) | Agent: CAs, DNS providers, deployment targets, discovery (Java) |
+| [`apps/agent`](apps/agent/README.md) | Agent: CAs, DNS providers, deployment targets, discovery, endpoint TLS checks (Java) |
 | [`apps/notifier`](apps/notifier/README.md) | Sends email (Java) |
 | [`deploy`](deploy) | Install kits: all-in-one container, Docker Compose, Helm charts, Azure VM, end-to-end lab |
 | [`docs`](docs) | Documentation |

@@ -654,7 +654,7 @@ deep):
 
 | HNDL risk | When |
 | --- | --- |
-| `HIGH` | A matching host has no hybrid post-quantum key exchange (it refused X25519MLKEM768 or has no TLS 1.3), or its TLS 1.2 handshake used RSA key transport and the certificate is RSA (key usage allowing key encipherment, or not recorded) |
+| `HIGH` | A matching host refused X25519MLKEM768 (even if it accepts another ML-KEM hybrid) or has no TLS 1.3, or its TLS 1.2 handshake used RSA key transport and the certificate is RSA (key usage allowing key encipherment, or not recorded) |
 | `LOW` | Every checked matching host accepts X25519MLKEM768 over TLS 1.3 |
 | `UNKNOWN` | No matching host has a completed check, or whether it accepts the hybrid was not tested. IoT device certificates are always `UNKNOWN`: the device's TLS stack chooses the key exchange and no endpoint check covers it |
 

@@ -2,9 +2,9 @@
 
 An agent does CertPing's outside work: ACME and CA orders, DNS records, deployments, discovery
 scans and the PQC readiness endpoint TLS checks. It generates the private keys and keeps them in
-its secret store. It connects to
-the server's agent gateway over outbound HTTPS and opens no port that anything connects to, unless
-you turn on its SCEP endpoint for devices ([The SCEP endpoint](integrations.md#the-scep-endpoint)).
+its secret store. It connects to the server's agent gateway over outbound HTTPS and opens no port
+that anything connects to, unless you turn on its SCEP endpoint for devices
+([The SCEP endpoint](integrations.md#the-scep-endpoint)).
 
 Every install kit runs one bundled agent next to the server. This page is about running more.
 
