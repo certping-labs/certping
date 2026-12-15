@@ -15,6 +15,7 @@ import com.certmanagement.enums.CaProvider;
 import com.certmanagement.enums.CertEventType;
 import com.certmanagement.enums.CertificateStatus;
 import com.certmanagement.enums.EventSource;
+import com.certmanagement.enums.IssuanceKeyType;
 import com.certmanagement.exception.BadRequestException;
 import com.certmanagement.exception.ResourceNotFoundException;
 import com.certmanagement.exception.ServiceUnavailableException;
@@ -259,6 +260,10 @@ public class CertManualIssuanceService {
                     "ACME order expired — restart issuance via POST /api/v1/certs/issue-manual");
         }
 
+        // A key type every deployment target accepts; a conflict fails before the cert leaves its status.
+        IssuanceKeyType keyType =
+                issuanceKeyTypeResolver.resolve(cert.getOrganizationId(), cert.getUserDomainCertId());
+
         cert.setStatus(CertificateStatus.VALIDATING.name());
         certificateRepository.save(cert);
 
@@ -280,7 +285,7 @@ public class CertManualIssuanceService {
         try {
             publisher.publishManualDnsValidate(cert,
                     orgTypeResolver.resolve(cert.getOrganizationId()),
-                    state, issuanceKeyTypeResolver.resolve(cert.getOrganizationId(), cert.getUserDomainCertId()), requestId, correlationId);
+                    state, keyType, requestId, correlationId);
         } catch (Exception e) {
             log.error("queue publish failed for CERT_MANUAL_DNS_VALIDATE xref={}: {}",
                     certXref, e.getMessage(), e);

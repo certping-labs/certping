@@ -58,6 +58,8 @@ class CertManualIssuanceServiceTest {
 
     private static final Long ORGANIZATION_ID = 1L;
     private static final Long UDC_ID = 2L;
+    private final com.certmanagement.service.IssuanceKeyTypeResolver issuanceKeyTypeResolver =
+            org.mockito.Mockito.mock(com.certmanagement.service.IssuanceKeyTypeResolver.class);
 
     @BeforeEach
     void setUp() {
@@ -72,7 +74,7 @@ class CertManualIssuanceServiceTest {
                 certificateStatusValidator,
                 orgTypeResolver,
                 org.mockito.Mockito.mock(com.certmanagement.service.audit.CertificateAuditRecorder.class),
-                org.mockito.Mockito.mock(com.certmanagement.service.IssuanceKeyTypeResolver.class));
+                issuanceKeyTypeResolver);
         org.mockito.Mockito.lenient().when(orgTypeResolver.resolve(any(Long.class))).thenReturn("B2B");
     }
 
@@ -175,6 +177,37 @@ class CertManualIssuanceServiceTest {
         assertThat(eventCaptor.getAllValues())
                 .extracting(CertificateEventEntity::getEventType)
                 .containsExactlyInAnyOrder("MANUAL_TXT_REQUESTED", "MANUAL_TXT_PUBLISH_FAILED");
+    }
+
+    @Test
+    void triggerValidation_aKeyTypeConflictLeavesTheCertificateAsItIs() {
+        CertificateEntity cert = CertificateEntity.builder()
+                .id(++idCounter)
+                .certificateXref("cert-validate-2")
+                .userDomainCertId(UDC_ID)
+                .userDomainCert(buildUdc())
+                .status("AWAITING_DNS")
+                .build();
+        CertManualIssuanceStateEntity state = CertManualIssuanceStateEntity.builder()
+                .certXref("cert-validate-2")
+                .organizationId(ORGANIZATION_ID)
+                .expiresAt(OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(30))
+                .build();
+        when(certificateRepository.findByCertificateXrefAndOrganizationId("cert-validate-2", ORGANIZATION_ID))
+                .thenReturn(Optional.of(cert));
+        when(stateRepository.findByCertXref("cert-validate-2")).thenReturn(Optional.of(state));
+        when(certificateStatusValidator.isAllowedForOperation(
+                anyString(), eq(CertificateStatusValidator.CertOperation.ISSUE_MANUAL_VALIDATE_DNS)))
+                .thenReturn(true);
+        when(issuanceKeyTypeResolver.resolve(cert.getOrganizationId(), UDC_ID))
+                .thenThrow(new com.certmanagement.exception.KeyTypeConflictException("conflict"));
+
+        assertThatThrownBy(() -> service.triggerValidation("cert-validate-2", ORGANIZATION_ID))
+                .isInstanceOf(com.certmanagement.exception.KeyTypeConflictException.class);
+        assertThat(cert.getStatus()).isEqualTo("AWAITING_DNS");
+        verify(certificateRepository, org.mockito.Mockito.never()).save(any(CertificateEntity.class));
+        verify(publisher, org.mockito.Mockito.never()).publishManualDnsValidate(any(), any(), any(), any(), any(),
+                any());
     }
 
     @Test
