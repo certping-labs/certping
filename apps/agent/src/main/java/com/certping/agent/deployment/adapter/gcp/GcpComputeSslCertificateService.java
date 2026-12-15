@@ -4,6 +4,7 @@
 package com.certping.agent.deployment.adapter.gcp;
 
 import com.certping.agent.deployment.CertificateBundle;
+import com.certping.agent.deployment.util.CertificateIdentityUtils;
 import com.certping.agent.exception.PermanentAgentException;
 import com.certping.agent.exception.RateLimitClassifier;
 import com.certping.agent.exception.RetryableAgentException;
@@ -19,6 +20,7 @@ import com.google.cloud.compute.v1.SslCertificatesSettings;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.security.interfaces.RSAPublicKey;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -51,6 +53,9 @@ public class GcpComputeSslCertificateService {
         boolean regional = !GcpTargetProxyConfig.isGlobalLocation(location);
         String certPem = selectCertificatePem(bundle);
         String keyPem = requirePrivateKey(bundle.privateKey());
+        if (!regional) {
+            rejectRsa3072(bundle);
+        }
 
         // Use the nested `selfManaged` shape — required by GCP when `type=SELF_MANAGED` is set
         // explicitly. The legacy top-level `certificate` / `privateKey` fields are still on the
@@ -156,6 +161,16 @@ public class GcpComputeSslCertificateService {
             }
         }
         return false;
+    }
+
+    static void rejectRsa3072(CertificateBundle bundle) {
+        if (CertificateIdentityUtils.leafPublicKey(bundle.leafCertificate()).orElse(null) instanceof RSAPublicKey rsa
+                && rsa.getModulus().bitLength() == 3072) {
+            throw new PermanentAgentException("DEPLOY_CERT_KEY_UNSUPPORTED",
+                    "Global Google Cloud SSL certificates do not accept RSA 3072 keys. Use a regional load "
+                            + "balancer or Certificate Manager, or set the organization's key type to ECDSA P-256 "
+                            + "and renew this certificate.");
+        }
     }
 
     /**

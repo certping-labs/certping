@@ -239,7 +239,7 @@ public class CertIssuanceService {
                 .caCredentialHandle(ca   != null ? ca.getSecretHandle()  : null)
                 .sanDomainEntries(sanCommandEntries.isEmpty() ? null : sanCommandEntries)
                 .caOptions(request.getCaOptions())
-                .keyType(issuanceKeyTypeResolver.resolve(organizationId))
+                .keyType(issuanceKeyTypeResolver.resolve(organizationId, cert.getUserDomainCertId()))
                 .build();
 
         publishIssuanceOrFail(command, certXref, organizationId, requestId, correlationId);
@@ -387,7 +387,7 @@ public class CertIssuanceService {
                 correlationId,
                 primaryDnsCred,
                 sanEntries,
-                issuanceKeyTypeResolver.resolve(organizationId));
+                issuanceKeyTypeResolver.resolve(organizationId, cert.getUserDomainCertId()));
 
         publishRenewalOrFail(command, certificateXref, renewedXref, organizationId, prevStatus, requestId, correlationId);
         log.info("Cert renewal submitted: xref={}, domain={}, organizationId={}",

@@ -17,21 +17,37 @@ import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.http.SdkHttpResponse;
 import software.amazon.awssdk.services.acm.AcmClient;
 import software.amazon.awssdk.services.acm.AcmClientBuilder;
+import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import software.amazon.awssdk.services.acm.model.AcmException;
+import software.amazon.awssdk.services.acm.model.CertificateDetail;
+import software.amazon.awssdk.services.acm.model.DescribeCertificateResponse;
+import software.amazon.awssdk.services.acm.model.KeyAlgorithm;
 import software.amazon.awssdk.services.acm.model.ImportCertificateRequest;
 import software.amazon.awssdk.services.acm.model.ImportCertificateResponse;
 import software.amazon.awssdk.services.acm.model.Tag;
 
+import java.math.BigInteger;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.spec.ECGenParameterSpec;
 import java.time.Duration;
+import java.util.Base64;
+import java.util.Date;
+import java.util.function.Consumer;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AwsAcmImportServiceTest {
@@ -284,5 +300,110 @@ class AwsAcmImportServiceTest {
     void mapAcmImportException_internalServerError_stayTransient() {
         RuntimeException mapped = AwsAcmImportService.mapAcmImportException(acm("InternalServerError"));
         assertThat(mapped).isInstanceOf(TransientAgentException.class);
+    }
+
+    private static String leafPem(String algorithm, Object spec, String signature) throws Exception {
+        KeyPairGenerator gen = KeyPairGenerator.getInstance(algorithm);
+        if (spec instanceof Integer bits) {
+            gen.initialize(bits);
+        } else {
+            gen.initialize((ECGenParameterSpec) spec);
+        }
+        KeyPair kp = gen.generateKeyPair();
+        X500Name name = new X500Name("CN=example.com");
+        Date now = new Date();
+        byte[] der = new JcaX509v3CertificateBuilder(name, BigInteger.ONE, now,
+                new Date(now.getTime() + 86_400_000L), name, kp.getPublic())
+                .build(new JcaContentSignerBuilder(signature).build(kp.getPrivate())).getEncoded();
+        return "-----BEGIN CERTIFICATE-----\n" + Base64.getMimeEncoder().encodeToString(der)
+                + "\n-----END CERTIFICATE-----\n";
+    }
+
+    @Test
+    void acmKeyAlgorithm_namesTheLeafKey() throws Exception {
+        assertThat(AwsAcmImportService.acmKeyAlgorithm(leafPem("RSA", 2048, "SHA256withRSA"))).isEqualTo("RSA_2048");
+        assertThat(AwsAcmImportService.acmKeyAlgorithm(leafPem("RSA", 3072, "SHA256withRSA"))).isEqualTo("RSA_3072");
+        assertThat(AwsAcmImportService.acmKeyAlgorithm(
+                leafPem("EC", new ECGenParameterSpec("secp256r1"), "SHA256withECDSA"))).isEqualTo("EC_prime256v1");
+        assertThat(AwsAcmImportService.acmKeyAlgorithm(
+                leafPem("EC", new ECGenParameterSpec("secp384r1"), "SHA384withECDSA"))).isEqualTo("EC_secp384r1");
+        assertThat(AwsAcmImportService.acmKeyAlgorithm("LEAF")).isNull();
+    }
+
+    private static String importWithExisting(String leaf, KeyAlgorithm existingKey, AcmClient client) {
+        when(client.describeCertificate(any(Consumer.class))).thenReturn(DescribeCertificateResponse.builder()
+                .certificate(CertificateDetail.builder().keyAlgorithm(existingKey).build()).build());
+        when(client.importCertificate(any(ImportCertificateRequest.class)))
+                .thenAnswer(inv -> {
+                    ImportCertificateRequest r = inv.getArgument(0);
+                    return ImportCertificateResponse.builder()
+                            .certificateArn(r.certificateArn() != null ? r.certificateArn() : NEW_ARN).build();
+                });
+        AcmClientBuilder builder = mock(AcmClientBuilder.class, RETURNS_SELF);
+        when(builder.build()).thenReturn(client);
+        try (MockedStatic<AcmClient> staticMock = mockStatic(AcmClient.class)) {
+            staticMock.when(AcmClient::builder).thenReturn(builder);
+            return new AwsAcmImportService().importCertificate(new CertificateBundle("KEY", leaf, null, leaf),
+                    "us-east-1", mock(AwsCredentialsProvider.class), EXISTING_ARN,
+                    List.of(Tag.builder().key("k").value("v").build()));
+        }
+    }
+
+    @Test
+    void importCertificate_keyTypeChanged_importsNewCertificateWithTags() throws Exception {
+        AcmClient client = mock(AcmClient.class);
+        String arn = importWithExisting(leafPem("EC", new ECGenParameterSpec("secp256r1"), "SHA256withECDSA"),
+                KeyAlgorithm.RSA_2048, client);
+        assertThat(arn).isEqualTo(NEW_ARN);
+        verify(client).importCertificate(argThat((ImportCertificateRequest r) ->
+                r.certificateArn() == null && r.hasTags() && !r.tags().isEmpty()));
+    }
+
+    @Test
+    void importCertificate_keySizeChanged_importsNewCertificate() throws Exception {
+        AcmClient client = mock(AcmClient.class);
+        assertThat(importWithExisting(leafPem("RSA", 3072, "SHA256withRSA"), KeyAlgorithm.RSA_2048, client))
+                .isEqualTo(NEW_ARN);
+    }
+
+    @Test
+    void importCertificate_sameKeyType_reimportsIntoExistingArn() throws Exception {
+        AcmClient client = mock(AcmClient.class);
+        String arn = importWithExisting(leafPem("RSA", 2048, "SHA256withRSA"), KeyAlgorithm.RSA_2048, client);
+        assertThat(arn).isEqualTo(EXISTING_ARN);
+        verify(client).importCertificate(argThat((ImportCertificateRequest r) ->
+                EXISTING_ARN.equals(r.certificateArn()) && !r.hasTags()));
+    }
+
+    @Test
+    void importCertificate_describeDenied_fallsBackToReimport() throws Exception {
+        AcmClient client = mock(AcmClient.class);
+        when(client.describeCertificate(any(Consumer.class))).thenThrow(acm("AccessDeniedException"));
+        when(client.importCertificate(any(ImportCertificateRequest.class)))
+                .thenReturn(ImportCertificateResponse.builder().certificateArn(EXISTING_ARN).build());
+        AcmClientBuilder builder = mock(AcmClientBuilder.class, RETURNS_SELF);
+        when(builder.build()).thenReturn(client);
+        String leaf = leafPem("EC", new ECGenParameterSpec("secp256r1"), "SHA256withECDSA");
+        try (MockedStatic<AcmClient> staticMock = mockStatic(AcmClient.class)) {
+            staticMock.when(AcmClient::builder).thenReturn(builder);
+            assertThat(new AwsAcmImportService().importCertificate(new CertificateBundle("KEY", leaf, null, leaf),
+                    "us-east-1", mock(AwsCredentialsProvider.class), EXISTING_ARN, List.of()))
+                    .isEqualTo(EXISTING_ARN);
+        }
+    }
+
+    @Test
+    void importCertificate_unreadableLeaf_skipsDescribe() {
+        AcmClient client = mock(AcmClient.class);
+        when(client.importCertificate(any(ImportCertificateRequest.class)))
+                .thenReturn(ImportCertificateResponse.builder().certificateArn(EXISTING_ARN).build());
+        AcmClientBuilder builder = mock(AcmClientBuilder.class, RETURNS_SELF);
+        when(builder.build()).thenReturn(client);
+        try (MockedStatic<AcmClient> staticMock = mockStatic(AcmClient.class)) {
+            staticMock.when(AcmClient::builder).thenReturn(builder);
+            new AwsAcmImportService().importCertificate(bundle(), "us-east-1",
+                    mock(AwsCredentialsProvider.class), EXISTING_ARN, List.of());
+        }
+        verify(client, never()).describeCertificate(any(Consumer.class));
     }
 }

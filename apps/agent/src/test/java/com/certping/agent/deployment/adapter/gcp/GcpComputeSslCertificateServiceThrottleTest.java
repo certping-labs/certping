@@ -298,4 +298,37 @@ class GcpComputeSslCertificateServiceThrottleTest {
                     "projects/proj/global/sslCertificates/my-cert", mock(GoogleCredentials.class));
         }
     }
+
+    private static CertificateBundle rsaBundle(int bits) throws Exception {
+        java.security.KeyPairGenerator gen = java.security.KeyPairGenerator.getInstance("RSA");
+        gen.initialize(bits);
+        java.security.KeyPair kp = gen.generateKeyPair();
+        org.bouncycastle.asn1.x500.X500Name name = new org.bouncycastle.asn1.x500.X500Name("CN=lb.example.com");
+        java.util.Date now = new java.util.Date();
+        byte[] der = new org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder(name, java.math.BigInteger.ONE,
+                now, new java.util.Date(now.getTime() + 86_400_000L), name, kp.getPublic())
+                .build(new org.bouncycastle.operator.jcajce.JcaContentSignerBuilder("SHA256withRSA")
+                        .build(kp.getPrivate())).getEncoded();
+        String pem = "-----BEGIN CERTIFICATE-----\n" + java.util.Base64.getMimeEncoder().encodeToString(der)
+                + "\n-----END CERTIFICATE-----\n";
+        return new CertificateBundle("KEY", pem, null, pem);
+    }
+
+    @Test
+    void createSslCertificate_globalRefusesRsa3072BeforeCallingGcp() throws Exception {
+        CertificateBundle rsa3072 = rsaBundle(3072);
+        try (MockedStatic<SslCertificatesClient> client = mockStatic(SslCertificatesClient.class)) {
+            assertThatThrownBy(() -> new GcpComputeSslCertificateService().createSslCertificate(
+                    "proj", "global", "cert-1", rsa3072, mock(GoogleCredentials.class)))
+                    .isInstanceOf(PermanentAgentException.class)
+                    .hasMessageContaining("RSA 3072");
+            client.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void rejectRsa3072_allowsOtherKeys() throws Exception {
+        GcpComputeSslCertificateService.rejectRsa3072(rsaBundle(2048));
+        GcpComputeSslCertificateService.rejectRsa3072(bundle());
+    }
 }

@@ -249,9 +249,23 @@ read them. Use a separate agent for stronger isolation.
 The agent generates every private key, on the machine or pod where it runs, when it builds the
 certificate signing request. The server never generates a key and never receives one in a job
 result. The key type is an organization setting, **Certificate key type** on the organization's
-page: ECDSA P-256 (the default) or RSA 3072, for every CA. A GlobalSign account whose validation
-policy allows only another type or size gets the closest one it allows. An agent older than this
-setting keeps generating RSA 2048.
+page: ECDSA P-256 (the default) or RSA 3072. ACME, DigiCert and GlobalSign orders all use it; a
+GlobalSign account whose validation policy allows only another type or size gets the closest one it
+allows. An agent older than this setting keeps generating RSA 2048.
+
+Not every deployment target takes both keys:
+
+| Target | ECDSA P-256 | RSA 3072 |
+| --- | --- | --- |
+| Azure Front Door | Not accepted: a certificate with an Azure Front Door target is issued with RSA 3072, and the agent refuses an ECDSA one | Yes |
+| Google Cloud ALB, API Gateway, Cloud CDN and proxy NLB on a global proxy without a certificate map (global Compute SSL certificate) | Yes | Not accepted: the agent refuses it before calling Google Cloud. Use a regional proxy, a certificate map, or ECDSA P-256 |
+| AWS ACM, ELB, CloudFront, API Gateway | Yes | Yes |
+| Every other target | Yes | Yes |
+
+ACM cannot reimport a certificate with another key type or size. When the key changes, the agent
+imports a new ACM certificate, moves the target to its ARN and keeps that ARN for later renewals.
+The old certificate stays in ACM. This check needs `acm:DescribeCertificate`; without it the agent
+reimports as before, which ACM rejects when the key changed.
 
 ### Where keys are staged and stored
 

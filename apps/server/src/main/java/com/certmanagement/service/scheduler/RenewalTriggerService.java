@@ -336,7 +336,7 @@ public class RenewalTriggerService implements DrainableCron {
                     cert, renewedDraft, schedule, primaryDomain, organizationId,
                     orgTypeResolver.resolve(organizationId),
                     requestId, correlationId, primaryDnsCred, sanEntries,
-                    issuanceKeyTypeResolver.resolve(organizationId));
+                    issuanceKeyTypeResolver.resolve(organizationId, cert.getUserDomainCertId()));
             publishing = true;
             publisher.publishRenewal(command);
 

@@ -37,6 +37,24 @@ describe("CertificateKeyTypeCard", () => {
     expect(
       screen.getByText(/Agents older than this release keep issuing RSA 2048/),
     ).toBeInTheDocument();
+    expect(screen.getByText(/except Azure Front Door/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/imports a new ACM certificate/),
+    ).toBeInTheDocument();
+  });
+
+  it("names the targets RSA 3072 does not work with", () => {
+    render(
+      <CertificateKeyTypeCard
+        organizationId="7"
+        keyType="RSA_3072"
+        canManage={false}
+      />,
+    );
+
+    expect(
+      screen.getByText(/except global Google Cloud load balancers/),
+    ).toBeInTheDocument();
   });
 
   it("saves the chosen key type and refreshes the organization", async () => {

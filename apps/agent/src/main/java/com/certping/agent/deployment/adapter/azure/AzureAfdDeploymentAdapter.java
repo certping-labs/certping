@@ -31,6 +31,7 @@ import com.certping.agent.deployment.cloud.azure.AzureAuthMode;
 import com.certping.agent.deployment.cloud.azure.AzureAuthScope;
 import com.certping.agent.deployment.cloud.azure.AzureAuthSecret;
 import com.certping.agent.deployment.cloud.azure.AzureCloudCredentialResolver;
+import com.certping.agent.deployment.util.CertificateIdentityUtils;
 import com.certping.agent.deployment.util.PemPfxUtils;
 import com.certping.agent.exception.PermanentAgentException;
 import com.certping.agent.exception.RateLimitClassifier;
@@ -45,6 +46,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.security.interfaces.ECPublicKey;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -86,6 +88,7 @@ public class AzureAfdDeploymentAdapter implements DeploymentAdapter {
 
         AzureAfdTargets targets = parseTargets(message.getTargetsJson());
         List<String> domainNames = validateTargets(targets, scope);
+        rejectEllipticCurve(bundle);
 
         // Resolve effective names: prior result locks them; first deploy uses targets.
         String effectiveCertificateName = resolveEffectiveName(
@@ -533,6 +536,14 @@ public class AzureAfdDeploymentAdapter implements DeploymentAdapter {
             return body == null ? "" : body;
         } catch (Exception ignored) {
             return "";
+        }
+    }
+
+    static void rejectEllipticCurve(CertificateBundle bundle) {
+        if (CertificateIdentityUtils.leafPublicKey(bundle.leafCertificate()).orElse(null) instanceof ECPublicKey) {
+            throw new PermanentAgentException("DEPLOY_CERT_KEY_UNSUPPORTED",
+                    "Azure Front Door does not accept elliptic curve certificates. Renew this certificate: "
+                            + "certificates deployed to Azure Front Door are issued with an RSA key.");
         }
     }
 }

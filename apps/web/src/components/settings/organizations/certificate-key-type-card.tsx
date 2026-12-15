@@ -35,12 +35,13 @@ export const ISSUANCE_KEY_TYPES: readonly {
     value: "ECDSA_P256",
     label: "ECDSA P-256",
     description:
-      "Smaller and faster than RSA, and accepted by every current browser and CA.",
+      "Smaller and faster than RSA. Works with every deployment target except Azure Front Door, which does not accept ECDSA: certificates deployed there are issued with RSA 3072 instead.",
   },
   {
     value: "RSA_3072",
     label: "RSA 3072",
-    description: "For clients that cannot use ECDSA keys.",
+    description:
+      "For clients that cannot use ECDSA keys. Works with every deployment target except global Google Cloud load balancers that use classic SSL certificates; use a regional load balancer or Certificate Manager there.",
   },
 ];
 
@@ -81,8 +82,7 @@ export function CertificateKeyTypeCard({
       <CardHeader>
         <CardTitle>Certificate key type</CardTitle>
         <CardDescription>
-          The key the agent generates for new and renewed certificates, with
-          every CA.
+          The key the agent generates for new and renewed certificates.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
@@ -110,6 +110,11 @@ export function CertificateKeyTypeCard({
           <p className="font-medium text-foreground">{current.label}</p>
         )}
         <p className="text-sm text-muted-foreground">{current.description}</p>
+        <p className="text-sm text-muted-foreground">
+          AWS cannot change the key of an ACM certificate, so when the key type
+          changes, the next renewal imports a new ACM certificate and moves the
+          target to it. The old one stays in ACM.
+        </p>
         <p className="text-sm text-muted-foreground">
           Agents older than this release keep issuing RSA 2048 until they are
           updated.

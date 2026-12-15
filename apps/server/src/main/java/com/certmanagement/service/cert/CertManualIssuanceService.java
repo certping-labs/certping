@@ -280,7 +280,7 @@ public class CertManualIssuanceService {
         try {
             publisher.publishManualDnsValidate(cert,
                     orgTypeResolver.resolve(cert.getOrganizationId()),
-                    state, issuanceKeyTypeResolver.resolve(cert.getOrganizationId()), requestId, correlationId);
+                    state, issuanceKeyTypeResolver.resolve(cert.getOrganizationId(), cert.getUserDomainCertId()), requestId, correlationId);
         } catch (Exception e) {
             log.error("queue publish failed for CERT_MANUAL_DNS_VALIDATE xref={}: {}",
                     certXref, e.getMessage(), e);

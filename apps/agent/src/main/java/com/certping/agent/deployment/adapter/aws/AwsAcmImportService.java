@@ -4,11 +4,13 @@
 package com.certping.agent.deployment.adapter.aws;
 
 import com.certping.agent.deployment.CertificateBundle;
+import com.certping.agent.deployment.util.CertificateIdentityUtils;
 import com.certping.agent.exception.PermanentAgentException;
 import com.certping.agent.exception.RateLimitClassifier;
 import com.certping.agent.exception.RetryableAgentException;
 import com.certping.agent.exception.TransientAgentException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
@@ -16,10 +18,14 @@ import software.amazon.awssdk.core.SdkBytes;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.acm.AcmClient;
+import software.amazon.awssdk.services.acm.model.CertificateDetail;
 import software.amazon.awssdk.services.acm.model.ImportCertificateRequest;
 import software.amazon.awssdk.services.acm.model.ImportCertificateResponse;
 import software.amazon.awssdk.services.acm.model.Tag;
 
+import java.security.PublicKey;
+import java.security.interfaces.ECPublicKey;
+import java.security.interfaces.RSAPublicKey;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -28,6 +34,7 @@ import java.util.Set;
  * Imports a cert into AWS ACM, idempotent on existing ARN. Not
  * concerned with auth — caller provides a fully-resolved {@link AwsCredentialsProvider}.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class AwsAcmImportService {
@@ -44,8 +51,9 @@ public class AwsAcmImportService {
      * @param bundle           cert + key + chain
      * @param region           ACM region (must match wherever the cert will be referenced)
      * @param credentialsProvider built by {@link com.certping.agent.deployment.cloud.aws.AwsCloudCredentialResolver}
-     * @param existingArn      null on first deploy; existing ARN re-uses the resource (idempotent update)
-     * @param tags             only used on first deploy (tags are immutable on existing certs)
+     * @param existingArn      null on first deploy; existing ARN re-uses the resource unless the key type
+     *                         or size changed, which ACM cannot reimport, so a new certificate is imported
+     * @param tags             only used when a new certificate is imported (tags are immutable on existing certs)
      */
     public String importCertificate(CertificateBundle bundle,
                                     String region,
@@ -64,7 +72,7 @@ public class AwsAcmImportService {
             if (bundle.certChain() != null && !bundle.certChain().isBlank()) {
                 requestBuilder.certificateChain(SdkBytes.fromUtf8String(bundle.certChain()));
             }
-            if (existingArn != null && !existingArn.isBlank()) {
+            if (existingArn != null && !existingArn.isBlank() && keyTypeMatches(acmClient, existingArn.trim(), bundle)) {
                 requestBuilder.certificateArn(existingArn.trim());
             } else if (tags != null && !tags.isEmpty()) {
                 requestBuilder.tags(tags);
@@ -95,6 +103,47 @@ public class AwsAcmImportService {
             }
             throw mapAcmImportException(e);
         }
+    }
+
+    private static boolean keyTypeMatches(AcmClient acmClient, String existingArn, CertificateBundle bundle) {
+        String wanted = acmKeyAlgorithm(bundle.leafCertificate());
+        if (wanted == null) {
+            return true;
+        }
+        CertificateDetail existing;
+        try {
+            existing = acmClient.describeCertificate(r -> r.certificateArn(existingArn)).certificate();
+        } catch (AwsServiceException e) {
+            String code = e.awsErrorDetails() != null ? e.awsErrorDetails().errorCode() : null;
+            if (!"AccessDeniedException".equals(code) && !"AccessDenied".equals(code)) {
+                throw e;
+            }
+            log.warn("acm:DescribeCertificate denied for {}; reimporting without a key type check", existingArn);
+            return true;
+        }
+        if (existing == null || wanted.equals(existing.keyAlgorithmAsString())) {
+            return true;
+        }
+        log.info("Key type changed from {} to {}; importing a new ACM certificate instead of reimporting {}",
+                existing.keyAlgorithmAsString(), wanted, existingArn);
+        return false;
+    }
+
+    /** The ACM {@code KeyAlgorithm} name for the leaf's key, or null when the leaf cannot be read. */
+    static String acmKeyAlgorithm(String leafPem) {
+        PublicKey key = CertificateIdentityUtils.leafPublicKey(leafPem).orElse(null);
+        if (key instanceof RSAPublicKey rsa) {
+            return "RSA_" + rsa.getModulus().bitLength();
+        }
+        if (key instanceof ECPublicKey ec) {
+            return switch (ec.getParams().getCurve().getField().getFieldSize()) {
+                case 256 -> "EC_prime256v1";
+                case 384 -> "EC_secp384r1";
+                case 521 -> "EC_secp521r1";
+                default -> null;
+            };
+        }
+        return null;
     }
 
     /**

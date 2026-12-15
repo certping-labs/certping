@@ -92,12 +92,11 @@ public class AwsApiGatewayRestDeploymentAdapter implements DeploymentAdapter {
         AwsCredentialsProvider creds = awsCredentialResolver.resolve(authMode, authScope, kv, CTX);
 
         String existingArn = parsePriorArn(message.getConfigJson());
-        boolean isFirstDeploy = existingArn == null || existingArn.isBlank();
         String tagDomain = CertificateIdentityUtils.normaliseDomain(message.getDomain());
 
         String arn = acmImportService.importCertificate(
                 bundle, scope.region(), creds, existingArn,
-                isFirstDeploy ? buildTags(tagDomain, message) : List.of());
+                buildTags(tagDomain, message));
 
         try (ApiGatewayClient apigw = ApiGatewayClient.builder()
                 .region(Region.of(scope.region()))

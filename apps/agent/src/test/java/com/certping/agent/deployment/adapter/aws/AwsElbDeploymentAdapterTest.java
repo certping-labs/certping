@@ -259,6 +259,9 @@ class AwsElbDeploymentAdapterTest {
             staticMock.when(ElasticLoadBalancingV2Client::builder).thenReturn(builder);
             assertThat(adapter.deploy(buildBundle(), msg).targetResourceId()).isEqualTo(newArn);
             verify(client).removeListenerCertificates(any(RemoveListenerCertificatesRequest.class));
+            verify(acmImportService).importCertificate(any(), anyString(), any(),
+                    org.mockito.ArgumentMatchers.eq(oldArn),
+                    org.mockito.ArgumentMatchers.argThat(tags -> !tags.isEmpty()));
         }
     }
 

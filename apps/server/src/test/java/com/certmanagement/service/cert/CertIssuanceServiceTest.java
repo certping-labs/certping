@@ -144,7 +144,7 @@ class CertIssuanceServiceTest {
         stubDnsCredential(DNS_XREF);
         stubUdcLookup();
         when(persistenceService.persistIssuance(any(), any(), any(), any(), any())).thenReturn(buildCert("PENDING"));
-        when(issuanceKeyTypeResolver.resolve(ORGANIZATION_ID)).thenReturn(IssuanceKeyType.RSA_3072);
+        when(issuanceKeyTypeResolver.resolve(org.mockito.ArgumentMatchers.eq(ORGANIZATION_ID), org.mockito.ArgumentMatchers.any())).thenReturn(IssuanceKeyType.RSA_3072);
 
         service.issue(ORGANIZATION_ID, issuanceRequest());
 

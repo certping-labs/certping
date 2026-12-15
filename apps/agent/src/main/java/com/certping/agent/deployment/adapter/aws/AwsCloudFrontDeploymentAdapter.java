@@ -90,7 +90,7 @@ public class AwsCloudFrontDeploymentAdapter implements DeploymentAdapter {
         String desiredArn = acmImportService.importCertificate(
                 bundle, CLOUDFRONT_REGION, creds,
                 isFirstDeploy ? null : existingArn,
-                isFirstDeploy ? buildTags(domain, message) : List.of());
+                buildTags(domain, message));
 
         log.info("{} deploy: distributionId={}, arn={}, xref={}, isFirstDeploy={}",
                 CTX, distributionId, desiredArn, message.getCertificateXref(), isFirstDeploy);

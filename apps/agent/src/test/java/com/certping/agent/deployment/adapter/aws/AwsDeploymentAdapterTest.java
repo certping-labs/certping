@@ -120,6 +120,25 @@ class AwsDeploymentAdapterTest {
     }
 
     @Test
+    void deploy_rotation_keyTypeChanged_storesNewArnAndTagsNewImport() {
+        when(secretStore.read(anyString())).thenReturn(KV_EMPTY);
+        when(awsCredentialResolver.resolve(any(AwsAuthMode.class), any(AwsAuthScope.class),
+                any(AwsAuthSecret.class), anyString()))
+                .thenReturn(credentialsProvider);
+        String oldArn = "arn:aws:acm:us-east-1:123456789012:certificate/old-rsa";
+        String newArn = "arn:aws:acm:us-east-1:123456789012:certificate/new-ec";
+        when(acmImportService.importCertificate(any(), eq("us-east-1"), any(), eq(oldArn),
+                org.mockito.ArgumentMatchers.argThat(tags -> !tags.isEmpty())))
+                .thenReturn(newArn);
+
+        CertDeploymentMessage msg = buildMessage();
+        msg.setCredentialScopeJson(SCOPE_JSON);
+        msg.setConfigJson("{\"arn\":\"" + oldArn + "\"}");
+
+        assertThat(adapter.deploy(buildBundle(), msg).configJson()).isEqualTo("{\"arn\":\"" + newArn + "\"}");
+    }
+
+    @Test
     void deploy_rotation_existingArnPassedToImport_returnsArn() {
         when(secretStore.read(anyString())).thenReturn(KV_EMPTY);
         when(awsCredentialResolver.resolve(any(AwsAuthMode.class), any(AwsAuthScope.class),
