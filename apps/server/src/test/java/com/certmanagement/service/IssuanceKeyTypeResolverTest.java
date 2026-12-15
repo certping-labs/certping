@@ -82,7 +82,14 @@ class IssuanceKeyTypeResolverTest {
     }
 
     @Test
-    void rsaChoiceStaysRsaWithoutLookingAtTargets() {
+    void rsaChoiceStaysRsaWithAnAzureFrontDoorTarget() {
+        orgChose(IssuanceKeyType.RSA_3072);
+        deploysTo("NGINX", "AZURE_AFD");
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.RSA_3072);
+    }
+
+    @Test
+    void rsaChoiceWithoutTargetsIsKept() {
         orgChose(IssuanceKeyType.RSA_3072);
         assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.RSA_3072);
     }
@@ -143,6 +150,38 @@ class IssuanceKeyTypeResolverTest {
     }
 
     @Test
+    void acmTargetWithAnUnrecordedSizeKeepsRsa2048() {
+        orgChose(IssuanceKeyType.ECDSA_P256);
+        deploysTo("AWS_ACM");
+        issuedWith("RSA", null);
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.RSA_2048);
+    }
+
+    @Test
+    void acmTargetKeepsAnEcP521Key() {
+        orgChose(IssuanceKeyType.RSA_3072);
+        deploysTo("AWS_ALB");
+        issuedWith("EC", 521);
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.ECDSA_P521);
+    }
+
+    @Test
+    void acmTargetWithAKeyNoTypeGeneratesGetsTheOrganizationsChoice() {
+        orgChose(IssuanceKeyType.ECDSA_P256);
+        deploysTo("AWS_ACM");
+        issuedWith("RSA", 1024);
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.ECDSA_P256);
+    }
+
+    @Test
+    void acmAndAzureFrontDoorWithAKeyNoTypeGeneratesGetsRsa() {
+        orgChose(IssuanceKeyType.ECDSA_P256);
+        deploysTo("AWS_ACM", "AZURE_AFD");
+        issuedWith("Ed25519", 256);
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.RSA_3072);
+    }
+
+    @Test
     void newCertificateOnAnAcmTargetGetsTheOrganizationsChoice() {
         orgChose(IssuanceKeyType.ECDSA_P256);
         deploysTo("AWS_ACM");
@@ -165,7 +204,8 @@ class IssuanceKeyTypeResolverTest {
         assertThat(IssuanceKeyType.of(" rsa ", 4096)).isEqualTo(IssuanceKeyType.RSA_4096);
         assertThat(IssuanceKeyType.of("EC", 384)).isEqualTo(IssuanceKeyType.ECDSA_P384);
         assertThat(IssuanceKeyType.of("ECDSA", 256)).isEqualTo(IssuanceKeyType.ECDSA_P256);
-        assertThat(IssuanceKeyType.of("EC", 521)).isNull();
+        assertThat(IssuanceKeyType.of("EC", 521)).isEqualTo(IssuanceKeyType.ECDSA_P521);
+        assertThat(IssuanceKeyType.of("EC", 224)).isNull();
         assertThat(IssuanceKeyType.of("RSA", 1024)).isNull();
         assertThat(IssuanceKeyType.of("Ed25519", 256)).isNull();
         assertThat(IssuanceKeyType.of(null, 2048)).isNull();

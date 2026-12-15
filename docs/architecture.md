@@ -250,8 +250,9 @@ The agent generates every private key, on the machine or pod where it runs, when
 certificate signing request. The server never generates a key and never receives one in a job
 result. The key type is an organization setting, **Certificate key type** on the organization's
 page: ECDSA P-256 (the default) or RSA 3072. ACME, DigiCert and GlobalSign orders all use it; a
-GlobalSign account whose validation policy allows only another type or size gets the closest one it
-allows. An agent older than this setting keeps generating RSA 2048, and so does a newer agent
+GlobalSign account whose validation policy rules out that key gets another one it allows: ECDSA
+P-256, then P-384, then P-521 for an elliptic curve policy, and RSA 2048, then 3072, then 4096 for an
+RSA policy, so that a certificate forced to RSA still deploys to a global Google Cloud proxy. An agent older than this setting keeps generating RSA 2048, and so does a newer agent
 whose server is older than the setting (its messages carry no key type).
 
 Not every deployment target takes both keys:
@@ -267,8 +268,10 @@ ACM cannot reimport a certificate with another key type or size, and a new ACM c
 have a new ARN that whatever uses the old one (a listener, a distribution, infrastructure code)
 does not follow. So when a certificate deploys to an ACM-backed target (`AWS_ACM`, `AWS_ALB`,
 `AWS_NLB`, `AWS_CLOUDFRONT`, `AWS_API_GW_HTTP`, `AWS_API_GW_REST`), its renewals keep the key type
-and size of the certificate it has (RSA 2048, RSA 3072, RSA 4096, ECDSA P-256 or P-384; RSA 2048
-when it is not recorded), and ACM reimports into the same ARN. Issuing the same domain again keeps the key too, since
+and size of the certificate it has (RSA 2048, RSA 3072, RSA 4096, ECDSA P-256, P-384 or P-521; RSA
+2048 when its algorithm or size is not recorded), and ACM reimports into the same ARN. A recorded key
+the agent cannot generate (RSA 1024, Ed25519) is not kept: the certificate gets the organization's key
+type and the reimport fails, so move it to a new ACM certificate by hand. Issuing the same domain again keeps the key too, since
 it deploys to the same ARN. The organization's key type applies to a domain's first
 certificate; moving an ACM-deployed domain to another key type is not automated.
 

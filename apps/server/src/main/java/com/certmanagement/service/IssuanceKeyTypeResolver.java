@@ -8,10 +8,12 @@ import com.certmanagement.entity.DomainCredentialConfigEntity;
 import com.certmanagement.entity.Organization;
 import com.certmanagement.enums.IssuanceKeyType;
 import com.certmanagement.repository.CertificateRepository;
+import com.certmanagement.repository.CertificateRepository.CertificateKeyRow;
 import com.certmanagement.repository.CredentialReferenceRepository;
 import com.certmanagement.repository.DomainCredentialConfigRepository;
 import com.certmanagement.repository.OrganizationRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -26,11 +28,13 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>A certificate deployed to an ACM-backed target keeps the key of its issued certificate: ACM cannot
  *       reimport another key type or size, and a new ACM certificate's ARN is not one whatever uses the old ARN
- *       follows. A key that was not recorded is RSA 2048, what every certificate got before the setting.</li>
+ *       follows. A key that was not recorded is RSA 2048, what every certificate got before the setting. A
+ *       recorded key no key type generates is not kept.</li>
  *   <li>Otherwise a certificate deployed to Azure Front Door, which rejects elliptic curve keys, gets RSA 3072.</li>
  *   <li>Otherwise the organization's choice.</li>
  * </ul>
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class IssuanceKeyTypeResolver {
@@ -65,13 +69,27 @@ public class IssuanceKeyTypeResolver {
         return rsaOnly && chosen.ecdsa() ? IssuanceKeyType.RSA_3072 : chosen;
     }
 
-    /** The key of the domain's newest issued certificate; null when it has none yet (a new certificate). */
+    /**
+     * The key of the domain's newest issued certificate. Null when it has none yet (a new certificate), or when its
+     * recorded key is one no key type can generate (RSA 1024, say); that certificate cannot be renewed in place, so
+     * it gets the organization's choice and the ACM reimport reports the mismatch.
+     */
     private IssuanceKeyType issuedKey(Long userDomainCertId) {
-        return certificateRepository.findFirstByUserDomainCertIdAndStatusInOrderByCreatedAtDescIdDesc(
-                        userDomainCertId, ISSUED)
-                .map(key -> Objects.requireNonNullElse(
-                        IssuanceKeyType.of(key.getPublicKeyAlgorithm(), key.getKeySize()), IssuanceKeyType.RSA_2048))
-                .orElse(null);
+        CertificateKeyRow key = certificateRepository.findFirstByUserDomainCertIdAndStatusInOrderByCreatedAtDescIdDesc(
+                userDomainCertId, ISSUED).orElse(null);
+        if (key == null) {
+            return null;
+        }
+        if (key.getPublicKeyAlgorithm() == null || key.getKeySize() == null) {
+            return IssuanceKeyType.RSA_2048;
+        }
+        IssuanceKeyType kept = IssuanceKeyType.of(key.getPublicKeyAlgorithm(), key.getKeySize());
+        if (kept == null) {
+            log.warn("Certificate for user domain cert {} has a {} {} key that no key type generates; "
+                    + "using the organization's key type", userDomainCertId, key.getPublicKeyAlgorithm(),
+                    key.getKeySize());
+        }
+        return kept;
     }
 
     private Set<String> targetProviders(Long organizationId, Long userDomainCertId) {

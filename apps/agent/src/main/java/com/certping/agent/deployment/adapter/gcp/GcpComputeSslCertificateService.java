@@ -168,9 +168,12 @@ public class GcpComputeSslCertificateService {
         if (CertificateIdentityUtils.leafPublicKey(bundle.leafCertificate()).orElse(null) instanceof RSAPublicKey rsa
                 && rsa.getModulus().bitLength() > 2048) {
             throw new PermanentAgentException("DEPLOY_CERT_KEY_UNSUPPORTED",
-                    "Global Google Cloud SSL certificates do not accept RSA " + rsa.getModulus().bitLength()
-                            + " keys. Use a regional load balancer or Certificate Manager, or set the "
-                            + "organization's key type to ECDSA P-256 and renew this certificate.");
+                    "Global Google Cloud SSL certificates accept RSA keys up to 2048 bits, and this certificate "
+                            + "has an RSA " + rsa.getModulus().bitLength() + " key. Deploy it through a regional "
+                            + "load balancer or a Certificate Manager certificate map. Otherwise renew it with an "
+                            + "ECDSA P-256 or RSA 2048 key: choose ECDSA P-256 as the organization's key type if it "
+                            + "is RSA 3072, or, for GlobalSign, allow ECDSA or RSA 2048 in the account's validation "
+                            + "policy.");
         }
     }
 

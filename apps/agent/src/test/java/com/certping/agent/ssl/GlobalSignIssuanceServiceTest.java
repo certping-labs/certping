@@ -506,13 +506,13 @@ class GlobalSignIssuanceServiceTest {
     }
 
     @Test
-    void resolveCsrPolicy_rsaPolicyWithoutLengths_prefersRsa3072() throws Exception {
+    void resolveCsrPolicy_rsaPolicyWithoutLengths_prefersRsa2048() throws Exception {
         JsonNode policy = MAPPER.readTree(
                 "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"RSA\",\"allowed_lengths\":[]}}");
         Object result = resolveCsrPolicy(policy, IssuanceKeyType.DEFAULT);
         Method keySize = result.getClass().getDeclaredMethod("keySize");
         keySize.setAccessible(true);
-        assertThat(keySize.invoke(result)).isEqualTo(3072);
+        assertThat(keySize.invoke(result)).isEqualTo(2048);
     }
 
     @Test
@@ -530,10 +530,10 @@ class GlobalSignIssuanceServiceTest {
     }
 
     @Test
-    void resolveCsrPolicy_blankKeyTypeWithRsaLengths_staysRsa() throws Exception {
+    void resolveCsrPolicy_blankKeyTypeWithRsaLengths_staysRsaAt2048() throws Exception {
         JsonNode policy = MAPPER.readTree(
                 "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"\",\"allowed_lengths\":[2048,3072,4096]}}");
-        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.ECDSA_P256))).isEqualTo("RSA 3072");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.ECDSA_P256))).isEqualTo("RSA 2048");
     }
 
     @Test
@@ -555,7 +555,23 @@ class GlobalSignIssuanceServiceTest {
     void resolveCsrPolicy_rsaOnlyPolicy_overridesAnEcdsaPreference() throws Exception {
         JsonNode policy = MAPPER.readTree(
                 "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"RSA\",\"allowed_lengths\":[2048,4096]}}");
-        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.ECDSA_P256))).isEqualTo("RSA 4096");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.ECDSA_P256))).isEqualTo("RSA 2048");
+    }
+
+    @Test
+    void resolveCsrPolicy_rsaPolicyForAnEcdsaOrganization_prefersRsa2048() throws Exception {
+        // Global Google Cloud SSL certificates refuse RSA above 2048, so a forced RSA key stays at 2048.
+        JsonNode policy = MAPPER.readTree(
+                "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"RSA\",\"allowed_lengths\":[3072,4096,2048]}}");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.ECDSA_P256))).isEqualTo("RSA 2048");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.ECDSA_P384))).isEqualTo("RSA 2048");
+    }
+
+    @Test
+    void resolveCsrPolicy_rsaPolicyWithoutTheOrganizationsSize_prefersRsa2048() throws Exception {
+        JsonNode policy = MAPPER.readTree(
+                "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"RSA\",\"allowed_lengths\":[4096,2048]}}");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.RSA_3072))).isEqualTo("RSA 2048");
     }
 
     private Object resolveCsrPolicy(JsonNode policy, IssuanceKeyType preferred) throws Exception {

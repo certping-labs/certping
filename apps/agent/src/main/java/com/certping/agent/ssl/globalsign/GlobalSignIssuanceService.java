@@ -490,8 +490,13 @@ public class GlobalSignIssuanceService {
         return preferred.algorithm();
     }
 
+    /**
+     * The size used when the policy rules out the organization's key. RSA prefers 2048 here, as before key types
+     * were configurable: an RSA key the organization did not choose is most often deployed to targets that take
+     * nothing larger, such as global Google Cloud SSL certificates.
+     */
     private int pickBestKeySize(String keyType, List<Integer> lengths) {
-        List<Integer> preference = "ECDSA".equalsIgnoreCase(keyType) ? EC_KEY_SIZES : List.of(3072, 4096, 2048);
+        List<Integer> preference = "ECDSA".equalsIgnoreCase(keyType) ? EC_KEY_SIZES : RSA_FALLBACK_SIZES;
         if (lengths.isEmpty()) {
             return preference.get(0);
         }
@@ -499,6 +504,7 @@ public class GlobalSignIssuanceService {
     }
 
     private static final List<Integer> EC_KEY_SIZES = List.of(256, 384, 521);
+    private static final List<Integer> RSA_FALLBACK_SIZES = List.of(2048, 3072, 4096);
 
     private record CsrPolicy(String keyType, int keySize) {}
 

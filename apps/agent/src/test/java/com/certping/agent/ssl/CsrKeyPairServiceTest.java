@@ -48,6 +48,9 @@ class CsrKeyPairServiceTest {
         assertThat(((ECPublicKey) publicKeyOf(service.generateCsrAndKeyPair("example.com", null,
                 IssuanceKeyType.fromWire("ECDSA_P384")))).getParams().getCurve().getField().getFieldSize())
                 .isEqualTo(384);
+        assertThat(((ECPublicKey) publicKeyOf(service.generateCsrAndKeyPair("example.com", null,
+                IssuanceKeyType.fromWire("ECDSA_P521")))).getParams().getCurve().getField().getFieldSize())
+                .isEqualTo(521);
         assertThat(IssuanceKeyType.fromWire("RSA_4096").keySize()).isEqualTo(4096);
     }
 

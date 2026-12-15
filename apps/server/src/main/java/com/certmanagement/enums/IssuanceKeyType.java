@@ -13,7 +13,8 @@ public enum IssuanceKeyType {
     RSA_3072(true),
     RSA_2048(false),
     RSA_4096(false),
-    ECDSA_P384(false);
+    ECDSA_P384(false),
+    ECDSA_P521(false);
 
     public static final IssuanceKeyType DEFAULT = ECDSA_P256;
 
@@ -29,7 +30,7 @@ public enum IssuanceKeyType {
     }
 
     public boolean ecdsa() {
-        return this == ECDSA_P256 || this == ECDSA_P384;
+        return this == ECDSA_P256 || this == ECDSA_P384 || this == ECDSA_P521;
     }
 
     /**
@@ -53,6 +54,7 @@ public enum IssuanceKeyType {
             return switch (keySize) {
                 case 256 -> ECDSA_P256;
                 case 384 -> ECDSA_P384;
+                case 521 -> ECDSA_P521;
                 default -> null;
             };
         }

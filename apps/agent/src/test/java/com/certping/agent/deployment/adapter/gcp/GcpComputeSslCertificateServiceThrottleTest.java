@@ -330,7 +330,11 @@ class GcpComputeSslCertificateServiceThrottleTest {
     void rejectRsaAbove2048_refusesRsa4096FromAGlobalSignPolicy() throws Exception {
         assertThatThrownBy(() -> GcpComputeSslCertificateService.rejectRsaAbove2048(rsaBundle(4096)))
                 .isInstanceOf(PermanentAgentException.class)
-                .hasMessageContaining("RSA 4096");
+                .hasMessageContaining("RSA 4096")
+                .hasMessageContaining("certificate map")
+                .hasMessageContaining("validation policy")
+                // An ECDSA organization whose GlobalSign policy forces RSA already has that setting.
+                .hasMessageNotContaining("key type to ECDSA P-256 and renew");
     }
 
     @Test
