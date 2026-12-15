@@ -458,7 +458,11 @@ the TLS settings of the selected custom domains. It finds each custom domain by 
 domain must already exist on the profile.
 
 Front Door does not accept ECDSA certificates, so a certificate with an `AZURE_AFD` target is issued
-with RSA 3072 whatever the organization's key type, and the agent refuses to deploy an ECDSA one.
+with RSA whatever the organization's key type: RSA 3072, or RSA 2048 when another target of the
+certificate is a global Google Cloud proxy without a certificate map. The agent refuses to deploy an
+ECDSA one. The server picks the key every target of a certificate accepts
+([architecture.md](architecture.md#where-keys-are-generated)); when there is none, for example an
+AWS target that keeps an ECDSA key, the request fails with a message naming the conflicting targets.
 
 The deployment identity needs:
 
@@ -509,7 +513,10 @@ acm:ImportCertificate
 ACM cannot reimport a certificate with another key type or size, so a renewal of a certificate
 deployed to an AWS target keeps the key type and size it has, whatever the organization's key type,
 and ACM reimports it into the same ARN. Issuing the same domain again keeps the key too. A
-domain's first certificate gets the organization's key type.
+domain's first certificate gets the organization's key type, or the key every other target accepts.
+When another target of the certificate does not accept the kept key (Azure Front Door and an ECDSA
+key, or a global Google Cloud proxy and an RSA key larger than 2048 bits), the renewal fails with a
+message naming both targets instead of replacing the key.
 
 Some targets also clean up an old certificate:
 
@@ -586,10 +593,14 @@ covers this; a custom role with only those certificate and map entry operations 
 These three share one implementation. The agent creates and deletes Compute SSL certificates, not
 Certificate Manager certificates, and reads and updates the configured target HTTPS proxy. For a
 regional proxy it creates the certificate in the proxy's region. A global Compute SSL certificate
-cannot hold an RSA key larger than 2048 bits, so the agent refuses one (the RSA 3072 organization key
-type, a larger key kept from an earlier certificate, RSA 3072 forced by an Azure Front Door target on
-the same domain, or a GlobalSign policy that allows only larger RSA keys) on a global proxy without a
-certificate map; use ECDSA P-256, a regional proxy or a certificate map. Use a custom role in the
+takes only ECDSA P-256 and RSA 2048 keys. For a target whose location is `global` (or blank) the
+server therefore issues one of those: ECDSA P-256 stays, RSA 3072 becomes RSA 2048, and with an Azure
+Front Door target on the same certificate it is RSA 2048. Once a deployment went through the proxy's
+certificate map, later renewals get the organization's key type again. A key kept for an AWS target
+that is larger than RSA 2048 conflicts, and the request fails naming both targets. The agent still
+refuses an RSA key larger than 2048 bits on a global proxy without a certificate map (a target added
+after issuance, or a GlobalSign policy that allows only larger RSA keys); use ECDSA P-256, a regional
+proxy or a certificate map. Use a custom role in the
 target project; the built-in Compute roles grant far more than this. For a global proxy:
 
 ```text

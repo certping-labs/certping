@@ -18,6 +18,7 @@ import com.certmanagement.enums.CertificateStatus;
 import com.certmanagement.constants.FeatureFlags;
 import com.certmanagement.enums.CaAccountSource;
 import com.certmanagement.enums.CaProvider;
+import com.certmanagement.enums.IssuanceKeyType;
 import com.certmanagement.enums.KeyCustody;
 import com.certmanagement.exception.BadRequestException;
 import com.certmanagement.exception.DuplicateResourceException;
@@ -63,6 +64,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Certificate lifecycle business logic.
@@ -186,6 +188,7 @@ public class CertIssuanceService {
         // 8-10 in one transaction, committed before the publish: when anything in it fails (a 409 on a
         // duplicate key, a 423 from a feature lock) the user_domain_certificate row created here and the
         // deployment configs are rolled back with it, so no orphan row is left behind.
+        AtomicReference<IssuanceKeyType> keyType = new AtomicReference<>();
         CertificateEntity cert = inTransaction(() -> {
             // 8. Create or reuse UserDomainCertEntity
             UserDomainCertEntity udc = udcRepository
@@ -203,6 +206,9 @@ public class CertIssuanceService {
                     deploymentCredByXref,
                     request.getDeploymentTargetConfigs(),
                     request.getDomain());
+
+            // A key type every deployment target accepts; a conflict fails here and rolls the rows back.
+            keyType.set(issuanceKeyTypeResolver.resolve(organizationId, udc.getId(), deploymentTargets));
 
             // 9. Build entities
             CertificateEntity issued = buildIssuanceCert(udc, certXref, request, acme, ca);
@@ -239,7 +245,7 @@ public class CertIssuanceService {
                 .caCredentialHandle(ca   != null ? ca.getSecretHandle()  : null)
                 .sanDomainEntries(sanCommandEntries.isEmpty() ? null : sanCommandEntries)
                 .caOptions(request.getCaOptions())
-                .keyType(issuanceKeyTypeResolver.resolve(organizationId, cert.getUserDomainCertId()))
+                .keyType(keyType.get())
                 .build();
 
         publishIssuanceOrFail(command, certXref, organizationId, requestId, correlationId);
@@ -363,6 +369,10 @@ public class CertIssuanceService {
                         primaryDnsCred,
                         xref -> resolveActiveCredential(organizationId, xref));
 
+        // A key type every deployment target accepts, before anything is written: a conflict leaves the cert as it is.
+        IssuanceKeyType keyType = issuanceKeyTypeResolver.resolve(organizationId, cert.getUserDomainCertId(),
+                replacementTargets != null ? replacementTargets : credConfig.getDeploymentTargets());
+
         String prevStatus    = cert.getStatus();
         String requestId     = MdcIds.requestId();
         String correlationId = MdcIds.correlationId();  // from frontend via MDC; null on scheduler
@@ -387,7 +397,7 @@ public class CertIssuanceService {
                 correlationId,
                 primaryDnsCred,
                 sanEntries,
-                issuanceKeyTypeResolver.resolve(organizationId, cert.getUserDomainCertId()));
+                keyType);
 
         publishRenewalOrFail(command, certificateXref, renewedXref, organizationId, prevStatus, requestId, correlationId);
         log.info("Cert renewal submitted: xref={}, domain={}, organizationId={}",

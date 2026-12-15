@@ -40,12 +40,20 @@ describe("CertificateKeyTypeCard", () => {
     expect(screen.getByText(/except Azure Front Door/)).toBeInTheDocument();
     expect(
       screen.getByText(
+        /RSA 2048 when they also deploy to a global Google Cloud/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/fails with an error that names both targets/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
         /already deployed to AWS ACM, ELB, CloudFront or API Gateway/,
       ),
     ).toBeInTheDocument();
   });
 
-  it("names the targets RSA 3072 does not work with", () => {
+  it("says global Google Cloud load balancers get RSA 2048 instead of RSA 3072", () => {
     render(
       <CertificateKeyTypeCard
         organizationId="7"
@@ -55,7 +63,9 @@ describe("CertificateKeyTypeCard", () => {
     );
 
     expect(
-      screen.getByText(/except global Google Cloud load balancers/),
+      screen.getByText(
+        /except global Google Cloud load balancers.*issued with RSA 2048 instead/,
+      ),
     ).toBeInTheDocument();
   });
 

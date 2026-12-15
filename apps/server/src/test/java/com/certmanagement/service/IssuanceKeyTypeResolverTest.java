@@ -3,26 +3,31 @@
 
 package com.certmanagement.service;
 
+import com.certmanagement.entity.CertDeploymentConfigEntity;
 import com.certmanagement.entity.CredentialReferenceEntity;
 import com.certmanagement.entity.DomainCredentialConfigEntity;
 import com.certmanagement.entity.Organization;
 import com.certmanagement.enums.IssuanceKeyType;
+import com.certmanagement.exception.KeyTypeConflictException;
+import com.certmanagement.repository.CertDeploymentConfigRepository;
 import com.certmanagement.repository.CertificateRepository;
 import com.certmanagement.repository.CertificateRepository.CertificateKeyRow;
 import com.certmanagement.repository.CredentialReferenceRepository;
 import com.certmanagement.repository.DomainCredentialConfigRepository;
 import com.certmanagement.repository.OrganizationRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -35,7 +40,15 @@ class IssuanceKeyTypeResolverTest {
     @Mock private DomainCredentialConfigRepository domainCredentialConfigRepository;
     @Mock private CredentialReferenceRepository credentialReferenceRepository;
     @Mock private CertificateRepository certificateRepository;
-    @InjectMocks private IssuanceKeyTypeResolver resolver;
+    @Mock private CertDeploymentConfigRepository certDeploymentConfigRepository;
+    private IssuanceKeyTypeResolver resolver;
+
+    @BeforeEach
+    void setUp() {
+        resolver = new IssuanceKeyTypeResolver(organizationRepository, domainCredentialConfigRepository,
+                credentialReferenceRepository, certificateRepository, certDeploymentConfigRepository,
+                JsonMapper.builderWithJackson2Defaults().build());
+    }
 
     private void orgChose(IssuanceKeyType keyType) {
         when(organizationRepository.findById(ORG_ID))
@@ -43,16 +56,31 @@ class IssuanceKeyTypeResolverTest {
     }
 
     private void deploysTo(String... providers) {
-        List<String> xrefs = new ArrayList<>();
         List<CredentialReferenceEntity> creds = new ArrayList<>();
         for (String provider : providers) {
-            xrefs.add("cred-" + provider);
-            creds.add(CredentialReferenceEntity.builder().credentialXref("cred-" + provider).provider(provider)
-                    .organizationId(ORG_ID).build());
+            creds.add(target(provider, null));
         }
+        deploysTo(creds.toArray(CredentialReferenceEntity[]::new));
+    }
+
+    private static CredentialReferenceEntity target(String provider, String configJson) {
+        return CredentialReferenceEntity.builder().credentialXref("cred-" + provider).provider(provider)
+                .organizationId(ORG_ID).configJson(configJson).build();
+    }
+
+    private static CredentialReferenceEntity globalGcp(String provider) {
+        return target(provider, "{\"projectId\":\"p\",\"location\":\"global\",\"targetProxy\":\"px\"}");
+    }
+
+    private void deploysTo(CredentialReferenceEntity... creds) {
+        List<String> xrefs = new ArrayList<>();
+        for (CredentialReferenceEntity cred : creds) {
+            xrefs.add(cred.getCredentialXref());
+        }
+        List<CredentialReferenceEntity> found = List.of(creds);
         when(domainCredentialConfigRepository.findByUserDomainCertId(UDC_ID)).thenReturn(Optional.of(
                 DomainCredentialConfigEntity.builder().userDomainCertId(UDC_ID).deploymentTargets(xrefs).build()));
-        when(credentialReferenceRepository.findByCredentialXrefIn(xrefs)).thenReturn(creds);
+        when(credentialReferenceRepository.findByCredentialXrefIn(xrefs)).thenReturn(found);
     }
 
     @Test
@@ -125,7 +153,7 @@ class IssuanceKeyTypeResolverTest {
         for (String provider : List.of("AWS_ACM", "AWS_ALB", "AWS_NLB", "AWS_CLOUDFRONT", "AWS_API_GW_HTTP",
                 "AWS_API_GW_REST")) {
             org.mockito.Mockito.reset(organizationRepository, domainCredentialConfigRepository,
-                    credentialReferenceRepository, certificateRepository);
+                    credentialReferenceRepository, certificateRepository, certDeploymentConfigRepository);
             orgChose(IssuanceKeyType.RSA_3072);
             deploysTo(provider);
             issuedWith("EC", 256);
@@ -199,11 +227,123 @@ class IssuanceKeyTypeResolverTest {
     }
 
     @Test
-    void anEcKeyIsNotKeptWhenAzureFrontDoorIsAlsoATarget() {
+    void anEcKeyOnAcmAndAzureFrontDoorConflict() {
         orgChose(IssuanceKeyType.ECDSA_P256);
         deploysTo("AWS_ACM", "AZURE_AFD");
         issuedWith("EC", 256);
+        assertThatThrownBy(() -> resolver.resolve(ORG_ID, UDC_ID))
+                .isInstanceOf(KeyTypeConflictException.class)
+                .hasMessageContaining("AWS_ACM (cred-AWS_ACM) keeps its current ECDSA P-256 key")
+                .hasMessageContaining("AZURE_AFD (cred-AZURE_AFD) accepts RSA keys only");
+    }
+
+    // ---- Every target must accept the key (CER-236) ----
+
+    @Test
+    void azureFrontDoorAndGlobalGcpGetRsa2048() {
+        orgChose(IssuanceKeyType.ECDSA_P256);
+        deploysTo(target("AZURE_AFD", null), globalGcp("GCP_ALB"));
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.RSA_2048);
+    }
+
+    @Test
+    void azureFrontDoorAndGlobalGcpGetRsa2048WhenTheOrganizationChoseRsa3072() {
+        orgChose(IssuanceKeyType.RSA_3072);
+        deploysTo(target("AZURE_AFD", null), globalGcp("GCP_PROXY_NLB"));
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.RSA_2048);
+    }
+
+    @Test
+    void everyGcpProxyTargetOnAGlobalLocationIsLimited() {
+        for (String provider : List.of("GCP_ALB", "GCP_API_GW", "GCP_CLOUD_CDN", "GCP_PROXY_NLB")) {
+            org.mockito.Mockito.reset(organizationRepository, domainCredentialConfigRepository,
+                    credentialReferenceRepository, certificateRepository, certDeploymentConfigRepository);
+            orgChose(IssuanceKeyType.RSA_3072);
+            deploysTo(globalGcp(provider));
+            assertThat(resolver.resolve(ORG_ID, UDC_ID)).as(provider).isEqualTo(IssuanceKeyType.RSA_2048);
+        }
+    }
+
+    @Test
+    void globalGcpKeepsEcdsaP256() {
+        orgChose(IssuanceKeyType.ECDSA_P256);
+        deploysTo(globalGcp("GCP_ALB"), target("NGINX", null));
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.ECDSA_P256);
+    }
+
+    @Test
+    void aBlankGcpLocationIsGlobal() {
+        orgChose(IssuanceKeyType.RSA_3072);
+        deploysTo(target("GCP_ALB", "{\"projectId\":\"p\",\"location\":\" \",\"targetProxy\":\"px\"}"));
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.RSA_2048);
+    }
+
+    @Test
+    void aRegionalGcpTargetAcceptsEveryKey() {
+        orgChose(IssuanceKeyType.ECDSA_P256);
+        deploysTo(target("AZURE_AFD", null),
+                target("GCP_ALB", "{\"projectId\":\"p\",\"location\":\"europe-west1\",\"targetProxy\":\"px\"}"));
         assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.RSA_3072);
+    }
+
+    @Test
+    void aGlobalGcpTargetDeployedThroughACertificateMapAcceptsEveryKey() {
+        orgChose(IssuanceKeyType.ECDSA_P256);
+        deploysTo(target("AZURE_AFD", null), globalGcp("GCP_ALB"));
+        when(certDeploymentConfigRepository.findActiveByCertAndCredentialXref(ORG_ID, UDC_ID, "cred-GCP_ALB"))
+                .thenReturn(Optional.of(CertDeploymentConfigEntity.builder().configJson(
+                        "{\"targets\":{},\"result\":{\"certificateName\":\"c\",\"certificateMap\":"
+                                + "\"projects/p/locations/global/certificateMaps/m\"}}").build()));
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.RSA_3072);
+    }
+
+    @Test
+    void aGlobalGcpTargetWhoseLastDeployHadNoMapIsLimited() {
+        orgChose(IssuanceKeyType.ECDSA_P256);
+        deploysTo(target("AZURE_AFD", null), globalGcp("GCP_ALB"));
+        when(certDeploymentConfigRepository.findActiveByCertAndCredentialXref(ORG_ID, UDC_ID, "cred-GCP_ALB"))
+                .thenReturn(Optional.of(CertDeploymentConfigEntity.builder().configJson(
+                        "{\"targets\":{},\"result\":{\"certificateName\":\"c\"}}").build()));
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.RSA_2048);
+    }
+
+    @Test
+    void anAcmKeyEveryOtherTargetAcceptsIsKept() {
+        orgChose(IssuanceKeyType.ECDSA_P256);
+        deploysTo(target("AWS_ALB", null), target("AZURE_AFD", null), globalGcp("GCP_ALB"));
+        issuedWith("RSA", 2048);
+        assertThat(resolver.resolve(ORG_ID, UDC_ID)).isEqualTo(IssuanceKeyType.RSA_2048);
+    }
+
+    @Test
+    void anAcmKeyAGlobalGcpTargetRefusesConflicts() {
+        orgChose(IssuanceKeyType.ECDSA_P256);
+        deploysTo(target("AWS_CLOUDFRONT", null), globalGcp("GCP_ALB"));
+        issuedWith("RSA", 4096);
+        assertThatThrownBy(() -> resolver.resolve(ORG_ID, UDC_ID))
+                .isInstanceOf(KeyTypeConflictException.class)
+                .hasMessageContaining("AWS_CLOUDFRONT (cred-AWS_CLOUDFRONT) keeps its current RSA 4096 key")
+                .hasMessageContaining("GCP_ALB (cred-GCP_ALB) is global without a certificate map");
+    }
+
+    @Test
+    void theTargetsACallerPassesAreUsedInsteadOfTheStoredOnes() {
+        orgChose(IssuanceKeyType.ECDSA_P256);
+        List<String> targets = List.of("cred-AZURE_AFD", "cred-GCP_ALB");
+        when(credentialReferenceRepository.findByCredentialXrefIn(targets))
+                .thenReturn(List.of(target("AZURE_AFD", null), globalGcp("GCP_ALB")));
+        assertThat(resolver.resolve(ORG_ID, UDC_ID, targets)).isEqualTo(IssuanceKeyType.RSA_2048);
+        org.mockito.Mockito.verifyNoInteractions(domainCredentialConfigRepository);
+    }
+
+    @Test
+    void preferenceIsTheChoiceThenItsFamilyThenTheOtherFamily() {
+        assertThat(IssuanceKeyTypeResolver.preference(IssuanceKeyType.ECDSA_P256)).containsExactly(
+                IssuanceKeyType.ECDSA_P256, IssuanceKeyType.ECDSA_P384, IssuanceKeyType.ECDSA_P521,
+                IssuanceKeyType.RSA_3072, IssuanceKeyType.RSA_4096, IssuanceKeyType.RSA_2048);
+        assertThat(IssuanceKeyTypeResolver.preference(IssuanceKeyType.RSA_3072)).containsExactly(
+                IssuanceKeyType.RSA_3072, IssuanceKeyType.RSA_4096, IssuanceKeyType.RSA_2048,
+                IssuanceKeyType.ECDSA_P256, IssuanceKeyType.ECDSA_P384, IssuanceKeyType.ECDSA_P521);
     }
 
     @Test

@@ -35,13 +35,13 @@ export const ISSUANCE_KEY_TYPES: readonly {
     value: "ECDSA_P256",
     label: "ECDSA P-256",
     description:
-      "Smaller and faster than RSA. Works with every deployment target except Azure Front Door, which does not accept ECDSA: certificates deployed there are issued with RSA 3072 instead.",
+      "Smaller and faster than RSA. Works with every deployment target except Azure Front Door, which does not accept ECDSA: certificates deployed there are issued with RSA 3072 instead, or RSA 2048 when they also deploy to a global Google Cloud load balancer.",
   },
   {
     value: "RSA_3072",
     label: "RSA 3072",
     description:
-      "For clients that cannot use ECDSA keys. Works with every deployment target except global Google Cloud load balancers that use classic SSL certificates; use a regional load balancer or Certificate Manager there.",
+      "For clients that cannot use ECDSA keys. Works with every deployment target except global Google Cloud load balancers that use classic SSL certificates: certificates deployed there are issued with RSA 2048 instead, unless the load balancer uses a certificate map.",
   },
 ];
 
@@ -114,7 +114,9 @@ export function CertificateKeyTypeCard({
           Certificates already deployed to AWS ACM, ELB, CloudFront or API
           Gateway keep the key they have when they renew or are issued again,
           because ACM cannot change a certificate&apos;s key. A domain&apos;s
-          first certificate gets this key type.
+          first certificate gets this key type. When another deployment target
+          of the certificate cannot take that key, issuing or renewing it fails
+          with an error that names both targets.
         </p>
         <p className="text-sm text-muted-foreground">
           Agents older than this release keep issuing RSA 2048 until they are

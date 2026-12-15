@@ -256,14 +256,27 @@ RSA policy, so that a certificate forced to RSA still deploys to a global Google
 older than this setting keeps generating RSA 2048, and so does a newer agent
 whose server is older than the setting (its messages carry no key type).
 
-Not every deployment target takes both keys:
+Not every deployment target takes every key, so the server sends the key that every deployment
+target of the certificate accepts (`IssuanceKeyTypeResolver`). Each target accepts a set of key
+types:
 
-| Target | ECDSA P-256 | RSA 3072 |
-| --- | --- | --- |
-| Azure Front Door | Not accepted: a certificate with an Azure Front Door target is issued with RSA 3072, and the agent refuses an ECDSA one | Yes |
-| Google Cloud ALB, API Gateway, Cloud CDN and proxy NLB on a global proxy without a certificate map (global Compute SSL certificate) | Yes | Not accepted: the agent refuses it before calling Google Cloud. Use a regional proxy, a certificate map, or ECDSA P-256 |
-| AWS ACM, ELB, CloudFront, API Gateway | A domain's first certificate; renewals and reissues keep its key | A domain's first certificate; renewals and reissues keep its key |
-| Every other target | Yes | Yes |
+| Target | Accepts |
+| --- | --- |
+| Azure Front Door | RSA 2048, 3072 or 4096; the agent also refuses an ECDSA one |
+| Google Cloud ALB, API Gateway, Cloud CDN and proxy NLB on a global location (`global` or blank), unless the certificate's last deployment there went through a certificate map | ECDSA P-256 or RSA 2048 (global Compute SSL certificate); the agent also refuses a larger RSA key |
+| AWS ACM, ELB, CloudFront, API Gateway, once the domain has an issued certificate | Only the key that certificate has (below) |
+| Every other target | Every key type |
+
+The server intersects these sets over the certificate's targets and takes the first key left of:
+the organization's key type, then the same family strongest first (RSA 3072, 4096, 2048; ECDSA
+P-256, P-384, P-521), then the other family. So ECDSA P-256 with an Azure Front Door target gives
+RSA 3072, RSA 3072 with a global Google Cloud proxy gives RSA 2048, and Azure Front Door together
+with a global Google Cloud proxy gives RSA 2048 whatever the organization chose. Whether a global
+proxy has a certificate map is known only after a deployment, so a new certificate is held to what
+a global SSL certificate accepts. When no key is in every set (an ACM target holding an ECDSA key
+with an Azure Front Door target, say) issuance, renewal and manual validation fail with a `400`
+that names each conflicting target and what it accepts, before anything is saved or sent to the
+agent; a scheduled renewal records that message on the failed attempt and retries with backoff.
 
 ACM cannot reimport a certificate with another key type or size, and a new ACM certificate would
 have a new ARN that whatever uses the old one (a listener, a distribution, infrastructure code)
@@ -271,7 +284,8 @@ does not follow. So when a certificate deploys to an ACM-backed target (`AWS_ACM
 `AWS_NLB`, `AWS_CLOUDFRONT`, `AWS_API_GW_HTTP`, `AWS_API_GW_REST`), its renewals keep the key type
 and size of the certificate it has (RSA 2048, RSA 3072, RSA 4096, ECDSA P-256, P-384 or P-521),
 and ACM reimports into the same ARN. A key whose size is not recorded is ECDSA P-256 when it is
-recorded as EC and RSA 2048 otherwise, what every certificate got before the setting. A recorded key
+recorded as EC and RSA 2048 otherwise, what every certificate got before the setting. A kept key
+another target of the certificate does not accept is a conflict (above), not a new key. A recorded key
 the agent cannot generate (RSA 1024, Ed25519) is not kept: the certificate gets the key type it would
 get without an ACM target and the reimport fails, so move it to a new ACM certificate by hand. Let's
 Encrypt does not issue P-521 certificates, so a P-521 certificate renewed through ACME fails at the CA
