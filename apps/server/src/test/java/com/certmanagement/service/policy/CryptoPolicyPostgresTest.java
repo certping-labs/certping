@@ -389,7 +389,7 @@ class CryptoPolicyPostgresTest {
     private void iotCert(String commonName, int keySize) {
         long source = jdbc.queryForObject("INSERT INTO iot_device_source (source_xref, organization_id, provider, "
                 + "source_category, connection_profile_ref, display_name, first_advertised_at, last_advertised_at) "
-                + "VALUES ('src_' || md5(random()::text), ?, 'INTUNE', 'ENDPOINT_MANAGEMENT', 'profile', 'Intune', "
+                + "VALUES ('src_' || md5(random()::text), ?, 'INTUNE', 'ENDPOINT_MANAGEMENT', 'profile-' || md5(random()::text), 'Intune', "
                 + "now(), now()) RETURNING id", Long.class, org);
         long enrollment = jdbc.queryForObject("INSERT INTO iot_certificate_enrollment (enrollment_xref, "
                 + "organization_id, device_source_id, endpoint_id, transaction_id, profile_resolution_status, "
