@@ -222,7 +222,7 @@ export function CryptoPolicy() {
       },
       {
         id: "since",
-        size: 150,
+        size: 200,
         header: "Since",
         cell: ({ row }) => (
           <span className="text-sm whitespace-nowrap">
@@ -323,6 +323,7 @@ export function CryptoPolicy() {
         emptyTableMsg="No rules yet. Add a rule, or start from the CNSA 2.0 rules."
         showColumnVisibility={false}
         getRowId={(row) => row.ruleXref}
+        tableElementClassName="min-w-[720px]"
         denseRows
         tableHeaderClassName="[&_th]:h-9 [&_th]:text-[11px] [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wide"
       />
@@ -369,6 +370,7 @@ export function CryptoPolicy() {
           },
         }}
         getRowId={(row) => `${row.ruleXref}:${row.assetType}:${row.assetRef}`}
+        tableElementClassName="min-w-[960px]"
         denseRows
         tableHeaderClassName="[&_th]:h-9 [&_th]:text-[11px] [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wide"
       />
