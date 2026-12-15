@@ -79,7 +79,7 @@ class CbomProjectionServiceTest {
     @BeforeEach
     void setUp() {
         service = new CbomProjectionService(certificateRepository, discoveredCertRepository, iotCertificateRepository,
-                endpointTargets, endpointChecks, new PqcReadinessService(null, null, null), JSON,
+                endpointTargets, endpointChecks, new PqcReadinessService(null, null, null, null), JSON,
                 Clock.fixed(Instant.parse("2026-12-14T10:00:00Z"), ZoneOffset.UTC));
         // Each pass scrolls the rows again, so each call returns a fresh stream.
         lenient().when(certificateRepository.streamCbomRowsByOrganizationId(ORG_ID))

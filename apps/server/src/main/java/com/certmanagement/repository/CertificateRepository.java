@@ -490,11 +490,10 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
     }
 
     /**
-     * One row per distinct set of algorithm columns and key usage among the org's current certs: the newest
-     * issued certificate of each domain lineage, so renewals and reissues do not add to the totals.
+     * One row per distinct set of algorithm columns among the org's current certs: the newest issued
+     * certificate of each domain lineage, so renewals and reissues do not add to the totals.
      */
     interface PqcAlgorithmCount extends PqcAlgorithmColumns {
-        String getKeyUsage();
         long getCount();
     }
 
@@ -503,6 +502,16 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
         String getCertificateXref();
         String getCommonName();
         String getDomain();
+        String[] getSanDomains();
+        String getKeyUsage();
+    }
+
+    /** What the HNDL risk of a current certificate is judged from: its names, key and key usage. */
+    interface PqcHndlRow {
+        String getDomain();
+        String[] getSanDomains();
+        String getPublicKeyAlgorithm();
+        String getPublicKeyAlgorithmOid();
         String getKeyUsage();
     }
 
@@ -523,7 +532,7 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
               m.publicKeyCurve AS curve, m.publicKeyAlgorithmOid AS publicKeyAlgorithmOid,
               m.publicKeyParameterSet AS publicKeyParameterSet, m.curveName AS curveName,
               c.signatureAlgorithm AS signatureAlgorithm, m.signatureAlgorithmOid AS signatureAlgorithmOid,
-              m.signatureHash AS signatureHash, m.keyUsage AS keyUsage, COUNT(c) AS count
+              m.signatureHash AS signatureHash, COUNT(c) AS count
        FROM CertificateEntity c
        JOIN UserDomainCertEntity udc ON udc.id = c.userDomainCertId
        LEFT JOIN CertificateCryptoMetadataEntity m ON m.certificateXref = c.certificateXref
@@ -538,10 +547,10 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
                     AND (n.createdAt > c.createdAt OR (n.createdAt = c.createdAt AND n.id > c.id)))
        GROUP BY c.publicKeyAlgorithm, c.keySize, m.publicKeyCurve, m.publicKeyAlgorithmOid,
               m.publicKeyParameterSet, m.curveName, c.signatureAlgorithm, m.signatureAlgorithmOid,
-              m.signatureHash, m.keyUsage
+              m.signatureHash
        ORDER BY c.publicKeyAlgorithm, c.keySize, m.publicKeyCurve, m.publicKeyAlgorithmOid,
               m.publicKeyParameterSet, m.curveName, c.signatureAlgorithm, m.signatureAlgorithmOid,
-              m.signatureHash, m.keyUsage
+              m.signatureHash
        """)
     List<PqcAlgorithmCount> countPqcAlgorithmsByOrganizationId(@Param("organizationId") Long organizationId);
 
@@ -551,7 +560,7 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
      */
     @Query(value = """
        SELECT c.certificateXref AS certificateXref, m.commonName AS commonName, udc.domain AS domain,
-              c.signatureAlgorithm AS signatureAlgorithm, c.publicKeyAlgorithm AS publicKeyAlgorithm,
+              c.sanDomains AS sanDomains, c.signatureAlgorithm AS signatureAlgorithm, c.publicKeyAlgorithm AS publicKeyAlgorithm,
               c.keySize AS keySize, m.publicKeyCurve AS curve, m.publicKeyAlgorithmOid AS publicKeyAlgorithmOid,
               m.publicKeyParameterSet AS publicKeyParameterSet, m.curveName AS curveName,
               m.signatureAlgorithmOid AS signatureAlgorithmOid, m.signatureHash AS signatureHash,
@@ -591,6 +600,29 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
             @Param("organizationId") Long organizationId,
             @Param("algorithmKeys") Collection<String> algorithmKeys,
             Pageable pageable);
+
+    /**
+     * Scrolls the names, key and key usage of the org's current certificates (as the PQC report counts them)
+     * for the HNDL total. Must be consumed inside a read-only transaction and closed.
+     */
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "500"))
+    @Query("""
+       SELECT udc.domain AS domain, c.sanDomains AS sanDomains, c.publicKeyAlgorithm AS publicKeyAlgorithm,
+              m.publicKeyAlgorithmOid AS publicKeyAlgorithmOid, m.keyUsage AS keyUsage
+       FROM CertificateEntity c
+       JOIN UserDomainCertEntity udc ON udc.id = c.userDomainCertId
+       LEFT JOIN CertificateCryptoMetadataEntity m ON m.certificateXref = c.certificateXref
+       WHERE udc.organizationId = :organizationId
+              AND c.deletedAt IS NULL
+              AND c.status IN ('ACTIVE', 'RENEWING', 'EXPIRED', 'REVOKING', 'REVOKED', 'REVOCATION_FAILED')
+              AND NOT EXISTS (
+                  SELECT 1 FROM CertificateEntity n
+                  WHERE n.userDomainCertId = c.userDomainCertId
+                    AND n.deletedAt IS NULL
+                    AND n.status IN ('ACTIVE', 'RENEWING', 'EXPIRED', 'REVOKING', 'REVOKED', 'REVOCATION_FAILED')
+                    AND (n.createdAt > c.createdAt OR (n.createdAt = c.createdAt AND n.id > c.id)))
+       """)
+    Stream<PqcHndlRow> streamPqcHndlRowsByOrganizationId(@Param("organizationId") Long organizationId);
 
     /** Projection pairing a certificate's serial number with its xref. */
     interface SerialXref {

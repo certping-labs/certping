@@ -19,14 +19,19 @@ import com.certmanagement.repository.CertificateRepository;
 import com.certmanagement.repository.CertificateRepository.PqcAlgorithmColumns;
 import com.certmanagement.repository.CertificateRepository.PqcAlgorithmCount;
 import com.certmanagement.repository.CertificateRepository.PqcCertificateRow;
+import com.certmanagement.repository.CertificateRepository.PqcHndlRow;
 import com.certmanagement.repository.DiscoveredCertRepository;
 import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredAlgorithmColumns;
 import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredAlgorithmCount;
+import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredHndlRow;
 import com.certmanagement.repository.DiscoveredCertRepository.PqcDiscoveredRow;
 import com.certmanagement.service.cbom.InventoryAlgorithms.Assessed;
 import com.certmanagement.service.cbom.InventoryAlgorithms.KeyParts;
+import com.certmanagement.service.cbom.pqc.AlgorithmFamily;
 import com.certmanagement.service.cbom.pqc.CertificateAlgorithms;
 import com.certmanagement.service.cbom.pqc.Classification;
+import com.certmanagement.service.cbom.pqc.HndlAssessor;
+import com.certmanagement.service.cbom.pqc.HndlAssessor.Assessment;
 import com.certmanagement.service.cbom.pqc.QuantumClassifier;
 import com.certmanagement.service.cbom.pqc.TransitionSchedule;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +51,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import java.io.IOException;
 import java.io.Writer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,6 +59,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.LongConsumer;
+import java.util.stream.Stream;
 
 import static com.certmanagement.config.CacheConfig.PQC_SUMMARY;
 
@@ -64,8 +71,8 @@ import static com.certmanagement.config.CacheConfig.PQC_SUMMARY;
  * the final NIST IR 8547 schedule (October 2026): every quantum-vulnerable algorithm is deprecated after 2030
  * and disallowed after 2035; RSA under 2048 bits, DSA and SHA-1 signatures are disallowed already.
  *
- * <p>HNDL (Harvest Now Decrypt Later) risk is derived from the keyUsage extension per
- * CISA Quantum Readiness guidance and OMB M-23-02 inventory requirements.
+ * <p>HNDL (Harvest Now Decrypt Later) risk comes from the endpoint TLS checks of the hosts that serve each
+ * certificate's names ({@link HndlAssessor}): traffic is exposed unless its key exchange is a post-quantum hybrid.
  *
  * References:
  *   NIST IR 8547: https://csrc.nist.gov/pubs/ir/8547/final
@@ -99,6 +106,7 @@ public class PqcReadinessService {
     private final CertificateRepository certificateRepository;
     private final DiscoveredCertRepository discoveredCertRepository;
     private final IotDeviceCertificateRepository iotCertificateRepository;
+    private final HndlEndpoints hndlEndpoints;
     /** The default schedule; an organisation policy can supply another one later. */
     private final QuantumClassifier classifier = new QuantumClassifier(TransitionSchedule.NIST_IR_8547);
     private final RemediationPlanner planner = new RemediationPlanner(classifier.schedule());
@@ -109,21 +117,23 @@ public class PqcReadinessService {
      * inventory changes. The CBOM ({@link CbomProjectionService}) describes exactly these certificates.
      */
     @Cacheable(cacheNames = PQC_SUMMARY, key = "#organizationId")
+    @Transactional(readOnly = true)
     public PqcReadinessReport summary(Long organizationId) {
         Map<QuantumStatus, Long> counters = new EnumMap<>(QuantumStatus.class);
         long[] totals = new long[2];
         Map<String, AlgorithmGroup> groups = new LinkedHashMap<>();
 
         for (PqcAlgorithmCount row : certificateRepository.countPqcAlgorithmsByOrganizationId(organizationId)) {
-            tally(managed(row), row.getKeyUsage(), row.getCount(), counters, totals, groups);
+            tally(managed(row), row.getCount(), counters, totals, groups);
         }
         for (PqcDiscoveredAlgorithmCount row
                 : discoveredCertRepository.countPqcAlgorithmsByOrganizationId(organizationId)) {
-            tally(discovered(row), row.getKeyUsage(), row.getCount(), counters, totals, groups);
+            tally(discovered(row), row.getCount(), counters, totals, groups);
         }
         for (PqcIotAlgorithmCount row : iotCertificateRepository.countPqcAlgorithmsByOrganizationId(organizationId)) {
-            tally(iot(row), row.getKeyUsage(), row.getCount(), counters, totals, groups);
+            tally(iot(row), row.getCount(), counters, totals, groups);
         }
+        totals[1] = highHndlRisk(organizationId);
 
         Summary summary = new Summary((int) totals[0], count(counters, QuantumStatus.PQC_COMPLIANT),
                 count(counters, QuantumStatus.DEPRECATED_2030), count(counters, QuantumStatus.DISALLOWED_2035),
@@ -137,13 +147,12 @@ public class PqcReadinessService {
         return counters.getOrDefault(status, 0L).intValue();
     }
 
-    private void tally(Assessed cert, String keyUsage, long count, Map<QuantumStatus, Long> counters, long[] totals,
+    private void tally(Assessed cert, long count, Map<QuantumStatus, Long> counters, long[] totals,
                        Map<String, AlgorithmGroup> groups) {
         Classification result = classifier.classify(cert.algorithms());
         QuantumStatus status = result.status();
         totals[0] += count;
         counters.merge(status, count, Long::sum);
-        if (resolveHndlRisk(keyUsage) == HndlRisk.HIGH) totals[1] += count;
 
         KeyParts key = cert.display();
         groups.merge(
@@ -151,6 +160,46 @@ public class PqcReadinessService {
                 new AlgorithmGroup(key.algorithm(), key.keySize(), key.curve(),
                         status, result.deprecationYear(), result.disallowedYear(), count),
                 (a, b) -> a.plus(b.certificates()));
+    }
+
+    /**
+     * Current managed and discovered certificates that an endpoint serving one of their names puts at HIGH. IoT
+     * device certificates are not served by endpoint hosts, so they are never HIGH.
+     */
+    private long highHndlRisk(Long organizationId) {
+        HndlAssessor endpoints = hndlEndpoints.forOrganization(organizationId);
+        if (endpoints.isEmpty()) return 0;
+        long high = 0;
+        try (Stream<PqcHndlRow> rows = certificateRepository.streamPqcHndlRowsByOrganizationId(organizationId)) {
+            high += rows.map(row -> hndl(endpoints, row.getDomain(), row.getSanDomains(),
+                            row.getPublicKeyAlgorithmOid(), row.getPublicKeyAlgorithm(), row.getKeyUsage()))
+                    .filter(hndl -> hndl.risk() == HndlRisk.HIGH).count();
+        }
+        try (Stream<PqcDiscoveredHndlRow> rows =
+                     discoveredCertRepository.streamPqcHndlRowsByOrganizationId(organizationId)) {
+            high += rows.map(row -> hndl(endpoints, row.getDomain(), row.getSanDomains(),
+                            row.getPublicKeyAlgorithmOid(),
+                            InventoryAlgorithms.parseDiscoveredKey(row.getKeyAlgorithm()).algorithm(),
+                            row.getKeyUsage()))
+                    .filter(hndl -> hndl.risk() == HndlRisk.HIGH).count();
+        }
+        return high;
+    }
+
+    private Assessment hndl(HndlAssessor endpoints, String domain, String[] sanDomains, String keyOid,
+                            String keyAlgorithm, String keyUsage) {
+        List<String> names = new ArrayList<>();
+        names.add(domain);
+        if (sanDomains != null) names.addAll(Arrays.asList(sanDomains));
+        CertificateAlgorithms key = new CertificateAlgorithms(keyOid, keyAlgorithm, null, null, null, null, null, null);
+        boolean rsa = classifier.publicKey(key).family() == AlgorithmFamily.RSA;
+        return endpoints.assess(names, rsa, keyUsage);
+    }
+
+    private Assessment hndl(HndlAssessor endpoints, String domain, String[] sanDomains,
+                            CertificateAlgorithms algorithms, String keyUsage) {
+        return hndl(endpoints, domain, sanDomains, algorithms.publicKeyAlgorithmOid(),
+                algorithms.publicKeyAlgorithm(), keyUsage);
     }
 
     /** Managed certificates first, then discovered ones, then IoT device certificates, as one paged list. */
@@ -179,10 +228,11 @@ public class PqcReadinessService {
             }
         }
 
+        HndlAssessor endpoints = hndlEndpoints.forOrganization(organizationId);
         Page<CertDetail> managed = algorithmKeys != null && algorithmKeys.isEmpty()
                 ? Page.empty(pageable)
                 : certificateRepository.findPqcRowsByOrganizationId(organizationId, algorithmKeys, pageable)
-                        .map(this::toDetail);
+                        .map(row -> toDetail(row, endpoints));
         List<String> discoveredFilter = discoveredKeys;
         long discoveredTotal = discoveredKeys != null && discoveredKeys.isEmpty()
                 ? 0 : discoveredCertRepository.countPqcRowsByOrganizationId(organizationId, discoveredKeys);
@@ -196,7 +246,8 @@ public class PqcReadinessService {
         if (missing > 0 && discoveredTotal > 0 && pageable.getOffset() + content.size() < before + discoveredTotal) {
             long start = Math.max(0, pageable.getOffset() - before);
             content.addAll(tail(start, missing, page -> discoveredCertRepository.findPqcRowsByOrganizationId(
-                    organizationId, discoveredFilter, page.withSort(DISCOVERED_ORDER)), this::toDetail));
+                    organizationId, discoveredFilter, page.withSort(DISCOVERED_ORDER)),
+                    row -> toDetail(row, endpoints)));
         }
         before += discoveredTotal;
         missing = pageable.getPageSize() - content.size();
@@ -271,28 +322,33 @@ public class PqcReadinessService {
         log.debug("Cleared PQC summary cache after certificate inventory change");
     }
 
-    private CertDetail toDetail(PqcCertificateRow row) {
-        return detail(row.getCertificateXref(), resolveDisplayName(row), row.getSignatureAlgorithm(),
-                managed(row), row.getKeyUsage(), SOURCE_MANAGED);
+    private CertDetail toDetail(PqcCertificateRow row, HndlAssessor endpoints) {
+        Assessed cert = managed(row);
+        return detail(row.getCertificateXref(), resolveDisplayName(row), row.getSignatureAlgorithm(), cert,
+                hndl(endpoints, row.getDomain(), row.getSanDomains(), cert.algorithms(), row.getKeyUsage()),
+                SOURCE_MANAGED);
     }
 
-    private CertDetail toDetail(PqcDiscoveredRow row) {
+    private CertDetail toDetail(PqcDiscoveredRow row, HndlAssessor endpoints) {
         String name = row.getDomain() != null ? row.getDomain() : commonNameOf(row.getSubjectDn());
+        Assessed cert = discovered(row);
         return detail(row.getResourceId(), name != null ? name : row.getResourceId(), row.getSignatureAlgorithm(),
-                discovered(row), row.getKeyUsage(), SOURCE_DISCOVERED);
+                cert, hndl(endpoints, row.getDomain(), row.getSanDomains(), cert.algorithms(), row.getKeyUsage()),
+                SOURCE_DISCOVERED);
     }
 
+    /** A device certificate is not served by an endpoint host, so no endpoint check rates it. */
     private CertDetail toDetail(PqcIotRow row) {
         String name = row.getCommonName() != null ? row.getCommonName() : commonNameOf(row.getSubjectDn());
         return detail(row.getCertificateXref(), name != null ? name : row.getCertificateXref(),
-                row.getSignatureAlgorithm(), iot(row), row.getKeyUsage(), SOURCE_IOT);
+                row.getSignatureAlgorithm(), iot(row), HndlAssessor.DEVICE, SOURCE_IOT);
     }
 
     private CertDetail detail(String reference, String name, String signatureAlgorithm, Assessed cert,
-                              String keyUsage, String source) {
+                              Assessment hndl, String source) {
         Classification result = classifier.classify(cert.algorithms());
-        HndlRisk hndlRisk = resolveHndlRisk(keyUsage);
-        RemediationPlanner.Plan plan = planner.plan(result, hndlRisk);
+        HndlRisk hndlRisk = hndl.risk();
+        RemediationPlanner.Plan plan = planner.plan(result, hndl);
         KeyParts key = cert.display();
         return new CertDetail(
                 reference,
@@ -381,28 +437,6 @@ public class PqcReadinessService {
      */
     public QuantumStatus classify(String publicKeyAlgorithm, Integer keySize, String curve) {
         return classifier.classify(CertificateAlgorithms.keyOnly(publicKeyAlgorithm, keySize, curve)).status();
-    }
-
-    /**
-     * Determines HNDL risk from the keyUsage extension.
-     *
-     * Per CISA / OMB M-23-02: cryptographic systems must report their service type:
-     * (a) creation and exchange of encryption keys, (b) encrypted connections,
-     * or (c) creation and validation of digital signatures.
-     *
-     * Key-exchange certs (keyEncipherment, keyAgreement) are vulnerable to
-     * Harvest Now Decrypt Later attacks today, regardless of deprecation timeline.
-     */
-    public HndlRisk resolveHndlRisk(String keyUsage) {
-        // No usage recorded, or an empty list (an IoT certificate without the extension, which X.509 leaves
-        // unrestricted): unknown, not signature-only.
-        if (keyUsage == null || keyUsage.replaceAll("[\\[\\]\\s]", "").isEmpty()) return HndlRisk.UNKNOWN;
-        String ku = keyUsage.toUpperCase();
-        if (ku.contains("KEYENCIPHERMENT") || ku.contains("KEY_ENCIPHERMENT")
-                || ku.contains("KEYAGREEMENT") || ku.contains("KEY_AGREEMENT")) {
-            return HndlRisk.HIGH;
-        }
-        return HndlRisk.LOW;
     }
 
     private String resolveDisplayName(PqcCertificateRow row) {
