@@ -144,13 +144,30 @@ class CertIssuanceServiceTest {
         stubDnsCredential(DNS_XREF);
         stubUdcLookup();
         when(persistenceService.persistIssuance(any(), any(), any(), any(), any())).thenReturn(buildCert("PENDING"));
-        when(issuanceKeyTypeResolver.resolve(org.mockito.ArgumentMatchers.eq(ORGANIZATION_ID), org.mockito.ArgumentMatchers.any())).thenReturn(IssuanceKeyType.RSA_3072);
+        when(issuanceKeyTypeResolver.resolve(eq(ORGANIZATION_ID), any(), any())).thenReturn(IssuanceKeyType.RSA_3072);
 
         service.issue(ORGANIZATION_ID, issuanceRequest());
 
         ArgumentCaptor<CertIssuanceCommand> command = ArgumentCaptor.forClass(CertIssuanceCommand.class);
         verify(publisher).publishIssuance(command.capture());
         assertThat(command.getValue().getKeyType()).isEqualTo(IssuanceKeyType.RSA_3072);
+    }
+
+    @Test
+    void issue_resolvesTheKeyTypeForTheRequestedTargetsAndAConflictSavesAndSendsNothing() {
+        stubDnsCredential(DNS_XREF);
+        stubUdcLookup();
+        when(credentialService.getByXref(ORGANIZATION_ID, DEPLOY_XREF))
+                .thenReturn(buildCredential("DEPLOYMENT", "AZURE_AFD", "kv-path-deploy"));
+        when(issuanceKeyTypeResolver.resolve(eq(ORGANIZATION_ID), any(), eq(List.of(DEPLOY_XREF))))
+                .thenThrow(new com.certmanagement.exception.KeyTypeConflictException("conflict"));
+        CertIssuanceRequest req = issuanceRequest();
+        req.setDeploymentTargets(List.of(DEPLOY_XREF));
+
+        assertThatThrownBy(() -> service.issue(ORGANIZATION_ID, req))
+                .isInstanceOf(com.certmanagement.exception.KeyTypeConflictException.class);
+        verify(persistenceService, never()).persistIssuance(any(), any(), any(), any(), any());
+        verify(publisher, never()).publishIssuance(any());
     }
 
     @Test
@@ -707,6 +724,26 @@ class CertIssuanceServiceTest {
 
         verify(persistenceService).persistRenewal(eq(activeCert), any(), any(), eq(List.of(DEPLOY_XREF)),
                 eq("ACTIVE"), any(), any());
+    }
+
+    @Test
+    void renew_resolvesTheKeyTypeForTheReplacementTargetsBeforeAnythingIsSaved() {
+        CertificateEntity activeCert = buildCert("ACTIVE");
+        stubCertLookup(activeCert);
+        stubScheduleAndCredConfig();
+        stubUdcById();
+        stubDnsCredential(DNS_XREF);
+        when(credentialService.getByXref(ORGANIZATION_ID, DEPLOY_XREF))
+                .thenReturn(buildCredential("DEPLOYMENT", "AZURE_AFD", "kv-deploy"));
+        when(issuanceKeyTypeResolver.resolve(eq(ORGANIZATION_ID), any(), eq(List.of(DEPLOY_XREF))))
+                .thenThrow(new com.certmanagement.exception.KeyTypeConflictException("conflict"));
+        CertRenewalRequest req = new CertRenewalRequest();
+        req.setDeploymentTargets(List.of(DEPLOY_XREF));
+
+        assertThatThrownBy(() -> service.renew(ORGANIZATION_ID, CERT_XREF, req))
+                .isInstanceOf(com.certmanagement.exception.KeyTypeConflictException.class);
+        verify(persistenceService, never()).persistRenewal(any(), any(), any(), any(), any(), any(), any());
+        verify(publisher, never()).publishRenewal(any());
     }
 
     @Test

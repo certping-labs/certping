@@ -15,6 +15,7 @@ import com.certmanagement.entity.UserDomainCertEntity;
 import com.certmanagement.enums.CertEventType;
 import com.certmanagement.enums.CertificateStatus;
 import com.certmanagement.enums.EventSource;
+import com.certmanagement.enums.IssuanceKeyType;
 import com.certmanagement.enums.RenewalStatus;
 import com.certmanagement.messaging.CertAgentPublisher;
 import com.certmanagement.messaging.PublishOutcome;
@@ -29,6 +30,7 @@ import com.certmanagement.service.FeatureFlagService;
 import com.certmanagement.service.IssuanceKeyTypeResolver;
 import com.certmanagement.service.OrgTypeResolver;
 import com.certmanagement.service.audit.CertificateAuditRecorder;
+import com.certmanagement.exception.KeyTypeConflictException;
 import com.certmanagement.exception.MissingDnsCredentialConfigurationException;
 import com.certmanagement.exception.ResourceNotFoundException;
 import com.certmanagement.service.cert.AbandonedRenewalCleanup;
@@ -267,6 +269,18 @@ public class RenewalTriggerService implements DrainableCron {
             return;
         }
 
+        // A key type every deployment target accepts, before anything is written. A conflict stays until the
+        // targets change, so it retries with backoff without a draft, a RENEWING flip or a "renewal started" audit.
+        IssuanceKeyType keyType;
+        try {
+            keyType = issuanceKeyTypeResolver.resolve(organizationId, cert.getUserDomainCertId());
+        } catch (KeyTypeConflictException e) {
+            log.warn("[RenewalTriggerService] No key type fits every target of xref={}: {}", certXref, e.getMessage());
+            scheduleFailedRetry(schedule);
+            certificateAudit.renewalFailed(cert, triggerFailureReason(e), null);
+            return;
+        }
+
         String previousStatus = cert.getStatus();
         try {
             // 1. Build and persist the renewed draft.
@@ -335,8 +349,7 @@ public class RenewalTriggerService implements DrainableCron {
             CertRenewalCommand command = renewalDraftHelper.buildRenewalCommand(
                     cert, renewedDraft, schedule, primaryDomain, organizationId,
                     orgTypeResolver.resolve(organizationId),
-                    requestId, correlationId, primaryDnsCred, sanEntries,
-                    issuanceKeyTypeResolver.resolve(organizationId, cert.getUserDomainCertId()));
+                    requestId, correlationId, primaryDnsCred, sanEntries, keyType);
             publishing = true;
             publisher.publishRenewal(command);
 
@@ -479,10 +492,13 @@ public class RenewalTriggerService implements DrainableCron {
     }
 
     /**
-     * The reason a failed trigger is recorded with, by the failure's type only (never its message): a DNS credential
-     * missing from the configuration, or the trigger failing otherwise.
+     * The reason a failed trigger is recorded with, by the failure's type only (never its message): no key type every
+     * deployment target accepts, a DNS credential missing from the configuration, or the trigger failing otherwise.
      */
     static AuditReason triggerFailureReason(Exception failure) {
+        if (failure instanceof KeyTypeConflictException) {
+            return AuditReason.of("KEY_TYPE_CONFLICT");
+        }
         if (failure instanceof MissingDnsCredentialConfigurationException
                 || failure instanceof ResourceNotFoundException) {
             return AuditReason.of("DNS_CREDENTIAL_MISSING");

@@ -79,6 +79,9 @@ class RenewalTriggerServiceTest {
     private static final Long   CONFIG_ID = 2L;
     private static final String XREF      = "cert-abc123";
 
+    private final com.certmanagement.service.IssuanceKeyTypeResolver issuanceKeyTypeResolver =
+            org.mockito.Mockito.mock(com.certmanagement.service.IssuanceKeyTypeResolver.class);
+
     /** Captured when canonicalSanCert() is built so the lenient UDC mock can return its domain. */
     private Long canonicalUdcId;
 
@@ -101,7 +104,7 @@ class RenewalTriggerServiceTest {
                 featureFlagResolver,
                 new AbandonedRenewalCleanup(certificateRepository, renewalScheduleRepository),
                 certPingDnsKeys,
-                org.mockito.Mockito.mock(com.certmanagement.service.IssuanceKeyTypeResolver.class));
+                issuanceKeyTypeResolver);
         lenient().when(orgTypeResolver.resolve(any(Long.class))).thenReturn("B2B");
         // Default all CA flags to enabled so existing tests aren't affected. Lenient because
         // tests that exit early (empty queue, cert not found) never reach featureFlagService.
@@ -277,6 +280,31 @@ class RenewalTriggerServiceTest {
 
         assertThat(schedule.getLastRenewalStatus()).isEqualTo("FAILED");
         assertThat(schedule.getNextAttemptAt()).isNull();
+        verify(publisher, never()).publishRenewal(any());
+    }
+
+    @Test
+    void tryProcessOneEligible_aKeyTypeConflict_retriesWithoutADraftOrRenewingFlip() {
+        RenewalScheduleEntity schedule = schedule();
+        CertificateEntity cert = cert("ACTIVE");
+
+        when(renewalScheduleRepository.claimOneEligible(any(), any())).thenReturn(Optional.of(schedule));
+        when(certificateRepository.findByCertificateXref(XREF)).thenReturn(Optional.of(cert));
+        when(certificateStatusValidator.isEligibleForScheduledRenewal(cert, XREF)).thenReturn(true);
+        when(issuanceKeyTypeResolver.resolve(any(), any()))
+                .thenThrow(new com.certmanagement.exception.KeyTypeConflictException("conflict"));
+
+        boolean processed = service.tryProcessOneEligible();
+
+        assertThat(processed).isTrue();
+        assertThat(schedule.getLastRenewalStatus()).isEqualTo("FAILED");
+        assertThat(schedule.getNextAttemptAt()).as("retries once the targets change").isNotNull();
+        verify(certificateRepository, never()).save(any());
+        verify(certificateRepository, never()).updateStatus(any(), any());
+        verify(certEventRepository, never()).save(any());
+        verify(certificateAudit, never()).autoRenewalStarted(any(), any());
+        verify(certificateAudit).renewalFailed(eq(cert),
+                eq(com.certmanagement.audit.AuditReason.of("KEY_TYPE_CONFLICT")), any());
         verify(publisher, never()).publishRenewal(any());
     }
 
