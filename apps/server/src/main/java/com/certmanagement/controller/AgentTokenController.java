@@ -49,7 +49,7 @@ import static com.certmanagement.security.Permissions.ROLE_SUPER_ADMIN;
 public class AgentTokenController {
 
     /** Agent image tag when the server does not know its own release version. */
-    static final String FALLBACK_AGENT_VERSION = "0.0.1-beta";
+    static final String FALLBACK_AGENT_VERSION = "0.1.0-beta.1";
     static final String AGENT_IMAGE = "ghcr.io/certping-labs/certping-agent";
     private static final Pattern RELEASE_TAG = Pattern.compile("[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?");
 
@@ -66,7 +66,7 @@ public class AgentTokenController {
 
     /**
      * The release this server runs, which is the agent image to start beside it: certping.version
-     * (CERTPING_VERSION, set by the release image), then the jar's build-info, then 0.0.1-beta. Values
+     * (CERTPING_VERSION, set by the release image), then the jar's build-info, then 0.1.0-beta.1. Values
      * that name no published image (dev, latest, a SNAPSHOT) are skipped.
      */
     static String agentVersion(String configuredVersion, BuildProperties build) {

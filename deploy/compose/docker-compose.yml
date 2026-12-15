@@ -81,7 +81,7 @@ services:
   # (never :latest). Builds from source use CERTPING_VERSION=dev:
   #   CERTPING_VERSION=dev docker compose build && CERTPING_VERSION=dev docker compose up -d
   web:
-    image: ${CERTPING_IMAGE_PREFIX:-ghcr.io/certping-labs}/certping-web:${CERTPING_VERSION:-0.0.1-beta}
+    image: ${CERTPING_IMAGE_PREFIX:-ghcr.io/certping-labs}/certping-web:${CERTPING_VERSION:-0.1.0-beta.1}
     build:
       context: ../../apps/web
       args:
@@ -106,16 +106,16 @@ services:
 
   server:
     <<: *java
-    image: ${CERTPING_IMAGE_PREFIX:-ghcr.io/certping-labs}/certping-server:${CERTPING_VERSION:-0.0.1-beta}
+    image: ${CERTPING_IMAGE_PREFIX:-ghcr.io/certping-labs}/certping-server:${CERTPING_VERSION:-0.1.0-beta.1}
     build:
       context: ../../apps/server
       args:
-        CERTPING_VERSION: ${CERTPING_VERSION:-0.0.1-beta}
+        CERTPING_VERSION: ${CERTPING_VERSION:-0.1.0-beta.1}
     env_file: .env
     environment:
       <<: *java-env
       # The release this server runs: the agent image tag shown in the "Add agent" command.
-      CERTPING_VERSION: ${CERTPING_VERSION:-0.0.1-beta}
+      CERTPING_VERSION: ${CERTPING_VERSION:-0.1.0-beta.1}
       DB_URL: jdbc:postgresql://postgres:5432/certping
       # Server connection pool. 40 covers a burst of agent results plus the API and jobs; with the
       # notifier's 10 it stays well under PostgreSQL's default max_connections of 100.
@@ -150,7 +150,7 @@ services:
 
   notifier:
     <<: *java
-    image: ${CERTPING_IMAGE_PREFIX:-ghcr.io/certping-labs}/certping-notifier:${CERTPING_VERSION:-0.0.1-beta}
+    image: ${CERTPING_IMAGE_PREFIX:-ghcr.io/certping-labs}/certping-notifier:${CERTPING_VERSION:-0.1.0-beta.1}
     build:
       context: ../../apps/notifier
     env_file: .env
@@ -176,7 +176,7 @@ services:
   # Add agent on the Agents card.
   agent:
     <<: *java
-    image: ${CERTPING_IMAGE_PREFIX:-ghcr.io/certping-labs}/certping-agent:${CERTPING_VERSION:-0.0.1-beta}
+    image: ${CERTPING_IMAGE_PREFIX:-ghcr.io/certping-labs}/certping-agent:${CERTPING_VERSION:-0.1.0-beta.1}
     build:
       context: ../../apps/agent
     environment:

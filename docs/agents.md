@@ -25,7 +25,7 @@ for the test).
 ### How agents share work
 
 All agents of one organization take jobs from the same queue, and any of them may take any job.
-In 0.0.1-beta there is no way to send a job to a particular agent. So:
+In 0.1.0-beta.1 there is no way to send a job to a particular agent. So:
 
 - Give every agent in an organization the same reach: the same networks, the same secret store
   and the same credentials.
@@ -116,7 +116,7 @@ docker run -d --name certping-agent --restart unless-stopped \
   -e AGENT_SECRET_STORE_PROVIDER=AWS_SECRETS_MANAGER \
   -e AWS_REGION=eu-west-1 \
   -e AWS_SM_AUTH_MODE=DEFAULT \
-  ghcr.io/certping-labs/certping-agent:0.0.1-beta
+  ghcr.io/certping-labs/certping-agent:0.1.0-beta.1
 docker logs -f certping-agent
 ```
 
@@ -142,7 +142,7 @@ kubectl create namespace certping-agent
 kubectl -n certping-agent create secret generic certping-agent-token \
   --from-literal=token=cpa_...
 helm install edge oci://ghcr.io/certping-labs/charts/certping-agent \
-  --version 0.0.1-beta -n certping-agent \
+  --version 0.1.0-beta.1 -n certping-agent \
   --set serverUrl=https://certping.example.com \
   -f my-agent-values.yaml
 ```

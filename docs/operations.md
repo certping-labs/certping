@@ -100,7 +100,7 @@ and start the same image version you backed up:
 docker volume create certping-restored
 docker run --rm -i -v certping-restored:/data busybox tar xzf - -C /data < certping.tgz
 docker run -d --name certping -p 80:80 -p 443:443 -v certping-restored:/var/lib/certping \
-  -e CERTPING_URL=https://certping.example.com ghcr.io/certping-labs/certping:0.0.1-beta
+  -e CERTPING_URL=https://certping.example.com ghcr.io/certping-labs/certping:0.1.0-beta.1
 ```
 
 ### Back up the all-in-one without stopping it
@@ -321,7 +321,7 @@ credential) are not retried; temporary ones are retried on their own
 | Every page fails; the API answers `403` with `PASSWORD_CHANGE_REQUIRED` | The account must change its password first: Organization & Access, Your account. |
 | `429 Too Many Requests` with code `RATE_LIMITED` on sign-in | More than 20 attempts from one address in 5 minutes. Wait for `Retry-After`. If many users hit it together, the server sees the proxy's address instead of theirs; see [Rate limits](#rate-limits). |
 | "The account is locked after too many failed attempts" | 5 failed sign-ins lock the account for 15 minutes. |
-| Lost admin password | All-in-one: `docker exec certping certping-admin reset-password admin` prints a reset link valid for one hour. Compose and Helm: use **Reset it by email** under the login form, which needs email configured. There is no reset helper for those kits in 0.0.1-beta. |
+| Lost admin password | All-in-one: `docker exec certping certping-admin reset-password admin` prints a reset link valid for one hour. Compose and Helm: use **Reset it by email** under the login form, which needs email configured. There is no reset helper for those kits in 0.1.0-beta.1. |
 
 ### If issuance fails with a DNS or ACME error
 

@@ -41,7 +41,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version tag, e.g. v0.0.1-beta or v0.1.0-rc.1 (SemVer with a leading v)"
+        description: "Version tag, e.g. v0.1.0-beta.1 or v0.1.0-rc.1 (SemVer with a leading v)"
         required: true
         type: string
       publish_images:
@@ -91,7 +91,7 @@ jobs:
             echo "::error::Run releases from main (this run is on $GITHUB_REF)"; exit 1
           fi
           if ! printf '%s' "$VERSION" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)(\.[1-9][0-9]*)?)?$'; then
-            echo "::error::Version must look like v0.1.0, v0.0.1-beta or v0.1.0-rc.1"; exit 1
+            echo "::error::Version must look like v0.1.0, v0.1.0-beta.1 or v0.1.0-rc.1"; exit 1
           fi
           if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
             echo "::error::Tag $VERSION already exists. Published tags are never moved or reused."; exit 1

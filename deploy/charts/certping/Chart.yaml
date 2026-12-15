@@ -7,8 +7,8 @@ description: >-
   CertPing certificate lifecycle management for an existing Kubernetes cluster: web, server,
   notifier and an optional bundled agent. Agents in other networks use the certping-agent chart.
 type: application
-version: 0.0.1-beta
-appVersion: "0.0.1-beta"
+version: 0.1.0-beta.1
+appVersion: "0.1.0-beta.1"
 home: https://github.com/certping-labs/certping
 maintainers:
   - name: Chennarao Vemula

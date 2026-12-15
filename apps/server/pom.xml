@@ -16,7 +16,7 @@
 
     <groupId>com.certmanagement</groupId>
     <artifactId>certping-cert-manager</artifactId>
-    <version>0.0.1-beta</version>
+    <version>0.1.0-beta.1</version>
     <name>certping-cert-manager</name>
     <licenses>
         <license>

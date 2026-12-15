@@ -15,7 +15,7 @@ docker run -d --name certping \
   -p 80:80 -p 443:443 \
   -v certping:/var/lib/certping \
   -e CERTPING_URL=http://localhost \
-  ghcr.io/certping-labs/certping:0.0.1-beta
+  ghcr.io/certping-labs/certping:0.1.0-beta.1
 docker exec certping certping-admin
 ```
 

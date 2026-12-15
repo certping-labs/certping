@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Configuration;
 public class OpenApiConfig {
 
     @Bean
-    public OpenAPI customOpenAPI(@Value("${CERTPING_VERSION:0.0.1-beta}") String version) {
+    public OpenAPI customOpenAPI(@Value("${CERTPING_VERSION:0.1.0-beta.1}") String version) {
         return new OpenAPI()
             .info(new Info()
                 .title("CertPing API")
