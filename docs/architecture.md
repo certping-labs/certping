@@ -260,7 +260,7 @@ Not every deployment target takes both keys:
 | --- | --- | --- |
 | Azure Front Door | Not accepted: a certificate with an Azure Front Door target is issued with RSA 3072, and the agent refuses an ECDSA one | Yes |
 | Google Cloud ALB, API Gateway, Cloud CDN and proxy NLB on a global proxy without a certificate map (global Compute SSL certificate) | Yes | Not accepted: the agent refuses it before calling Google Cloud. Use a regional proxy, a certificate map, or ECDSA P-256 |
-| AWS ACM, ELB, CloudFront, API Gateway | New certificates only: a renewal keeps the key it has | New certificates only: a renewal keeps the key it has |
+| AWS ACM, ELB, CloudFront, API Gateway | A domain's first certificate; renewals and reissues keep its key | A domain's first certificate; renewals and reissues keep its key |
 | Every other target | Yes | Yes |
 
 ACM cannot reimport a certificate with another key type or size, and a new ACM certificate would
@@ -268,9 +268,9 @@ have a new ARN that whatever uses the old one (a listener, a distribution, infra
 does not follow. So when a certificate deploys to an ACM-backed target (`AWS_ACM`, `AWS_ALB`,
 `AWS_NLB`, `AWS_CLOUDFRONT`, `AWS_API_GW_HTTP`, `AWS_API_GW_REST`), its renewals keep the key type
 and size of the certificate it has (RSA 2048, RSA 3072, RSA 4096, ECDSA P-256 or P-384; RSA 2048
-when it is not recorded), and ACM reimports into the same ARN. Issuing the same domain again keeps the key too, since it
-deploys to the same ARN. The organization's key type applies to a domain's first certificate;
-moving an ACM-deployed domain to another key type is not automated.
+when it is not recorded), and ACM reimports into the same ARN. Issuing the same domain again keeps the key too, since
+it deploys to the same ARN. The organization's key type applies to a domain's first
+certificate; moving an ACM-deployed domain to another key type is not automated.
 
 ### Where keys are staged and stored
 
