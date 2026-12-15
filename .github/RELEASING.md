@@ -8,13 +8,13 @@ Semantic Versioning with a leading `v`:
 | Version | Meaning |
 | --- | --- |
 | `v0.1.0-alpha.1`, `-alpha.2`, ... | Early previews. Anything can change. |
-| `v0.1.0-beta.1`, `v0.1.0-beta.1`, `-rc.1` | Public beta or release candidate, being tested. |
+| `v0.0.1-beta`, `v0.1.0-beta.1`, `-rc.1` | Public beta or release candidate, being tested. |
 | `v0.1.0` | First usable, documented release. |
 | `v0.x.y` patch | Compatible fixes. |
 | `v0.(x+1).0` minor | New features. During 0.x a minor may break things; release notes must say so. |
 | `v1.0.0` | Only once the API and configuration contract is declared stable. |
 
-The first public release is `v0.1.0-beta.1`, a public beta. Published tags are
+The first public release is `v0.0.1-beta`, a public beta. Published tags are
 never moved, deleted or reused. During 0.x no release is described as
 production ready; that waits for `v1.0.0` and a declared stable API and
 configuration contract.

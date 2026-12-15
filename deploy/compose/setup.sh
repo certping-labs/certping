@@ -37,7 +37,7 @@ if [[ "${1:-}" == "--upgrade" ]]; then
   }
   # Make sure the file ends with a newline before appending.
   [[ -z "$(tail -c 1 "$out")" ]] || echo >> "$out"
-  # Valkey (the Redis-compatible store) requires a password since 0.1.0-beta.1.
+  # Valkey (the Redis-compatible store) requires a password since 0.0.1-beta.
   add_key REDIS_PASSWORD "$(token 40)"
   add_key MAIL_STARTTLS true
   add_key MAIL_SMTP_AUTH true
