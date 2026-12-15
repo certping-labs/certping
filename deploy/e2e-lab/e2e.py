@@ -189,7 +189,14 @@ def cert_status(cert):
 
 
 def secret_serial():
-    raw = kubectl("-n", NAMESPACE, "get", "secret", SECRET_NAME, "-o", "jsonpath={.data.tls\\.crt}")
+    # The certificate can turn active a moment before the agent writes the secret, so a missing
+    # secret is "not yet" for wait_for, not a failure.
+    try:
+        raw = kubectl("-n", NAMESPACE, "get", "secret", SECRET_NAME, "-o", "jsonpath={.data.tls\\.crt}")
+    except RuntimeError as e:
+        if "NotFound" in str(e):
+            return None
+        raise
     return serial_of_pem(base64.b64decode(raw).decode()) if raw else None
 
 
