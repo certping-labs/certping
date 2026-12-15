@@ -61,24 +61,27 @@ class SslRenewalServiceTest {
 
     @Test
     void renew_letsEncrypt_routesToLeService() {
-        when(leService.issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+        when(leService.issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(RESULT);
 
         IssuanceResult result = service.renew(buildMsg(CaProvider.LETS_ENCRYPT));
 
-        verify(leService).issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), anyString(), any(), any(), any(), eq(false), any());
+        verify(leService).issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), anyString(), any(), any(), any(), eq(false), any(), any());
         verifyNoInteractions(digicertService, globalSignService);
         assertThat(result.certSecretHandle()).isEqualTo(RESULT.certSecretHandle());
     }
 
     @Test
     void renew_digicert_routesToDigiCertService() {
-        when(digicertService.issue(anyString(), anyString(), any(), any(), any(), anyString(), any(), any(), any()))
+        when(digicertService.issue(anyString(), anyString(), any(), any(), any(), anyString(), any(), any(), any(), any()))
                 .thenReturn(RESULT);
 
-        service.renew(buildMsg(CaProvider.DIGICERT));
+        CertRenewalMessage msg = buildMsg(CaProvider.DIGICERT);
+        msg.setKeyType("RSA_3072");
+        service.renew(msg);
 
-        verify(digicertService).issue(anyString(), anyString(), any(), any(), any(), anyString(), any(), any(), any());
+        verify(digicertService).issue(anyString(), anyString(), any(), any(), any(), anyString(), any(), any(), any(),
+                eq(IssuanceKeyType.RSA_3072));
         verifyNoInteractions(leService, globalSignService);
     }
 
@@ -93,13 +96,13 @@ class SslRenewalServiceTest {
         sanEntry.setPatterns(List.of("*.example.com", "example.com"));
         msg.setSanDomainEntries(List.of(sanEntry));
 
-        when(leService.issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+        when(leService.issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(RESULT);
 
         service.renew(msg);
 
         ArgumentCaptor<Map<String, DnsProvider>> mapCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(leService).issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), mapCaptor.capture(), any(), any(), any(), any(), eq(false), any());
+        verify(leService).issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), mapCaptor.capture(), any(), any(), any(), any(), eq(false), any(), any());
         assertThat(mapCaptor.getValue()).containsKeys("*.example.com", "example.com");
         verify(credentialAccessService).readSecret("https://kv.vault.azure.net/secrets/san-cred");
         verify(dnsProviderFactory, times(2)).create(anyString(), anyString());
@@ -110,7 +113,7 @@ class SslRenewalServiceTest {
         CertRenewalMessage msg = buildMsg(CaProvider.LETS_ENCRYPT);
         msg.setSanDomainEntries(List.of());
 
-        when(leService.issue(anyString(), anyString(), anyString(), eq(false), eq(List.of()), any(), eq(Map.of()), any(), any(), any(), any(), anyBoolean(), any()))
+        when(leService.issue(anyString(), anyString(), anyString(), eq(false), eq(List.of()), any(), eq(Map.of()), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(RESULT);
 
         IssuanceResult result = service.renew(msg);
@@ -121,12 +124,12 @@ class SslRenewalServiceTest {
 
     @Test
     void renew_globalsign_routesToGlobalSignService() {
-        when(globalSignService.issue(anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+        when(globalSignService.issue(anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(RESULT);
 
         service.renew(buildMsg(CaProvider.GLOBALSIGN));
 
-        verify(globalSignService).issue(anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), eq(false), any());
+        verify(globalSignService).issue(anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), eq(false), any(), any());
         verifyNoInteractions(leService, digicertService);
     }
 
@@ -134,13 +137,13 @@ class SslRenewalServiceTest {
     void renew_letsEncrypt_withPreviousCertSecretHandle_passesAlong() {
         CertRenewalMessage msg = buildMsg(CaProvider.LETS_ENCRYPT);
         msg.setPreviousCertSecretHandle("https://kv.vault.azure.net/secrets/prev");
-        when(leService.issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+        when(leService.issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(RESULT);
 
         service.renew(msg);
 
         verify(leService).issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(),
-                anyString(), any(), any(), eq("https://kv.vault.azure.net/secrets/prev"), eq(false), any());
+                anyString(), any(), any(), eq("https://kv.vault.azure.net/secrets/prev"), eq(false), any(), any());
     }
 
     @Test
@@ -151,7 +154,7 @@ class SslRenewalServiceTest {
         e.setDnsCredentialHandle("https://kv.vault.azure.net/secrets/x");
         e.setPatterns(null);
         msg.setSanDomainEntries(List.of(e));
-        when(leService.issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+        when(leService.issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(RESULT);
 
         service.renew(msg);
@@ -166,13 +169,13 @@ class SslRenewalServiceTest {
         e.setDnsCredentialHandle("https://kv.vault.azure.net/secrets/x");
         e.setPatterns(java.util.Arrays.asList(null, "", "  ", "good.example.com"));
         msg.setSanDomainEntries(List.of(e));
-        when(leService.issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+        when(leService.issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(RESULT);
 
         service.renew(msg);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, DnsProvider>> mapCap = ArgumentCaptor.forClass(Map.class);
-        verify(leService).issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), mapCap.capture(), any(), any(), any(), any(), eq(false), any());
+        verify(leService).issue(anyString(), anyString(), anyString(), anyBoolean(), any(), any(), mapCap.capture(), any(), any(), any(), any(), eq(false), any(), any());
         assertThat(mapCap.getValue()).containsOnlyKeys("good.example.com");
     }
 
@@ -181,7 +184,7 @@ class SslRenewalServiceTest {
         CertRenewalMessage msg = buildMsg(CaProvider.LETS_ENCRYPT);
         msg.setSanDomainEntries(null);
 
-        when(leService.issue(anyString(), anyString(), anyString(), eq(false), eq(List.of()), any(), eq(Map.of()), any(), any(), any(), any(), anyBoolean(), any()))
+        when(leService.issue(anyString(), anyString(), anyString(), eq(false), eq(List.of()), any(), eq(Map.of()), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(RESULT);
 
         service.renew(msg);

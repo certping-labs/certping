@@ -165,7 +165,7 @@ public enum AuditEventType {
             s -> "Could not create the organization"),
     // The organization's name is never stored (it is rendered live): a rename is kept by field name only.
     ORGANIZATION_UPDATED("organization.updated", CUSTOMER, ORGANIZATION, "UPDATE", ResourceType.ORGANIZATION, null,
-            Allowed.NONE.changes("domain", "active").personal("name"),
+            Allowed.NONE.changes("domain", "active", "issuanceKeyType").personal("name"),
             s -> "Changed the organization's settings",
             s -> "Could not change the organization's settings"),
     ORGANIZATION_DELETED("organization.deleted", CUSTOMER, ORGANIZATION, "DELETE", ResourceType.ORGANIZATION, null,

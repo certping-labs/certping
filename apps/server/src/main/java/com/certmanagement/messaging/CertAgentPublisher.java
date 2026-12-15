@@ -11,6 +11,7 @@ import com.certmanagement.dto.cert.IssueManualRequest;
 import com.certmanagement.entity.CertManualIssuanceStateEntity;
 import com.certmanagement.entity.CertificateEntity;
 import com.certmanagement.enums.CaProvider;
+import com.certmanagement.enums.IssuanceKeyType;
 import com.certmanagement.iot.messaging.DeviceIdentitySyncCommand;
 import com.certmanagement.iot.messaging.IotDeviceSyncCommand;
 import com.certmanagement.iot.revocation.IotCertificateRevocationCommand;
@@ -215,15 +216,8 @@ public class CertAgentPublisher {
 
     public void publishManualDnsValidate(CertificateEntity cert,
                                          String orgType,
-                                         CertManualIssuanceStateEntity state) {
-        publishManualDnsValidate(cert, orgType, state,
-                MdcIds.requestId(),
-                MdcIds.correlationId());
-    }
-
-    public void publishManualDnsValidate(CertificateEntity cert,
-                                         String orgType,
                                          CertManualIssuanceStateEntity state,
+                                         IssuanceKeyType keyType,
                                          String requestId,
                                          String correlationId) {
         List<CertManualValidateCommand.TxtRecord> txtRecords;
@@ -264,6 +258,7 @@ public class CertAgentPublisher {
                 .certSecretHandle(cert.getCertSecretHandle())
                 .sanDomainEntries(cmdSanEntries.isEmpty() ? null : cmdSanEntries)
                 .txtRecords(txtRecords)
+                .keyType(keyType)
                 .build();
 
         String messageId = sendToInbound(command, "CERT_MANUAL_DNS_VALIDATE",

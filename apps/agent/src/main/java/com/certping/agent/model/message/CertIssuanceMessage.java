@@ -51,6 +51,8 @@ public class CertIssuanceMessage {
     private String requestedAt;
     /** Optional CA-specific options. */
     private Map<String, String> caOptions;
+    /** Key for the new certificate, e.g. ECDSA_P256 or RSA_3072. Absent from older servers: the agent default. */
+    private String keyType;
 
     /**
      * Non-null when the cert must be issued using a CDN-provided CSR instead of a

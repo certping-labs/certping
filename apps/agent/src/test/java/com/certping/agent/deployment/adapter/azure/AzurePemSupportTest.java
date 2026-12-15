@@ -3,11 +3,17 @@
 
 package com.certping.agent.deployment.adapter.azure;
 
+import com.certping.agent.ssl.CsrKeyPairService;
+import com.certping.agent.ssl.IssuanceKeyType;
 import org.junit.jupiter.api.Test;
 import org.shredzone.acme4j.util.KeyPairUtils;
 
+import java.io.StringReader;
 import java.io.StringWriter;
+import java.security.KeyFactory;
 import java.security.KeyPair;
+import java.security.interfaces.ECPrivateKey;
+import java.security.spec.PKCS8EncodedKeySpec;
 import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,9 +32,24 @@ class AzurePemSupportTest {
     }
 
     @Test
-    void toPkcs8_unknownHeader_returnsAsIs() {
+    void toPkcs8_malformedEcKey_returnsAsIs() {
         String unknown = "-----BEGIN EC PRIVATE KEY-----\nMHcCAQEE==\n-----END EC PRIVATE KEY-----";
         assertThat(AzurePemSupport.toPkcs8(unknown)).isSameAs(unknown);
+    }
+
+    @Test
+    void toPkcs8_realEcKey_convertsToPkcs8() throws Exception {
+        String keyPem = new CsrKeyPairService()
+                .generateCsrAndKeyPair("example.com", null, IssuanceKeyType.ECDSA_P256).privateKeyPem();
+        KeyPair kp = KeyPairUtils.readKeyPair(new StringReader(keyPem));
+
+        String result = AzurePemSupport.toPkcs8(keyPem);
+
+        String b64 = result.replace("-----BEGIN PRIVATE KEY-----", "").replace("-----END PRIVATE KEY-----", "")
+                .replaceAll("\\s", "");
+        ECPrivateKey parsed = (ECPrivateKey) KeyFactory.getInstance("EC")
+                .generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(b64)));
+        assertThat(parsed.getS()).isEqualTo(((ECPrivateKey) kp.getPrivate()).getS());
     }
 
     @Test

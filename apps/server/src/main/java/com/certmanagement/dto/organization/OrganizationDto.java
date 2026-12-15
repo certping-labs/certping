@@ -3,6 +3,7 @@
 
 package com.certmanagement.dto.organization;
 
+import com.certmanagement.enums.IssuanceKeyType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -54,4 +55,8 @@ public class OrganizationDto {
 
     @Schema(description = "Custom soft-delete retention period in days for this organization. Overrides the global setting when set.", example = "60")
     private Integer softDeleteRetentionDays;
+
+    @Schema(description = "Key type for the organization's new and renewed certificates", example = "ECDSA_P256",
+            defaultValue = "ECDSA_P256")
+    private IssuanceKeyType issuanceKeyType;
 }

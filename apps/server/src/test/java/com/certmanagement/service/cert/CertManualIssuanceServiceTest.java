@@ -71,7 +71,8 @@ class CertManualIssuanceServiceTest {
                 objectMapper,
                 certificateStatusValidator,
                 orgTypeResolver,
-                org.mockito.Mockito.mock(com.certmanagement.service.audit.CertificateAuditRecorder.class));
+                org.mockito.Mockito.mock(com.certmanagement.service.audit.CertificateAuditRecorder.class),
+                org.mockito.Mockito.mock(com.certmanagement.service.IssuanceKeyTypeResolver.class));
         org.mockito.Mockito.lenient().when(orgTypeResolver.resolve(any(Long.class))).thenReturn("B2B");
     }
 
@@ -205,7 +206,7 @@ class CertManualIssuanceServiceTest {
                 eq(CertificateStatusValidator.CertOperation.ISSUE_MANUAL_VALIDATE_DNS)))
                 .thenReturn(true);
         doThrow(new RuntimeException("queue unavailable"))
-                .when(publisher).publishManualDnsValidate(any(CertificateEntity.class), anyString(), any(CertManualIssuanceStateEntity.class), anyString(), nullable(String.class));
+                .when(publisher).publishManualDnsValidate(any(CertificateEntity.class), anyString(), any(CertManualIssuanceStateEntity.class), any(), anyString(), nullable(String.class));
 
         assertThatThrownBy(() -> service.triggerValidation("cert-validate-1", ORGANIZATION_ID))
                 .isInstanceOf(ServiceUnavailableException.class)

@@ -108,6 +108,9 @@ export interface AuthSession {
   isSuperAdmin: boolean;
 }
 
+/** The key the agent generates for an organization's new and renewed certificates. */
+export type IssuanceKeyType = "ECDSA_P256" | "RSA_3072";
+
 export interface Organization {
   id: number;
   name: string;
@@ -116,6 +119,7 @@ export interface Organization {
   active?: boolean;
   agentHeartbeatCadenceMinutes?: number;
   softDeleteRetentionDays?: number;
+  issuanceKeyType?: IssuanceKeyType;
   oidcEnabled?: boolean;
   createdAt?: string;
   updatedAt?: string;

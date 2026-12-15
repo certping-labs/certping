@@ -3,6 +3,7 @@
 
 package com.certmanagement.dto.organization;
 
+import com.certmanagement.enums.IssuanceKeyType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Pattern;
 import lombok.*;
@@ -27,4 +28,7 @@ public class UpdateOrganizationRequest {
 
     @Schema(description = "Whether the organization is active", example = "true")
     private Boolean active;
+
+    @Schema(description = "Key type for the organization's new and renewed certificates", example = "RSA_3072")
+    private IssuanceKeyType issuanceKeyType;
 }

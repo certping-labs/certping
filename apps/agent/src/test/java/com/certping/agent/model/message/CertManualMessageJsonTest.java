@@ -68,6 +68,7 @@ class CertManualMessageJsonTest {
                   "acmeAccountHandle": "https://kv/secrets/acct",
                   "acmeOrderUrl": "https://acme.test/order/1",
                   "certSecretHandle": "https://kv/secrets/cert",
+                  "keyType": "ECDSA_P256",
                   "txtRecords": [
                     { "recordName": "_acme-challenge.example.com", "recordValue": "token" }
                   ]
@@ -78,6 +79,7 @@ class CertManualMessageJsonTest {
         assertThat(msg.getTxtRecords()).hasSize(1);
         assertThat(msg.getTxtRecords().get(0).getRecordName()).contains("_acme-challenge");
         assertThat(msg.getAcmeOrderUrl()).contains("order");
+        assertThat(msg.getKeyType()).isEqualTo("ECDSA_P256");
 
         String out = mapper.writeValueAsString(msg);
         assertThat(out).contains("txtRecords");

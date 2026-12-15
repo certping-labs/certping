@@ -143,7 +143,7 @@ class GlobalSignIssuanceServiceTest {
 
         IssuanceResult result = service.issue(
                 "xref-resume", "example.com", false, List.of(),
-                dnsProvider, Map.of(), null, resume, false, CheckpointRecorder.NONE);
+                dnsProvider, Map.of(), null, resume, false, CheckpointRecorder.NONE, IssuanceKeyType.DEFAULT);
 
         assertThat(result.certSecretHandle())
                 .isEqualTo("https://kv-agent.vault.azure.net/secrets/cert-xref-resume");
@@ -173,20 +173,20 @@ class GlobalSignIssuanceServiceTest {
     }
 
     @Test
-    void resolveCsrPolicy_nullPolicy_returnsRsa2048Defaults() throws Exception {
-        Object result = invokePrivate("resolveCsrPolicy", new Class<?>[]{JsonNode.class}, new Object[]{null});
+    void resolveCsrPolicy_nullPolicy_usesTheOrganizationsKeyType() throws Exception {
+        Object result = resolveCsrPolicy(null, IssuanceKeyType.DEFAULT);
         Method keyType = result.getClass().getDeclaredMethod("keyType");
         Method keySize = result.getClass().getDeclaredMethod("keySize");
         keyType.setAccessible(true); keySize.setAccessible(true);
-        assertThat(keyType.invoke(result)).isEqualTo("RSA");
-        assertThat(keySize.invoke(result)).isEqualTo(2048);
+        assertThat(keyType.invoke(result)).isEqualTo("ECDSA");
+        assertThat(keySize.invoke(result)).isEqualTo(256);
     }
 
     @Test
     void resolveCsrPolicy_rsa4096_picked() throws Exception {
         JsonNode policy = MAPPER.readTree(
                 "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"RSA\",\"allowed_lengths\":[4096]}}");
-        Object result = invokePrivate("resolveCsrPolicy", new Class<?>[]{JsonNode.class}, policy);
+        Object result = resolveCsrPolicy(policy, IssuanceKeyType.DEFAULT);
         Method keyType = result.getClass().getDeclaredMethod("keyType");
         Method keySize = result.getClass().getDeclaredMethod("keySize");
         keyType.setAccessible(true); keySize.setAccessible(true);
@@ -198,7 +198,7 @@ class GlobalSignIssuanceServiceTest {
     void resolveCsrPolicy_ecdsa256_picked() throws Exception {
         JsonNode policy = MAPPER.readTree(
                 "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"ECDSA\",\"allowed_lengths\":[256,384]}}");
-        Object result = invokePrivate("resolveCsrPolicy", new Class<?>[]{JsonNode.class}, policy);
+        Object result = resolveCsrPolicy(policy, IssuanceKeyType.DEFAULT);
         Method keyType = result.getClass().getDeclaredMethod("keyType");
         Method keySize = result.getClass().getDeclaredMethod("keySize");
         keyType.setAccessible(true); keySize.setAccessible(true);
@@ -209,7 +209,7 @@ class GlobalSignIssuanceServiceTest {
     @Test
     void resolveCsrPolicy_unsupportedKeyFormat_throwsPermanent() throws Exception {
         JsonNode policy = MAPPER.readTree("{\"public_key\":{\"key_format\":\"CRMF\"}}");
-        assertThatThrownBy(() -> invokePrivate("resolveCsrPolicy", new Class<?>[]{JsonNode.class}, policy))
+        assertThatThrownBy(() -> resolveCsrPolicy(policy, IssuanceKeyType.DEFAULT))
                 .isInstanceOf(PermanentAgentException.class);
     }
 
@@ -459,7 +459,7 @@ class GlobalSignIssuanceServiceTest {
     void resolveCsrPolicy_ecdsa384_secondPreference() throws Exception {
         JsonNode policy = MAPPER.readTree(
                 "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"ECDSA\",\"allowed_lengths\":[384,521]}}");
-        Object result = invokePrivate("resolveCsrPolicy", new Class<?>[]{JsonNode.class}, policy);
+        Object result = resolveCsrPolicy(policy, IssuanceKeyType.DEFAULT);
         Method keySize = result.getClass().getDeclaredMethod("keySize");
         keySize.setAccessible(true);
         assertThat(keySize.invoke(result)).isEqualTo(384);
@@ -469,7 +469,7 @@ class GlobalSignIssuanceServiceTest {
     void resolveCsrPolicy_ecdsa521_thirdPreference() throws Exception {
         JsonNode policy = MAPPER.readTree(
                 "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"ECDSA\",\"allowed_lengths\":[521]}}");
-        Object result = invokePrivate("resolveCsrPolicy", new Class<?>[]{JsonNode.class}, policy);
+        Object result = resolveCsrPolicy(policy, IssuanceKeyType.DEFAULT);
         Method keySize = result.getClass().getDeclaredMethod("keySize");
         keySize.setAccessible(true);
         assertThat(keySize.invoke(result)).isEqualTo(521);
@@ -479,7 +479,7 @@ class GlobalSignIssuanceServiceTest {
     void resolveCsrPolicy_ecdsaUnknownSize_returnsFirst() throws Exception {
         JsonNode policy = MAPPER.readTree(
                 "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"ECDSA\",\"allowed_lengths\":[123,456]}}");
-        Object result = invokePrivate("resolveCsrPolicy", new Class<?>[]{JsonNode.class}, policy);
+        Object result = resolveCsrPolicy(policy, IssuanceKeyType.DEFAULT);
         Method keySize = result.getClass().getDeclaredMethod("keySize");
         keySize.setAccessible(true);
         assertThat(keySize.invoke(result)).isEqualTo(123);
@@ -489,7 +489,7 @@ class GlobalSignIssuanceServiceTest {
     void resolveCsrPolicy_rsa3072_secondPreference() throws Exception {
         JsonNode policy = MAPPER.readTree(
                 "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"RSA\",\"allowed_lengths\":[3072,4096]}}");
-        Object result = invokePrivate("resolveCsrPolicy", new Class<?>[]{JsonNode.class}, policy);
+        Object result = resolveCsrPolicy(policy, IssuanceKeyType.DEFAULT);
         Method keySize = result.getClass().getDeclaredMethod("keySize");
         keySize.setAccessible(true);
         assertThat(keySize.invoke(result)).isEqualTo(3072);
@@ -499,20 +499,90 @@ class GlobalSignIssuanceServiceTest {
     void resolveCsrPolicy_rsaOddSize_returnsFirst() throws Exception {
         JsonNode policy = MAPPER.readTree(
                 "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"RSA\",\"allowed_lengths\":[1024,5120]}}");
-        Object result = invokePrivate("resolveCsrPolicy", new Class<?>[]{JsonNode.class}, policy);
+        Object result = resolveCsrPolicy(policy, IssuanceKeyType.DEFAULT);
         Method keySize = result.getClass().getDeclaredMethod("keySize");
         keySize.setAccessible(true);
         assertThat(keySize.invoke(result)).isEqualTo(1024);
     }
 
     @Test
-    void resolveCsrPolicy_emptyAllowedLengths_keepsDefault() throws Exception {
+    void resolveCsrPolicy_rsaPolicyWithoutLengths_prefersRsa2048() throws Exception {
         JsonNode policy = MAPPER.readTree(
                 "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"RSA\",\"allowed_lengths\":[]}}");
-        Object result = invokePrivate("resolveCsrPolicy", new Class<?>[]{JsonNode.class}, policy);
+        Object result = resolveCsrPolicy(policy, IssuanceKeyType.DEFAULT);
         Method keySize = result.getClass().getDeclaredMethod("keySize");
         keySize.setAccessible(true);
         assertThat(keySize.invoke(result)).isEqualTo(2048);
+    }
+
+    @Test
+    void resolveCsrPolicy_policyAllowsTheOrganizationsKey_usesIt() throws Exception {
+        JsonNode policy = MAPPER.readTree(
+                "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"RSA\",\"allowed_lengths\":[2048,3072,4096]}}");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.RSA_3072))).isEqualTo("RSA 3072");
+    }
+
+    @Test
+    void resolveCsrPolicy_policyWithoutKeyType_usesTheOrganizationsKey() throws Exception {
+        JsonNode policy = MAPPER.readTree("{\"public_key\":{\"key_format\":\"PKCS10\"}}");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.ECDSA_P256))).isEqualTo("ECDSA 256");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.RSA_3072))).isEqualTo("RSA 3072");
+    }
+
+    @Test
+    void resolveCsrPolicy_blankKeyTypeWithRsaLengths_staysRsaAt2048() throws Exception {
+        JsonNode policy = MAPPER.readTree(
+                "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"\",\"allowed_lengths\":[2048,3072,4096]}}");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.ECDSA_P256))).isEqualTo("RSA 2048");
+    }
+
+    @Test
+    void resolveCsrPolicy_blankKeyTypeWithEcLengths_isEcdsa() throws Exception {
+        JsonNode policy = MAPPER.readTree(
+                "{\"public_key\":{\"key_format\":\"PKCS10\",\"allowed_lengths\":[384,521]}}");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.RSA_3072))).isEqualTo("ECDSA 384");
+    }
+
+    @Test
+    void resolveCsrPolicy_blankKeyTypeWithoutLengths_usesTheOrganizationsKey() throws Exception {
+        JsonNode policy = MAPPER.readTree(
+                "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"\",\"allowed_lengths\":[]}}");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.ECDSA_P256))).isEqualTo("ECDSA 256");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.RSA_3072))).isEqualTo("RSA 3072");
+    }
+
+    @Test
+    void resolveCsrPolicy_rsaOnlyPolicy_overridesAnEcdsaPreference() throws Exception {
+        JsonNode policy = MAPPER.readTree(
+                "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"RSA\",\"allowed_lengths\":[2048,4096]}}");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.ECDSA_P256))).isEqualTo("RSA 2048");
+    }
+
+    @Test
+    void resolveCsrPolicy_rsaPolicyForAnEcdsaOrganization_prefersRsa2048() throws Exception {
+        // Global Google Cloud SSL certificates refuse RSA above 2048, so a forced RSA key stays at 2048.
+        JsonNode policy = MAPPER.readTree(
+                "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"RSA\",\"allowed_lengths\":[3072,4096,2048]}}");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.ECDSA_P256))).isEqualTo("RSA 2048");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.ECDSA_P384))).isEqualTo("RSA 2048");
+    }
+
+    @Test
+    void resolveCsrPolicy_rsaPolicyWithoutTheOrganizationsSize_prefersRsa2048() throws Exception {
+        JsonNode policy = MAPPER.readTree(
+                "{\"public_key\":{\"key_format\":\"PKCS10\",\"key_type\":\"RSA\",\"allowed_lengths\":[4096,2048]}}");
+        assertThat(describe(resolveCsrPolicy(policy, IssuanceKeyType.RSA_3072))).isEqualTo("RSA 2048");
+    }
+
+    private Object resolveCsrPolicy(JsonNode policy, IssuanceKeyType preferred) throws Exception {
+        return invokePrivate("resolveCsrPolicy", new Class<?>[]{JsonNode.class, IssuanceKeyType.class}, policy, preferred);
+    }
+
+    private static String describe(Object csrPolicy) throws Exception {
+        Method keyType = csrPolicy.getClass().getDeclaredMethod("keyType");
+        Method keySize = csrPolicy.getClass().getDeclaredMethod("keySize");
+        keyType.setAccessible(true); keySize.setAccessible(true);
+        return keyType.invoke(csrPolicy) + " " + keySize.invoke(csrPolicy);
     }
 
     // ── normalizeClaimTokenForDnsTxt: null arg ───────────────────────────────
@@ -549,7 +619,7 @@ class GlobalSignIssuanceServiceTest {
 
         IssuanceResult result = service.issue(
                 "xref-new", "example.com", false, List.of(),
-                dnsProvider, Map.of(), 30, null, false, CheckpointRecorder.NONE);
+                dnsProvider, Map.of(), 30, null, false, CheckpointRecorder.NONE, IssuanceKeyType.DEFAULT);
 
         assertThat(result.certSecretHandle())
                 .isEqualTo("https://kv-agent.vault.azure.net/secrets/cert-new-xref");
@@ -580,7 +650,7 @@ class GlobalSignIssuanceServiceTest {
         CheckpointRecorder recorder = mock(CheckpointRecorder.class);
         IssuanceResult result = service.issue(
                 "xref-new", "example.com", false, List.of(),
-                dnsProvider, Map.of(), 30, null, false, recorder);
+                dnsProvider, Map.of(), 30, null, false, recorder, IssuanceKeyType.DEFAULT);
 
         assertThat(result.certSecretHandle())
                 .isEqualTo("https://kv-agent.vault.azure.net/secrets/cert-new-xref");
@@ -618,7 +688,7 @@ class GlobalSignIssuanceServiceTest {
     void issue_emptyDomain_throwsIllegalArg() {
         // DnsValidationDomainService rejects an empty primary domain.
         assertThatThrownBy(() -> service.issue("xref", "", false, List.of(),
-                dnsProvider, Map.of(), null, null, false, CheckpointRecorder.NONE))
+                dnsProvider, Map.of(), null, null, false, CheckpointRecorder.NONE, IssuanceKeyType.DEFAULT))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

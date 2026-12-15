@@ -176,8 +176,8 @@ These are not integrations, but their test status is listed here so all of it is
 | Scheduled renewal and redeployment | End to end |
 | First admin sign-in, forced password change, `certping-admin` password recovery | End to end |
 | Audit log with export, local sign-in with TOTP, one OpenID Connect provider | Unit and integration tests; also tested by hand from the UI in the lab (November 2026), with Dex as the OpenID Connect provider |
-| PQC readiness report and CycloneDX CBOM export. It classifies algorithms; it does not issue post-quantum certificates | Unit tests; also tested by hand from the UI in the lab (November 2026) |
-| PQC readiness endpoint TLS checks (TLS 1.3 only, X25519MLKEM768, certificate key, `pqc-score-v1`) | Unit and integration tests against local TLS servers; live against cloudflare.com (accepts X25519MLKEM768) and github.com (refuses it) on the agent's Java 25 runtime (December 2026); SecP256r1MLKEM768 and SecP384r1MLKEM1024 live against OpenSSL 3.5 `s_server` on the same runtime |
+| PQC readiness report and CycloneDX CBOM export. It classifies algorithms; it does not issue post-quantum certificates | Unit tests; also tested by hand from the UI in the lab (November 2026). The per-certificate actions and deadlines and the CSV export: unit and controller tests |
+| PQC readiness endpoint TLS checks (TLS versions, X25519MLKEM768 and the SecP ML-KEM hybrids, certificate chain and key, `pqc-score-v1`) | Unit and integration tests against local TLS servers; live against cloudflare.com (accepts X25519MLKEM768) and github.com (refuses it) on the agent's Java 25 runtime (December 2026); SecP256r1MLKEM768 and SecP384r1MLKEM1024 live against OpenSSL 3.5 `s_server` on the same runtime |
 
 ## Machine identity (experimental)
 
@@ -457,6 +457,9 @@ secret resource that points at the Key Vault secret with "latest version", and s
 the TLS settings of the selected custom domains. It finds each custom domain by host name, so the
 domain must already exist on the profile.
 
+Front Door does not accept ECDSA certificates, so a certificate with an `AZURE_AFD` target is issued
+with RSA 3072 whatever the organization's key type, and the agent refuses to deploy an ECDSA one.
+
 The deployment identity needs:
 
 | Scope | Permission | Built-in role |
@@ -502,6 +505,11 @@ All AWS targets import certificates into ACM. Grant:
 ```text
 acm:ImportCertificate
 ```
+
+ACM cannot reimport a certificate with another key type or size, so a renewal of a certificate
+deployed to an AWS target keeps the key type and size it has, whatever the organization's key type,
+and ACM reimports it into the same ARN. Issuing the same domain again keeps the key too. A
+domain's first certificate gets the organization's key type.
 
 Some targets also clean up an old certificate:
 
@@ -577,8 +585,12 @@ covers this; a custom role with only those certificate and map entry operations 
 
 These three share one implementation. The agent creates and deletes Compute SSL certificates, not
 Certificate Manager certificates, and reads and updates the configured target HTTPS proxy. For a
-regional proxy it creates the certificate in the proxy's region. Use a custom role in the target
-project; the built-in Compute roles grant far more than this. For a global proxy:
+regional proxy it creates the certificate in the proxy's region. A global Compute SSL certificate
+cannot hold an RSA key larger than 2048 bits, so the agent refuses one (the RSA 3072 organization key
+type, a larger key kept from an earlier certificate, RSA 3072 forced by an Azure Front Door target on
+the same domain, or a GlobalSign policy that allows only larger RSA keys) on a global proxy without a
+certificate map; use ECDSA P-256, a regional proxy or a certificate map. Use a custom role in the
+target project; the built-in Compute roles grant far more than this. For a global proxy:
 
 ```text
 compute.sslCertificates.create
@@ -626,8 +638,9 @@ certificatemanager.operations.get
 #### `GCP_PROXY_NLB`
 
 The agent creates and deletes Compute SSL certificates and reads and updates the configured target
-SSL proxy. Only global target SSL proxies are supported, so set `location` to `global`. Use a custom
-role in the target project with:
+SSL proxy. Only global target SSL proxies are supported, so set `location` to `global`. Without a
+certificate map it does not take an RSA key larger than 2048 bits (see above). Use a custom role in the target
+project with:
 
 ```text
 compute.sslCertificates.create

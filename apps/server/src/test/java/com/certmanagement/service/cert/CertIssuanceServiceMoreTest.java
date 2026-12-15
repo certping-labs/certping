@@ -80,7 +80,8 @@ class CertIssuanceServiceMoreTest {
                 certDeploymentConfigRepository, udcRepository, credentialService,
                 domainCredConfigService, persistenceService, publisher, certificateStatusValidator,
                 deploymentExecutionService, kubernetesDeploymentConfigResolver, certDeploymentConfigService,
-                renewalDraftHelper, featureFlagService, orgTypeResolver);
+                renewalDraftHelper, featureFlagService, orgTypeResolver,
+                mock(com.certmanagement.service.IssuanceKeyTypeResolver.class));
     }
 
     private static CertificateRepository.CertificateXrefStatus xrefStatus(String xref, String status) {

@@ -1,9 +1,10 @@
 # Agents
 
-An agent does CertPing's outside work: ACME and CA orders, DNS records, deployments and
-discovery scans. It generates the private keys and keeps them in its secret store. It connects to
-the server's agent gateway over outbound HTTPS and opens no port that anything connects to, unless
-you turn on its SCEP endpoint for devices ([The SCEP endpoint](integrations.md#the-scep-endpoint)).
+An agent does CertPing's outside work: ACME and CA orders, DNS records, deployments, discovery
+scans and the PQC readiness endpoint TLS checks. It generates the private keys and keeps them in
+its secret store. It connects to the server's agent gateway over outbound HTTPS and opens no port
+that anything connects to, unless you turn on its SCEP endpoint for devices
+([The SCEP endpoint](integrations.md#the-scep-endpoint)).
 
 Every install kit runs one bundled agent next to the server. This page is about running more.
 
@@ -224,6 +225,7 @@ needs:
 | The authoritative nameservers of each domain | 53 | The agent checks that the TXT record is visible on every nameserver of the zone before the CA validates. |
 | Cloud and target APIs: AWS, Azure, Google, Kubernetes API servers (often 6443), Akamai, F5 | varies | Deployment and discovery. |
 | Your secret store's endpoint | 443 | Keys and credentials. |
+| Hosts on the PQC readiness **Endpoints** tab | 443, or the port added | Endpoint TLS checks ([Endpoint TLS checks](architecture.md#endpoint-tls-checks)). A host the agent cannot reach shows as **Unreachable**. |
 
 `HTTPS_PROXY` (or `https_proxy`) is honoured for the connection to the CertPing server. Calls to
 CAs, DNS providers and cloud APIs do not read that variable. Proxy support for those depends on

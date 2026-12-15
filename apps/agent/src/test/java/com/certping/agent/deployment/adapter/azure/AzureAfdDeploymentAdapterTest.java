@@ -1120,4 +1120,24 @@ class AzureAfdDeploymentAdapterTest {
                 -----END CERTIFICATE-----"""
         );
     }
+
+    @Test
+    void rejectEllipticCurve_refusesEcLeafAndAcceptsRsa() throws Exception {
+        java.security.KeyPairGenerator gen = java.security.KeyPairGenerator.getInstance("EC");
+        gen.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"));
+        KeyPair ec = gen.generateKeyPair();
+        X500Principal subject = new X500Principal("CN=afd-ec.example.com");
+        X509Certificate cert = new JcaX509CertificateConverter().getCertificate(new JcaX509v3CertificateBuilder(
+                subject, BigInteger.ONE, new Date(), new Date(System.currentTimeMillis() + 86_400_000L),
+                subject, ec.getPublic()).build(new JcaContentSignerBuilder("SHA256withECDSA").build(ec.getPrivate())));
+        String ecPem = "-----BEGIN CERTIFICATE-----\n" + Base64.getMimeEncoder().encodeToString(cert.getEncoded())
+                + "\n-----END CERTIFICATE-----\n";
+
+        assertThatThrownBy(() -> AzureAfdDeploymentAdapter.rejectEllipticCurve(
+                new CertificateBundle("KEY", ecPem, "", ecPem)))
+                .isInstanceOf(PermanentAgentException.class)
+                .hasMessageContaining("elliptic curve");
+        AzureAfdDeploymentAdapter.rejectEllipticCurve(realBundle());
+        AzureAfdDeploymentAdapter.rejectEllipticCurve(new CertificateBundle("KEY", "LEAF", "", "LEAF"));
+    }
 }

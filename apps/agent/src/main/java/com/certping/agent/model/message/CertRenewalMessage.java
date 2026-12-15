@@ -56,6 +56,8 @@ public class CertRenewalMessage {
     private String requestedAt;
     /** Optional CA-specific options. */
     private Map<String, String> caOptions;
+    /** Key for the new certificate, e.g. ECDSA_P256 or RSA_3072. Absent from older servers: the agent default. */
+    private String keyType;
 
     /**
      * Transient resume hint populated by the listener from message {@code Checkpoint.*} application

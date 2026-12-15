@@ -10,6 +10,7 @@ import javax.naming.ldap.LdapName;
 import javax.naming.ldap.Rdn;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.PublicKey;
 import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
@@ -52,6 +53,15 @@ public final class CertificateIdentityUtils {
             return cn.map(CertificateIdentityUtils::normaliseDomain);
         } catch (Exception e) {
             log.warn("Failed to extract primary domain from PEM: {}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /** The leaf certificate's public key, or empty when the PEM cannot be read. */
+    public static Optional<PublicKey> leafPublicKey(String leafPem) {
+        try {
+            return Optional.of(parseLeafCertificate(leafPem).getPublicKey());
+        } catch (Exception e) {
             return Optional.empty();
         }
     }

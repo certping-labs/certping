@@ -92,12 +92,39 @@ class LetsEncryptAcmeServiceTest {
     }
 
     private void givenValidCsr() {
-        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any()))
+        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any(), any()))
                 .thenReturn(new CsrKeyPairService.CsrKeyPairResult(
                         new byte[]{1, 2, 3},
                         "-----BEGIN CERTIFICATE REQUEST-----\nMIICVD==\n-----END CERTIFICATE REQUEST-----",
                         "-----BEGIN PRIVATE KEY-----\nMIIEvg==\n-----END PRIVATE KEY-----"
                 ));
+    }
+
+    //  key type
+
+    @Test
+    void issue_generatesTheKeyTypeTheMessageAsksFor() throws Exception {
+        givenValidAccount();
+        givenValidCsr();
+        when(secretStore.create(anyString(), anyString())).thenThrow(new IllegalStateException("stop after CSR"));
+
+        assertThatThrownBy(() -> service.issue("organization-1", "xref-1", "example.com", false, List.of(),
+                dnsProvider, Map.of(), null, null, null, null, false, CheckpointRecorder.NONE,
+                IssuanceKeyType.RSA_3072)).hasMessage("stop after CSR");
+
+        verify(csrKeyPairService).generateCsrAndKeyPair(eq("example.com"), any(), eq(IssuanceKeyType.RSA_3072));
+    }
+
+    @Test
+    void issue_withoutAKeyType_generatesEcdsaP256() throws Exception {
+        givenValidAccount();
+        givenValidCsr();
+        when(secretStore.create(anyString(), anyString())).thenThrow(new IllegalStateException("stop after CSR"));
+
+        assertThatThrownBy(() -> service.issue("organization-1", "xref-1", "example.com", false, List.of(),
+                dnsProvider, Map.of(), null, null)).hasMessage("stop after CSR");
+
+        verify(csrKeyPairService).generateCsrAndKeyPair(eq("example.com"), any(), eq(IssuanceKeyType.ECDSA_P256));
     }
 
     //  success path via mocked ACME Session 
@@ -1027,7 +1054,7 @@ class LetsEncryptAcmeServiceTest {
                     dnsProvider, Map.of(),
                     "https://kv-agent.vault.azure.net/secrets/acme-acct-organization-1",
                     null, null,
-                    "https://kv-agent.vault.azure.net/secrets/prev-xref", false, CheckpointRecorder.NONE);
+                    "https://kv-agent.vault.azure.net/secrets/prev-xref", false, CheckpointRecorder.NONE, IssuanceKeyType.DEFAULT);
             assertThat(r).isNotNull();
             verify(mockOrderBuilder, never()).replaces(any(X509Certificate.class));
         }
@@ -1077,7 +1104,7 @@ class LetsEncryptAcmeServiceTest {
                     dnsProvider, Map.of(),
                     "https://kv-agent.vault.azure.net/secrets/acme-acct-organization-1",
                     null, null,
-                    "https://kv-agent.vault.azure.net/secrets/prev-xref", false, recorder);
+                    "https://kv-agent.vault.azure.net/secrets/prev-xref", false, recorder, IssuanceKeyType.DEFAULT);
             assertThat(r).isNotNull();
             verify(recorder).recordAnswered(argThat(created ->
                     created.step() == com.certping.agent.exception.IssuanceCheckpoint.Step.ORDER_CREATED
@@ -1119,13 +1146,13 @@ class LetsEncryptAcmeServiceTest {
                 dnsPropagationVerifier, new com.certping.agent.ssl.dns.DnsValidationDomainService());
         assertThatThrownBy(() -> manual.completeValidation(
                 "organization-1", "xref-1", "example.com", false, false, List.of(),
-                null, "acct-path", List.of()))
+                null, "acct-path", List.of(), IssuanceKeyType.DEFAULT))
                 .isInstanceOf(PermanentAgentException.class)
                 .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                         .isEqualTo("ACME_ORDER_URL_MISSING"));
         assertThatThrownBy(() -> manual.completeValidation(
                 "organization-1", "xref-1", "example.com", false, false, List.of(),
-                "  ", "acct-path", List.of()))
+                "  ", "acct-path", List.of(), IssuanceKeyType.DEFAULT))
                 .isInstanceOf(PermanentAgentException.class);
     }
 
@@ -1136,7 +1163,7 @@ class LetsEncryptAcmeServiceTest {
                 dnsPropagationVerifier, new com.certping.agent.ssl.dns.DnsValidationDomainService());
         assertThatThrownBy(() -> manual.completeValidation(
                 "organization-1", "xref-1", "example.com", false, false, List.of(),
-                "https://example.com/order/1", null, List.of()))
+                "https://example.com/order/1", null, List.of(), IssuanceKeyType.DEFAULT))
                 .isInstanceOf(PermanentAgentException.class)
                 .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                         .isEqualTo("ACME_ACCOUNT_PATH_MISSING"));
@@ -1338,7 +1365,7 @@ class LetsEncryptAcmeServiceTest {
                     "organization-1", "xref-1", "example.com", false, false, List.of(),
                     orderUrl.toString(),
                     "https://kv-agent.vault.azure.net/secrets/acme-acct-organization-1",
-                    List.of());
+                    List.of(), IssuanceKeyType.DEFAULT);
             assertThat(r).isNotNull();
             assertThat(r.certSecretHandle()).isEqualTo("kv-cert-path");
         }
@@ -1371,7 +1398,7 @@ class LetsEncryptAcmeServiceTest {
                     "organization-1", "xref-1", "example.com", false, false, List.of(),
                     orderUrl.toString(),
                     "https://kv-agent.vault.azure.net/secrets/acme-acct-organization-1",
-                    List.of()))
+                    List.of(), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(PermanentAgentException.class)
                     .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                             .isEqualTo("ACME_CHALLENGE_FAILED"));
@@ -1401,7 +1428,7 @@ class LetsEncryptAcmeServiceTest {
                     "organization-1", "xref-1", "example.com", false, false, List.of(),
                     orderUrl.toString(),
                     "https://kv-agent.vault.azure.net/secrets/acme-acct-organization-1",
-                    List.of()))
+                    List.of(), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(PermanentAgentException.class)
                     .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                             .isEqualTo("ACME_NO_DNS_CHALLENGE"));
@@ -1450,7 +1477,7 @@ class LetsEncryptAcmeServiceTest {
                     "organization-1", "xref-1", "example.com", false, false, List.of(),
                     orderUrl.toString(),
                     "https://kv-agent.vault.azure.net/secrets/acme-acct-organization-1",
-                    java.util.Arrays.asList(hint, badHint, null));
+                    java.util.Arrays.asList(hint, badHint, null), IssuanceKeyType.DEFAULT);
             assertThat(r).isNotNull();
         }
     }
@@ -1488,7 +1515,7 @@ class LetsEncryptAcmeServiceTest {
                     "organization-1", "xref-1", "example.com", false, false, List.of(),
                     orderUrl.toString(),
                     "https://kv-agent.vault.azure.net/secrets/acme-acct-organization-1",
-                    List.of()))
+                    List.of(), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(PermanentAgentException.class)
                     .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                             .isEqualTo("ACME_ORDER_TIMEOUT"));
@@ -1512,7 +1539,7 @@ class LetsEncryptAcmeServiceTest {
                     "organization-1", "xref-1", "example.com", false, false, List.of(),
                     orderUrl.toString(),
                     "https://kv-agent.vault.azure.net/secrets/acme-acct-organization-1",
-                    List.of()))
+                    List.of(), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(PermanentAgentException.class)
                     .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                             .isEqualTo("ACME_MANUAL_VALIDATE_FAILED"));
@@ -1547,7 +1574,7 @@ class LetsEncryptAcmeServiceTest {
         // Invalid URL string should throw MalformedURLException → caught → permanent
         assertThatThrownBy(() -> manual.completeValidation(
                 "organization-1", "xref-1", "example.com", false, false, List.of(),
-                "not-a-url://??", "acct-path", List.of()))
+                "not-a-url://??", "acct-path", List.of(), IssuanceKeyType.DEFAULT))
                 .isInstanceOf(PermanentAgentException.class);
     }
 
@@ -1582,7 +1609,7 @@ class LetsEncryptAcmeServiceTest {
     @Test
     void issue_csrGenerationFails_propagatesException() throws Exception {
         givenValidAccount();
-        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any()))
+        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any(), any()))
                 .thenThrow(new PermanentAgentException("CSR_GENERATION_FAILED", "key gen error"));
 
         assertThatThrownBy(() -> service.issue(
@@ -1785,7 +1812,7 @@ class LetsEncryptAcmeServiceTest {
     @Test
     void issue_wildcardAndCoveredSan_usesIdenticalIdentifiersForOrderAndCsr() throws Exception {
         givenValidAccount();
-        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any()))
+        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any(), any()))
                 .thenReturn(new CsrKeyPairService.CsrKeyPairResult(
                         new byte[]{1, 2, 3},
                         "-----BEGIN CERTIFICATE REQUEST-----\nMIICVD==\n-----END CERTIFICATE REQUEST-----",
@@ -1832,7 +1859,7 @@ class LetsEncryptAcmeServiceTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> csrSansCaptor = ArgumentCaptor.forClass(List.class);
-        verify(csrKeyPairService).generateCsrAndKeyPair(eq("*.example.com"), csrSansCaptor.capture());
+        verify(csrKeyPairService).generateCsrAndKeyPair(eq("*.example.com"), csrSansCaptor.capture(), any());
 
         assertThat(orderDomainsCaptor.getValue()).containsExactly("*.example.com", "example.com");
         assertThat(csrSansCaptor.getValue()).containsExactly("example.com");
@@ -1841,7 +1868,7 @@ class LetsEncryptAcmeServiceTest {
     @Test
     void issue_nonWildcardPrimaryWithMixedSan_usesExpectedIdentifiersForOrderAndCsr() throws Exception {
         givenValidAccount();
-        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any()))
+        when(csrKeyPairService.generateCsrAndKeyPair(anyString(), any(), any()))
                 .thenReturn(new CsrKeyPairService.CsrKeyPairResult(
                         new byte[]{1, 2, 3},
                         "-----BEGIN CERTIFICATE REQUEST-----\nMIICVD==\n-----END CERTIFICATE REQUEST-----",
@@ -1888,7 +1915,7 @@ class LetsEncryptAcmeServiceTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> csrSansCaptor = ArgumentCaptor.forClass(List.class);
-        verify(csrKeyPairService).generateCsrAndKeyPair(eq("xyz.com"), csrSansCaptor.capture());
+        verify(csrKeyPairService).generateCsrAndKeyPair(eq("xyz.com"), csrSansCaptor.capture(), any());
 
         assertThat(orderDomainsCaptor.getValue()).containsExactly("xyz.com", "*.xyz.com", "xyz.xom");
         assertThat(csrSansCaptor.getValue()).containsExactly("*.xyz.com", "xyz.xom");
@@ -1997,7 +2024,7 @@ class LetsEncryptAcmeServiceTest {
                     "organization-1", "xref-1", "example.com", false, false, List.of(),
                     orderUrl.toString(),
                     "https://kv-agent.vault.azure.net/secrets/acme-acct-organization-1",
-                    List.of()))
+                    List.of(), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(TransientAgentException.class)
                     .satisfies(e -> assertThat(((TransientAgentException) e).getErrorCode())
                             .isEqualTo("ACME_NETWORK_ERROR"));
@@ -2035,7 +2062,7 @@ class LetsEncryptAcmeServiceTest {
                     "organization-1", "xref-1", "example.com", false, false, List.of(),
                     orderUrl.toString(),
                     "https://kv-agent.vault.azure.net/secrets/acme-acct-organization-1",
-                    List.of()))
+                    List.of(), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(RetryableAgentException.class)
                     .satisfies(e -> assertThat(((RetryableAgentException) e).getErrorCode())
                             .isEqualTo("ACME_RATE_LIMITED"));
@@ -2072,7 +2099,7 @@ class LetsEncryptAcmeServiceTest {
                     "organization-1", "xref-1", "example.com", false, false, List.of(),
                     orderUrl.toString(),
                     "https://kv-agent.vault.azure.net/secrets/acme-acct-organization-1",
-                    List.of()))
+                    List.of(), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(PermanentAgentException.class)
                     .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                             .isEqualTo("ACME_MANUAL_VALIDATE_FAILED"));
@@ -2114,7 +2141,7 @@ class LetsEncryptAcmeServiceTest {
                     "organization-1", "xref-1", "example.com", false, false, List.of(),
                     orderUrl.toString(),
                     "https://kv-agent.vault.azure.net/secrets/acme-acct-organization-1",
-                    List.of()))
+                    List.of(), IssuanceKeyType.DEFAULT))
                     .isInstanceOf(RetryableAgentException.class)
                     .satisfies(e -> assertThat(((RetryableAgentException) e).getErrorCode())
                             .isEqualTo("ACME_RATE_LIMITED"));
@@ -2159,7 +2186,7 @@ class LetsEncryptAcmeServiceTest {
                     "organization-1", "xref-1", "example.com", false, false, List.of(),
                     orderUrl.toString(),
                     "https://kv-agent.vault.azure.net/secrets/acme-acct-organization-1",
-                    List.of());
+                    List.of(), IssuanceKeyType.DEFAULT);
             assertThat(r).isNotNull();
             verify(mockAuth).waitForCompletion(any(Duration.class));
         }
@@ -2205,11 +2232,11 @@ class LetsEncryptAcmeServiceTest {
                     "organization-1", "xref-1", "example.com", false, true, List.of(entry),
                     orderUrl.toString(),
                     "https://kv-agent.vault.azure.net/secrets/acme-acct-organization-1",
-                    List.of());
+                    List.of(), IssuanceKeyType.DEFAULT);
             assertThat(r).isNotNull();
             // CSR built with primary "example.com" and sans ["api.example.com"]
             verify(csrKeyPairService).generateCsrAndKeyPair(eq("example.com"),
-                    argThat(sans -> sans != null && sans.size() == 1 && sans.contains("api.example.com")));
+                    argThat(sans -> sans != null && sans.size() == 1 && sans.contains("api.example.com")), any());
         }
     }
 
