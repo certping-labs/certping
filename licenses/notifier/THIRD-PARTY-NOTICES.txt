@@ -5285,7 +5285,7 @@ information.
 
 Where upstream publishes the source:
 
-  - Base image: registry.access.redhat.com/ubi9/openjdk-25-runtime:1.24-5.1795165358 (sha256:1db3895f42eecbabea53523a25da537901b7ce599c404e179c5e6e4cdf1cedef)
+  - Base image: registry.access.redhat.com/ubi9/openjdk-25-runtime:1.24-6 (sha256:b753ec2199c2871282009c1c48dfe11f750c2ac1cfe6acb7c98cd7c75d8c5de7)
   - OpenJDK: https://github.com/openjdk/jdk25u (tag jdk-25.0.5.1+2), from which Red Hat builds the
     source RPM java-25-openjdk-25.0.5.1.2-1.1.el9.src.rpm
   - Base image packages: the UBI 9 source repositories,

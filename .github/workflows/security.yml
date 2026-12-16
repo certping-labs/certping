@@ -31,6 +31,10 @@ concurrency:
   group: security-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # Maven Central rate limits shared runners (HTTP 429): keep retrying for about 3 minutes, not 30 seconds.
+  MAVEN_ARGS: -Daether.connector.http.retryHandler.count=8
+
 jobs:
   gitleaks:
     name: Secret scan (gitleaks)

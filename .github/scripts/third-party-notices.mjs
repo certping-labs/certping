@@ -431,8 +431,8 @@ function caddyModules() {
 const BASE_IMAGES = [
   {
     image: 'registry.access.redhat.com/ubi9/openjdk-25-runtime',
-    tag: '1.24-5.1795165358',
-    digest: 'sha256:1db3895f42eecbabea53523a25da537901b7ce599c404e179c5e6e4cdf1cedef',
+    tag: '1.24-6',
+    digest: 'sha256:b753ec2199c2871282009c1c48dfe11f750c2ac1cfe6acb7c98cd7c75d8c5de7',
     dockerfiles: ['apps/server/Dockerfile', 'apps/agent/Dockerfile', 'apps/notifier/Dockerfile'],
   },
   {
@@ -450,7 +450,7 @@ const BASE_IMAGES = [
   {
     image: 'caddy',
     tag: '2.11.9-builder',
-    digest: 'sha256:cda07fe9d82728c7ac44d844306d435e98131423dc7b114f05a8a8ecfff94707',
+    digest: 'sha256:409a9e515de42fb07fda78ac23b0c37f75d6a039858c399cad3de5c1c97eeeeb',
     dockerfiles: ['deploy/all-in-one/Dockerfile'],
   },
   {
@@ -704,12 +704,13 @@ Source code: see section 7.`,
     title: 'Caddy',
     version: '2.11.9',
     licenses: ['Apache-2.0'],
-    where: '/usr/local/bin/caddy (built with xcaddy in the caddy:2.11.9-builder image, golang.org/x/net 0.62.0)',
+    where: '/usr/local/bin/caddy (built with xcaddy in the caddy:2.11.9-builder image, golang.org/x/net 0.64.0, klauspost/compress 1.20.2)',
     body: `Copyright 2015 Matthew Holt and The Caddy Authors. Source: https://github.com/caddyserver/caddy
 (tag v2.11.9). Caddy is a Go program: the binary contains the Go standard library and runtime and
 the Go modules listed in section 2 under "Go modules in /usr/local/bin/caddy", at the versions
-\`caddy build-info\` prints from it (golang.org/x/net replaced by 0.62.0, built with
-\`xcaddy build v2.11.9 --replace golang.org/x/net=golang.org/x/net@v0.62.0\`). Their license,
+\`caddy build-info\` prints from it (golang.org/x/net replaced by 0.64.0 and klauspost/compress by 1.20.2, built with
+\`xcaddy build v2.11.9 --replace golang.org/x/net=golang.org/x/net@v0.64.0
+--replace github.com/klauspost/compress=github.com/klauspost/compress@v1.20.2\`). Their license,
 NOTICE and patent files are in sections 4 and 5 and the license texts in section 6; the source
 code of each module at that version is at the address listed with it.`,
   },
