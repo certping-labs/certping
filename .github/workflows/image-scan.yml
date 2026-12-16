@@ -79,13 +79,13 @@ jobs:
         run: .github/scripts/image-scan.sh --sarif "$IMAGE" sarif "linux/amd64=$REF" "linux/arm64=$REF"
       - name: Upload (linux/amd64)
         if: steps.release.outputs.ref != ''
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: sarif/trivy-${{ matrix.image }}-linux-amd64.sarif
           category: image-${{ matrix.image }}-linux-amd64
       - name: Upload (linux/arm64)
         if: steps.release.outputs.ref != ''
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: sarif/trivy-${{ matrix.image }}-linux-arm64.sarif
           category: image-${{ matrix.image }}-linux-arm64
