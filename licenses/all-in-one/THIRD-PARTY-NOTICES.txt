@@ -88,13 +88,14 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 Caddy
   Version: 2.11.9
   License: Apache-2.0
-  Location: /usr/local/bin/caddy (built with xcaddy in the caddy:2.11.9-builder image, golang.org/x/net 0.62.0)
+  Location: /usr/local/bin/caddy (built with xcaddy in the caddy:2.11.9-builder image, golang.org/x/net 0.64.0, klauspost/compress 1.20.2)
 
 Copyright 2015 Matthew Holt and The Caddy Authors. Source: https://github.com/caddyserver/caddy
 (tag v2.11.9). Caddy is a Go program: the binary contains the Go standard library and runtime and
 the Go modules listed in section 2 under "Go modules in /usr/local/bin/caddy", at the versions
-`caddy build-info` prints from it (golang.org/x/net replaced by 0.62.0, built with
-`xcaddy build v2.11.9 --replace golang.org/x/net=golang.org/x/net@v0.62.0`). Their license,
+`caddy build-info` prints from it (golang.org/x/net replaced by 0.64.0 and klauspost/compress by 1.20.2, built with
+`xcaddy build v2.11.9 --replace golang.org/x/net=golang.org/x/net@v0.64.0
+--replace github.com/klauspost/compress=github.com/klauspost/compress@v1.20.2`). Their license,
 NOTICE and patent files are in sections 4 and 5 and the license texts in section 6; the source
 code of each module at that version is at the address listed with it.
 
@@ -9270,9 +9271,9 @@ github.com/huandu/xstrings v1.6.1
 github.com/KimMachineGun/automemlimit v1.0.0
     MIT
     https://proxy.golang.org/github.com/!kim!machine!gun/automemlimit/@v/v1.0.0.zip
-github.com/klauspost/compress v1.20.1
+github.com/klauspost/compress v1.20.2
     Apache-2.0 AND MIT AND BSD-3-Clause
-    https://proxy.golang.org/github.com/klauspost/compress/@v/v1.20.1.zip
+    https://proxy.golang.org/github.com/klauspost/compress/@v/v1.20.2.zip
 github.com/klauspost/cpuid/v2 v2.4.0
     MIT
     https://proxy.golang.org/github.com/klauspost/cpuid/v2/@v/v2.4.0.zip
@@ -9420,9 +9421,9 @@ github.com/yuin/goldmark-highlighting/v2 v2.0.0-20230729083705-37449abec8cc
 github.com/zeebo/blake3 v0.2.4
     CC0-1.0
     https://proxy.golang.org/github.com/zeebo/blake3/@v/v0.2.4.zip
-Go standard library and runtime go1.27.4
+Go standard library and runtime go1.27.5
     BSD-3-Clause
-    https://github.com/golang/go/tree/go1.27.4
+    https://github.com/golang/go/tree/go1.27.5
 go.etcd.io/bbolt v1.5.0
     MIT
     https://proxy.golang.org/go.etcd.io/bbolt/@v/v1.5.0.zip
@@ -9528,33 +9529,33 @@ go.uber.org/zap/exp v0.3.0
 go.yaml.in/yaml/v3 v3.0.5
     Apache-2.0 AND MIT
     https://proxy.golang.org/go.yaml.in/yaml/v3/@v/v3.0.5.zip
-golang.org/x/crypto v0.58.0
+golang.org/x/crypto v0.60.0
     BSD-3-Clause
-    https://proxy.golang.org/golang.org/x/crypto/@v/v0.58.0.zip
+    https://proxy.golang.org/golang.org/x/crypto/@v/v0.60.0.zip
 golang.org/x/crypto/x509roots/fallback v0.0.0-20261030153154-30a33513ff6d
     BSD-3-Clause
     https://proxy.golang.org/golang.org/x/crypto/x509roots/fallback/@v/v0.0.0-20261030153154-30a33513ff6d.zip
 golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba
     BSD-3-Clause
     https://proxy.golang.org/golang.org/x/exp/@v/v0.0.0-20260908205506-85c1c2202aba.zip
-golang.org/x/net v0.62.0
+golang.org/x/net v0.64.0
     BSD-3-Clause
-    https://proxy.golang.org/golang.org/x/net/@v/v0.62.0.zip
+    https://proxy.golang.org/golang.org/x/net/@v/v0.64.0.zip
 golang.org/x/oauth2 v0.37.0
     BSD-3-Clause
     https://proxy.golang.org/golang.org/x/oauth2/@v/v0.37.0.zip
-golang.org/x/sync v0.24.0
+golang.org/x/sync v0.25.0
     BSD-3-Clause
-    https://proxy.golang.org/golang.org/x/sync/@v/v0.24.0.zip
-golang.org/x/sys v0.49.0
+    https://proxy.golang.org/golang.org/x/sync/@v/v0.25.0.zip
+golang.org/x/sys v0.50.0
     BSD-3-Clause
-    https://proxy.golang.org/golang.org/x/sys/@v/v0.49.0.zip
-golang.org/x/term v0.47.0
+    https://proxy.golang.org/golang.org/x/sys/@v/v0.50.0.zip
+golang.org/x/term v0.48.0
     BSD-3-Clause
-    https://proxy.golang.org/golang.org/x/term/@v/v0.47.0.zip
-golang.org/x/text v0.43.0
+    https://proxy.golang.org/golang.org/x/term/@v/v0.48.0.zip
+golang.org/x/text v0.44.0
     BSD-3-Clause
-    https://proxy.golang.org/golang.org/x/text/@v/v0.43.0.zip
+    https://proxy.golang.org/golang.org/x/text/@v/v0.44.0.zip
 golang.org/x/time v0.16.0
     BSD-3-Clause
     https://proxy.golang.org/golang.org/x/time/@v/v0.16.0.zip
@@ -14248,7 +14249,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 From: github.com/cespare/xxhash/v2 v2.3.0 (LICENSE.txt)
-      github.com/klauspost/compress v1.20.1 (zstd/internal/xxhash/LICENSE.txt)
+      github.com/klauspost/compress v1.20.2 (zstd/internal/xxhash/LICENSE.txt)
 ----------------------------------------------------------------------------------------------------
 Copyright (c) 2016 Caleb Spare
 
@@ -14832,7 +14833,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-From: github.com/klauspost/compress v1.20.1 (internal/lz4ref/LICENSE)
+From: github.com/klauspost/compress v1.20.2 (internal/lz4ref/LICENSE)
 ----------------------------------------------------------------------------------------------------
 Copyright (c) 2015, Pierre Curto
 All rights reserved.
@@ -14863,8 +14864,8 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
-From: github.com/klauspost/compress v1.20.1 (internal/snapref/LICENSE)
-      github.com/klauspost/compress v1.20.1 (snappy/LICENSE)
+From: github.com/klauspost/compress v1.20.2 (internal/snapref/LICENSE)
+      github.com/klauspost/compress v1.20.2 (snappy/LICENSE)
 ----------------------------------------------------------------------------------------------------
 Copyright (c) 2011 The Snappy-Go Authors. All rights reserved.
 
@@ -14895,7 +14896,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
-From: github.com/klauspost/compress v1.20.1 (LICENSE)
+From: github.com/klauspost/compress v1.20.2 (LICENSE)
 ----------------------------------------------------------------------------------------------------
 Copyright (c) 2012 The Go Authors. All rights reserved.
 Copyright (c) 2019 Klaus Post. All rights reserved.
@@ -15003,7 +15004,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-From: github.com/klauspost/compress v1.20.1 (s2/cmd/internal/filepathx/LICENSE)
+From: github.com/klauspost/compress v1.20.2 (s2/cmd/internal/filepathx/LICENSE)
 ----------------------------------------------------------------------------------------------------
 Copyright 2016 The filepathx Authors
 
@@ -15014,7 +15015,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-From: github.com/klauspost/compress v1.20.1 (s2/cmd/internal/readahead/LICENSE)
+From: github.com/klauspost/compress v1.20.2 (s2/cmd/internal/readahead/LICENSE)
       github.com/klauspost/cpuid/v2 v2.4.0 (LICENSE)
 ----------------------------------------------------------------------------------------------------
 The MIT License (MIT)
@@ -15040,7 +15041,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-From: github.com/klauspost/compress v1.20.1 (s2/LICENSE)
+From: github.com/klauspost/compress v1.20.2 (s2/LICENSE)
 ----------------------------------------------------------------------------------------------------
 Copyright (c) 2011 The Snappy-Go Authors. All rights reserved.
 Copyright (c) 2019 Klaus Post. All rights reserved.
@@ -15072,7 +15073,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
-From: github.com/klauspost/compress v1.20.1 (snappy/xerial/LICENSE)
+From: github.com/klauspost/compress v1.20.2 (snappy/xerial/LICENSE)
 ----------------------------------------------------------------------------------------------------
 The MIT License (MIT)
 
@@ -16069,17 +16070,17 @@ express Statement of Purpose.
     this CC0 or use of the Work.
 
 ----------------------------------------------------------------------------------------------------
-From: Go standard library and runtime go1.27.4 (LICENSE)
+From: Go standard library and runtime go1.27.5 (LICENSE)
       github.com/smallstep/pkcs7 v0.2.3 (internal/cryptobyte/LICENSE)
-      golang.org/x/crypto v0.58.0 (LICENSE)
+      golang.org/x/crypto v0.60.0 (LICENSE)
       golang.org/x/crypto/x509roots/fallback v0.0.0-20261030153154-30a33513ff6d (LICENSE)
       golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba (LICENSE)
-      golang.org/x/net v0.62.0 (LICENSE)
+      golang.org/x/net v0.64.0 (LICENSE)
       golang.org/x/oauth2 v0.37.0 (LICENSE)
-      golang.org/x/sync v0.24.0 (LICENSE)
-      golang.org/x/sys v0.49.0 (LICENSE)
-      golang.org/x/term v0.47.0 (LICENSE)
-      golang.org/x/text v0.43.0 (LICENSE)
+      golang.org/x/sync v0.25.0 (LICENSE)
+      golang.org/x/sys v0.50.0 (LICENSE)
+      golang.org/x/term v0.48.0 (LICENSE)
+      golang.org/x/text v0.44.0 (LICENSE)
       golang.org/x/time v0.16.0 (LICENSE)
 ----------------------------------------------------------------------------------------------------
 Copyright 2009 The Go Authors.
@@ -16111,15 +16112,15 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
-From: Go standard library and runtime go1.27.4 (PATENTS)
+From: Go standard library and runtime go1.27.5 (PATENTS)
       github.com/smallstep/pkcs7 v0.2.3 (internal/cryptobyte/PATENTS)
-      golang.org/x/crypto v0.58.0 (PATENTS)
+      golang.org/x/crypto v0.60.0 (PATENTS)
       golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba (PATENTS)
-      golang.org/x/net v0.62.0 (PATENTS)
-      golang.org/x/sync v0.24.0 (PATENTS)
-      golang.org/x/sys v0.49.0 (PATENTS)
-      golang.org/x/term v0.47.0 (PATENTS)
-      golang.org/x/text v0.43.0 (PATENTS)
+      golang.org/x/net v0.64.0 (PATENTS)
+      golang.org/x/sync v0.25.0 (PATENTS)
+      golang.org/x/sys v0.50.0 (PATENTS)
+      golang.org/x/term v0.48.0 (PATENTS)
+      golang.org/x/text v0.44.0 (PATENTS)
       golang.org/x/time v0.16.0 (PATENTS)
       google.golang.org/protobuf v1.36.12 (PATENTS)
 ----------------------------------------------------------------------------------------------------

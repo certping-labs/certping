@@ -7,6 +7,9 @@
 FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-26@sha256:b2c1ad85954592f9928e84327c65201f308ad9b5d8ed7d5b823717c97bf23fbb AS build
 WORKDIR /app
 
+# Maven Central rate limits shared build machines (HTTP 429): keep retrying for about 3 minutes, not 30 seconds.
+ENV MAVEN_ARGS="-Daether.connector.http.retryHandler.count=8"
+
 # Cache dependency layer separately (only re-downloads on pom.xml change)
 COPY pom.xml lombok.config ./
 RUN mvn dependency:go-offline -q
@@ -17,7 +20,7 @@ RUN mvn clean package -DskipTests -q
 # ── Stage 2: Runtime ──────────────────────────────────────────────────────────
 # Same hardened runtime as the server and notifier: Red Hat UBI 9 OpenJDK 25, pinned by digest,
 # running as uid 185 with the package manager removed.
-FROM registry.access.redhat.com/ubi9/openjdk-25-runtime@sha256:1db3895f42eecbabea53523a25da537901b7ce599c404e179c5e6e4cdf1cedef AS runtime
+FROM registry.access.redhat.com/ubi9/openjdk-25-runtime@sha256:b753ec2199c2871282009c1c48dfe11f750c2ac1cfe6acb7c98cd7c75d8c5de7 AS runtime
 WORKDIR /app
 
 USER 0
@@ -32,8 +35,10 @@ RUN mkdir -p /app/otel && \
   echo "${OTEL_JAVAAGENT_SHA256}  /app/otel/opentelemetry-javaagent.jar" | sha256sum -c - && \
   chmod 0444 /app/otel/opentelemetry-javaagent.jar
 
+# Red Hat fixes packages faster than it rebuilds the base image, so take the updates here.
 # No package manager in the final image (curl stays for the health check, as in the server).
 RUN set -eux; \
+    microdnf upgrade -y --nodocs --setopt=install_weak_deps=0; \
     microdnf remove -y microdnf; \
     rm -rf /var/cache/dnf /var/cache/yum
 
