@@ -13,7 +13,7 @@ terraform init
 terraform apply \
   -var subscription_id=<subscription-id> \
   -var dns_label=acme-certping \
-  -var git_ref=v0.0.1-beta \
+  -var git_ref=v0.1.0-beta.1 \
   -var "admin_ssh_public_key=$(cat ~/.ssh/id_ed25519.pub)" \
   -var allowed_ssh_cidr=203.0.113.4/32
 ```
@@ -33,5 +33,5 @@ Things to know:
   keeps everything. Copy it somewhere safe as well.
 - The VM takes the Compose kit from `repo_url` at `git_ref` and pulls the released images named
   by `CERTPING_VERSION` (the kit's default release). Pin `git_ref` to that release's tag, for
-  example `-var git_ref=v0.0.1-beta`; the default `main` can be ahead of the released images.
+  example `-var git_ref=v0.1.0-beta.1`; the default `main` can be ahead of the released images.
 - For high availability use the Helm chart on AKS with Azure Database for PostgreSQL and Key Vault.

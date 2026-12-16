@@ -10,12 +10,12 @@
 # Built from the per-application images (not from source), so a release's all-in-one carries the
 # same, signed application layers as its separate images. Build context: the repository root.
 #
-#   docker build -f deploy/all-in-one/Dockerfile --build-arg CERTPING_VERSION=0.0.1-beta -t certping .
+#   docker build -f deploy/all-in-one/Dockerfile --build-arg CERTPING_VERSION=0.1.0-beta.1 -t certping .
 #   docker run -d --name certping -p 80:80 -v certping:/var/lib/certping certping
 #
 # The application images default to the release named by CERTPING_VERSION (never :latest). The
 # release workflow passes each image by digest (SERVER_IMAGE=...@sha256:...) instead.
-ARG CERTPING_VERSION=0.0.1-beta
+ARG CERTPING_VERSION=0.1.0-beta.1
 ARG SERVER_IMAGE=ghcr.io/certping-labs/certping-server:${CERTPING_VERSION}
 ARG WEB_IMAGE=ghcr.io/certping-labs/certping-web:${CERTPING_VERSION}
 ARG AGENT_IMAGE=ghcr.io/certping-labs/certping-agent:${CERTPING_VERSION}

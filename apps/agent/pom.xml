@@ -16,7 +16,7 @@
 
     <groupId>com.certping</groupId>
     <artifactId>certping-agent</artifactId>
-    <version>0.0.1-beta</version>
+    <version>0.1.0-beta.1</version>
     <name>certping-agent</name>
     <licenses>
         <license>

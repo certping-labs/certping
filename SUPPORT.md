@@ -35,7 +35,7 @@ edition has no limits.
 
 ## What to include
 
-- The CertPing version or image tag, for example `0.0.1-beta`.
+- The CertPing version or image tag, for example `0.1.0-beta.1`.
 - How you installed it: all-in-one container, Docker Compose, Helm or the Azure VM kit.
 - What you did, what you expected and what happened.
 - The CA, DNS provider or deployment target involved, if any.

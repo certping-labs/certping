@@ -7,8 +7,8 @@ description: >-
   A CertPing agent for a network or cluster: issues and deploys certificates there and keeps the
   private keys in that network's secret manager. Connects to CertPing over outbound HTTPS only.
 type: application
-version: 0.0.1-beta
-appVersion: "0.0.1-beta"
+version: 0.1.0-beta.1
+appVersion: "0.1.0-beta.1"
 home: https://github.com/certping-labs/certping
 maintainers:
   - name: Chennarao Vemula

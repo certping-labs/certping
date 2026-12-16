@@ -22,14 +22,14 @@ inbound port.
 
    ```bash
    helm install edge oci://ghcr.io/certping-labs/charts/certping-agent \
-     --version 0.0.1-beta -n certping-agent \
+     --version 0.1.0-beta.1 -n certping-agent \
      --set serverUrl=https://certping.example.com \
      --set secretStore.provider=AZURE_KV \
      --set secretStore.azureKv.vaultUri=https://<vault>.vault.azure.net
    ```
 
    With the chart downloaded from the release, use its path, such as
-   `./certping-agent-0.0.1-beta.tgz`, in place of the OCI reference and omit `--version`.
+   `./certping-agent-0.1.0-beta.1.tgz`, in place of the OCI reference and omit `--version`.
    Use the same chart version as your CertPing server.
 
 The token decides which organization the agent works for. The agent shows

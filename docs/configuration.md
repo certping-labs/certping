@@ -51,7 +51,7 @@ Back these up separately from the database, and protect them like private keys.
 | `CERTPING_EXTRA_CA_CERTS` | empty | A PEM file of extra CA certificates that the server, notifier and agent trust: a private ACME CA, a TLS-inspecting proxy, an internal SMTP relay or OIDC provider. All-in-one: a path inside the container (mount the file). Compose: a path on the host in `.env`; `deploy/compose/java-entrypoint.sh` mounts and adds it. Helm: `extraCaCerts.configMap` or `extraCaCerts.secret` (key `extraCaCerts.key`, default `ca.crt`) in both charts. The web app is not affected. |
 | `CERTPING_CLIENT_IP_SOURCE` | `LAST_PROXY_HOP` | Which address the audit log and rate limits use. `LAST_PROXY_HOP`: the rightmost `X-Forwarded-For` entry when the request came from a private address. `FRONT_DOOR`: Azure Front Door's `X-Azure-ClientIP` when `X-Azure-FDID` matches. `PEER`: the connection's address. |
 | `CERTPING_CLIENT_IP_FRONT_DOOR_ID` | empty | Your Azure Front Door ID, for `FRONT_DOOR`. |
-| `CERTPING_VERSION` | Compose: `0.0.1-beta`. Server: set by the release image | Compose: the image tag; Helm uses `image.tag`. Server (property `certping.version`): the version shown as the image tag in the agent command of **Add agent**. Values that name no published image (`dev`, `latest`, a snapshot) are skipped; then the server's build version is used, else `0.0.1-beta`. |
+| `CERTPING_VERSION` | Compose: `0.1.0-beta.1`. Server: set by the release image | Compose: the image tag; Helm uses `image.tag`. Server (property `certping.version`): the version shown as the image tag in the agent command of **Add agent**. Values that name no published image (`dev`, `latest`, a snapshot) are skipped; then the server's build version is used, else `0.1.0-beta.1`. |
 | `CERTPING_IMAGE_PREFIX` | `ghcr.io/certping-labs` | Registry path of the images. Compose only; Helm uses `image.registry`. |
 
 ## Database (PostgreSQL)
@@ -315,7 +315,7 @@ before it retries the whole attempt later.
 | `CERTPING_URL` | `http://localhost` | Runtime | Public URL. With `same-origin`, the web app's Node.js server uses it to render API links, so they match what the browser uses. Every kit sets it; change it and restart, no rebuild. |
 | `NEXT_PUBLIC_API_URL` | `same-origin` (Dockerfile default) | Build | Where the browser calls the API. `same-origin` means the page's own origin, with `/api` routed to the server by Caddy or the Ingress, as every kit does. Released images use it, so one image serves any domain and no build argument is needed. A custom build can set an absolute `http(s)` URL, or a path such as `/api-proxy`. |
 | `NEXT_PUBLIC_APP_MODE` | images: `enterprise` | Build | Which sign-in pages are built. |
-| `NEXT_DEPLOYMENT_ID` | empty | Build | Build identifier for Next.js version-skew handling, usually the release version. Dots become hyphens (`0.0.1-beta` becomes `0-1-0`). |
+| `NEXT_DEPLOYMENT_ID` | empty | Build | Build identifier for Next.js version-skew handling, usually the release version. Dots become hyphens (`0.1.0-beta.1` becomes `0-1-0-beta-1`). |
 | `CERTPING_API_TARGET` | unset | Development only | Origin that `/api-proxy/*` forwards to, with `NEXT_PUBLIC_API_URL=/api-proxy` (`pnpm dev`). It is read when `next build` runs, so setting it on a released image's container does nothing. |
 | `NEXT_PUBLIC_NAMECHEAP_OUTBOUND_IP` | empty | Build | The IP shown in the Namecheap form as the address to allowlist. |
 

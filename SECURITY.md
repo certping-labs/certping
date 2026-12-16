@@ -71,7 +71,7 @@ rating. Hardening suggestions are welcome as normal issues or pull requests.
 
 ## Supported versions
 
-CertPing is pre-1.0. v0.0.1-beta is a public beta. There is no long-term support
+CertPing is pre-1.0. v0.1.0-beta.1 is a public beta. There is no long-term support
 branch.
 
 | Version | Security fixes |

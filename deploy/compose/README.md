@@ -41,18 +41,18 @@ so the server can read the private keys the bundled agent holds. See
 
 You need Docker with Compose v2 and `openssl`. Download the
 [Compose zip from the release](https://github.com/certping-labs/certping/releases) and unpack it.
-For `v0.0.1-beta`:
+For `v0.1.0-beta.1`:
 
 ```bash
-unzip certping-compose-0.0.1-beta.zip
-cd certping-compose-0.0.1-beta
+unzip certping-compose-0.1.0-beta.1.zip
+cd certping-compose-0.1.0-beta.1
 ./setup.sh
 docker compose up -d
 ```
 
 The zip pins the four CertPing images to the digests in the release notes.
 If you are working from a repository checkout, run the last two commands from `deploy/compose`.
-In a checkout only, `CERTPING_VERSION` in `.env` selects the image tag and defaults to `0.0.1-beta`.
+In a checkout only, `CERTPING_VERSION` in `.env` selects the image tag and defaults to `0.1.0-beta.1`.
 
 Open http://localhost and sign in as `admin`. `setup.sh` generated a random first password and
 does not print it; read it from `.env`, which only you can open:
@@ -104,7 +104,7 @@ docker run -d --name certping-agent --restart unless-stopped \
   -e CERTPING_AGENT_TOKEN=cpa_... \
   -e AGENT_SECRET_STORE_PROVIDER=AZURE_KV -e CLIENT_KV_URI=https://<vault>.vault.azure.net \
   -e AZURE_KV_AUTH_MODE=DEFAULT \
-  ghcr.io/certping-labs/certping-agent:0.0.1-beta
+  ghcr.io/certping-labs/certping-agent:0.1.0-beta.1
 ```
 
 It shows **Online** on the **Agents** page within a few seconds.
@@ -152,7 +152,7 @@ The logs are in `docker compose logs -f server agent`. To revoke an agent, open 
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `CERTPING_VERSION` | `0.0.1-beta` | Release tag of the images. Change it to upgrade. |
+| `CERTPING_VERSION` | `0.1.0-beta.1` | Release tag of the images. Change it to upgrade. |
 | `CERTPING_URL` | from setup.sh | Public URL that people and remote agents use. |
 | `CERTPING_HTTP_PORT`, `CERTPING_HTTPS_PORT` | `80`, `443` | Host ports Caddy publishes. On a laptop where 80 is taken, set `CERTPING_HTTP_PORT='8088'` and `CERTPING_URL='http://localhost:8088'`. |
 | `CERTPING_BOOTSTRAP_AGENT_ORG` | empty | Organization slug the bundled agent belongs to; empty means the first one. |

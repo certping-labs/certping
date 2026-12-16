@@ -60,8 +60,8 @@ class AgentTokenControllerTest {
                 .contains("CERTPING_SERVER_URL=https://certping.example.com")
                 .contains("CERTPING_AGENT_TOKEN=cpa_abcdefSECRET")
                 .contains("SPRING_PROFILES_ACTIVE=selfhosted")
-                // No version known in a unit test: the first release, never :latest.
-                .endsWith("ghcr.io/certping-labs/certping-agent:0.0.1-beta")
+                // No version known in a unit test: the fallback release, never :latest.
+                .endsWith("ghcr.io/certping-labs/certping-agent:0.1.0-beta.1")
                 .doesNotContain(":latest");
     }
 
@@ -86,9 +86,9 @@ class AgentTokenControllerTest {
 
         assertThat(AgentTokenController.agentVersion(" 0.4.0 ", build)).isEqualTo("0.4.0");
         assertThat(AgentTokenController.agentVersion("", build)).isEqualTo("0.3.0-rc.1");
-        assertThat(AgentTokenController.agentVersion("dev", snapshotBuild)).isEqualTo("0.0.1-beta");
-        assertThat(AgentTokenController.agentVersion("latest", null)).isEqualTo("0.0.1-beta");
-        assertThat(AgentTokenController.agentVersion(null, null)).isEqualTo("0.0.1-beta");
+        assertThat(AgentTokenController.agentVersion("dev", snapshotBuild)).isEqualTo("0.1.0-beta.1");
+        assertThat(AgentTokenController.agentVersion("latest", null)).isEqualTo("0.1.0-beta.1");
+        assertThat(AgentTokenController.agentVersion(null, null)).isEqualTo("0.1.0-beta.1");
     }
 
     @Test

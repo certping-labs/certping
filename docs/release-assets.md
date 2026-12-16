@@ -1,14 +1,14 @@
 # What to use from a CertPing release
 
 [GitHub Releases](https://github.com/certping-labs/certping/releases) lists the published versions.
-GitHub tags have a leading `v`, for example `v0.0.1-beta`. Image and Helm chart versions use
-`0.0.1-beta`.
+GitHub tags have a leading `v`, for example `v0.1.0-beta.1`. Image and Helm chart versions use
+`0.1.0-beta.1`.
 
 ## Install CertPing
 
 | Your setup | What to use |
 | --- | --- |
-| Docker on a laptop or a single host | Run the [all-in-one image](../deploy/all-in-one/README.md#run). Docker pulls `ghcr.io/certping-labs/certping:0.0.1-beta` for you. It includes the web app, server, agent, notifier, PostgreSQL, Valkey and Caddy. |
+| Docker on a laptop or a single host | Run the [all-in-one image](../deploy/all-in-one/README.md#run). Docker pulls `ghcr.io/certping-labs/certping:0.1.0-beta.1` for you. It includes the web app, server, agent, notifier, PostgreSQL, Valkey and Caddy. |
 | Separate containers on one server | Download `certping-compose-<version>.zip`. [The Compose guide](../deploy/compose/README.md#install-a-release) walks through unpacking and starting it. The kit pulls the four app images pinned to their published digests. |
 | Kubernetes | Use the `certping` Helm chart from GHCR or download `certping-<version>.tgz`. Follow [the Helm install guide](../deploy/charts/certping/README.md#install) to create the bootstrap Secret and install the chart. |
 | An extra agent for an existing install | Create a token in CertPing. Use the `certping-agent` [Docker image or Helm chart](agents.md#create-an-agent-token). The packaged chart is `certping-agent-<version>.tgz`. |
@@ -47,7 +47,7 @@ checksums. Use it when inspecting or rebuilding third-party components shipped i
 To fetch a source package, use the exact reference in its index with `oras pull`. For example:
 
 ```sh
-oras pull ghcr.io/certping-labs/certping-web-source:0.0.1-beta
+oras pull ghcr.io/certping-labs/certping-web-source:0.1.0-beta.1
 ```
 
 ## Verification files

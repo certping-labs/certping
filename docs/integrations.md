@@ -79,7 +79,7 @@ nameserver, and deletes the records afterwards.
 | Namecheap | `NAMECHEAP` | `apiUser`, `username`, `apiKey` | API key, plus `NAMECHEAP_CLIENT_IP` on the agent set to the allowlisted IP. The agent rewrites the full host record set, as Namecheap's API requires ([apps/agent/README.md](../apps/agent/README.md#namecheap-dns)). | Beta (mocks) |
 | CertPing DNS | `CERTPING` | `apiKey` (`cpk_live_...`) | Token for domains on CertPing's hosted nameservers; base URL `CERTPING_DNS_API_URL` | End to end, against a local stand-in of the API |
 
-Azure DNS and Google Cloud DNS are not supported in 0.0.1-beta. With any other DNS host, use manual
+Azure DNS and Google Cloud DNS are not supported in 0.1.0-beta.1. With any other DNS host, use manual
 issuance (**I'll add a DNS record**), which does not renew automatically.
 
 ## Deployment targets

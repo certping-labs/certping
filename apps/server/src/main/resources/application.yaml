@@ -87,8 +87,8 @@ server:
         same-site: None
 
 certping:
-  # The CertPing release this server runs, for example 0.0.1-beta. The release image sets it through
-  # CERTPING_VERSION; "Add agent" uses it as the agent image tag (0.0.1-beta when it is not set).
+  # The CertPing release this server runs, for example 0.1.0-beta.1. The release image sets it through
+  # CERTPING_VERSION; "Add agent" uses it as the agent image tag (0.1.0-beta.1 when it is not set).
   version: ${CERTPING_VERSION:}
   # One OpenID Connect provider for the installation (self-hosted single sign-on). Sign-in stays
   # local only until issuer-uri, client-id, client-secret and organization are all set; then the

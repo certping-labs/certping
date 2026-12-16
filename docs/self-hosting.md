@@ -63,7 +63,7 @@ password per installation. The password is never written to the logs. To read it
 The server creates that account at its first start with a forced password change, so the first
 sign-in asks you for a new password. With the `BOOTSTRAP_SUPER_ADMIN_*` values empty or absent,
 the web app instead sends the first visitor to a setup screen to create the admin by hand.
-That screen has no setup token in 0.0.1-beta: whoever reaches it first becomes the admin. If you
+That screen has no setup token in 0.1.0-beta.1: whoever reaches it first becomes the admin. If you
 install without the bootstrap values, keep the URL unreachable from untrusted networks until you
 have finished setup ([First-run setup](architecture.md#first-run-setup)).
 
@@ -158,14 +158,14 @@ So:
 ## Pin the version you run
 
 Run a release tag, never `latest`. `latest` changes under you and cannot be audited later. The
-first public release is `0.0.1-beta`. The kits default to it: the Helm charts use the chart's
-`appVersion`, and Compose uses `CERTPING_VERSION` from `.env`, which defaults to `0.0.1-beta`. For local
+current release is `0.1.0-beta.1`. The kits default to it: the Helm charts use the chart's
+`appVersion`, and Compose uses `CERTPING_VERSION` from `.env`, which defaults to `0.1.0-beta.1`. For local
 development builds use the tag `dev` (`CERTPING_VERSION=dev docker compose build`, and
 `--build-arg CERTPING_VERSION=dev` for the all-in-one image) so they never mix with a release.
 For a server you keep:
 
 - Set `CERTPING_VERSION` in `.env` (Compose) or `image.tag` in `values.yaml` (Helm) to a release
-  tag such as `0.0.1-beta`, and upgrade deliberately with `docker compose pull && docker
+  tag such as `0.1.0-beta.1`, and upgrade deliberately with `docker compose pull && docker
   compose up -d` or `helm upgrade`.
 - Pinning by digest (`ghcr.io/certping-labs/certping-server@sha256:...`) is stricter. Take the
   digest from the release notes or `release-metadata.json` of the release you verified.
@@ -291,7 +291,7 @@ telemetry anywhere.
   name.
 - Health endpoints (`/actuator/health` on each service) answer callers
   inside the installation; the kits do not route them through the public URL,
-  and nothing is pushed. 0.0.1-beta has no Prometheus endpoint.
+  and nothing is pushed. 0.1.0-beta.1 has no Prometheus endpoint.
 - Agents connect outbound to your CertPing server only (plus the CA, DNS
   and deployment systems they work with). They call Seaionl Inc. only when you
   choose the CertPing DNS provider: then the agent sends the validation

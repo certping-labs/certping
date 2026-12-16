@@ -16,7 +16,7 @@
 
     <groupId>com.certping</groupId>
     <artifactId>certping-notifier</artifactId>
-    <version>0.0.1-beta</version>
+    <version>0.1.0-beta.1</version>
     <name>certping-notifier</name>
     <licenses>
         <license>
