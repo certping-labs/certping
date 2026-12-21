@@ -223,7 +223,7 @@ services:
   # access tokens, rate-limit counters, the feature flag version), so it starts empty on a new volume.
   redis:
     # valkey/valkey:8-alpine (Valkey 8.1.11)
-    image: valkey/valkey:9-alpine@sha256:c8e2d17498838af5d91e12eb7c11220b3434a7b7131a333e3af52ad5e0b80882
+    image: valkey/valkey:9-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
     restart: unless-stopped
     # The image's valkey user. The command below bypasses the image entrypoint, which would
     # otherwise drop root itself; a new volume takes /data's ownership (valkey) from the image.
@@ -260,7 +260,7 @@ services:
   # with MAIL_HOST=mailpit MAIL_PORT=1025 MAIL_SMTP_AUTH=false MAIL_STARTTLS=false in .env.
   mailpit:
     # axllent/mailpit:v1.20
-    image: axllent/mailpit:v1.34@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+    image: axllent/mailpit:v1.35@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     profiles: ["mailpit"]
     restart: unless-stopped
     networks: [mail]
