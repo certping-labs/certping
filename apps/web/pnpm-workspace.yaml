@@ -40,6 +40,7 @@ overrides:
   playwright: ^1.61.1
   "@playwright/test": ^1.61.1
   "@babel/core": ^7.29.1
+  cross-spawn: 7.1.2
   browserslist: ^4.29.5
   follow-redirects: ^1.16.2
   nanoid@^3.0.0: ^3.3.20
