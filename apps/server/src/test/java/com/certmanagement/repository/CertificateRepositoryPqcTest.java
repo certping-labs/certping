@@ -105,6 +105,9 @@ class CertificateRepositoryPqcTest {
                     key_usage varchar(255),
                     serial_number varchar(200),
                     fingerprint_sha256 varchar(64),
+                    normalized_serial varchar(200) generated always as (nullif(upper(regexp_replace(
+                        regexp_replace(serial_number, '[^0-9A-Fa-f]', ''), '^0+(?=.)', '')), '')),
+                    not_after timestamp with time zone,
                     managed boolean,
                     inventory_status varchar(20) not null,
                     created_at timestamp with time zone not null

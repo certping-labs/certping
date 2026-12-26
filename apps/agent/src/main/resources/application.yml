@@ -92,6 +92,8 @@ agent:
   retry:
     max-scheduled-retries: 8
     max-retries-by-reason:
+      # About 50 minutes at 30 s each; the server gives an unanswered scan up after 75 minutes.
+      "[DISCOVERY_TLS_BUSY]": 100
       "[DNS_PROPAGATION_PENDING]": 3
       "[RESPONSE_PUBLISH_FAILED]": -1
     absolute-max-scheduled-retries: 200

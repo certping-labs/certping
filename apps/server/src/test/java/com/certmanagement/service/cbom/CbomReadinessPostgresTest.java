@@ -7,6 +7,7 @@ import com.certmanagement.dto.pqc.PqcReadinessReport;
 import com.certmanagement.dto.pqc.PqcReadinessReport.CertDetail;
 import com.certmanagement.dto.pqc.PqcReadinessReport.HndlRisk;
 import com.certmanagement.dto.pqc.PqcReadinessReport.QuantumStatus;
+import com.certmanagement.service.discovery.DiscoveryService;
 import org.cyclonedx.Version;
 import org.cyclonedx.model.Bom;
 import org.cyclonedx.model.Component;
@@ -16,6 +17,9 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
@@ -26,6 +30,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.junit.jupiter.Container;
@@ -37,6 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.ByteArrayOutputStream;
 import java.io.StringWriter;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -44,6 +50,7 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 
 /**
  * The CBOM and the PQC readiness report on PostgreSQL after V1 to V4: the IoT queries (jsonb key usage), the
@@ -218,6 +225,75 @@ class CbomReadinessPostgresTest {
         assertThat(property(protocols.get("b.example.com:443"), "certping:endpointXref")).isNotNull();
     }
 
+    /**
+     * Each source writes a serial number its own way. A stored certificate that an endpoint also serves is still one
+     * certificate, and the endpoint's row stands for it, because it carries what the handshake showed.
+     */
+    @ParameterizedTest
+    @CsvSource({"AZURE_KV, A1D", "AWS_ACM, 0a:1d", "KUBERNETES_SECRETS, 0A:1D"})
+    void aStoredCertificateThatAnEndpointServesCountsOnceWithItsEvidence(String source, String serial) throws Exception {
+        String fingerprint = "a1".repeat(32);
+        String expiry = "2027-03-01T00:00:00Z";
+        stored(source, "store/1", serial, expiry);
+        served("10.0.0.7", 443, fingerprint, "0A:1D", "TLS 1.3", "x25519", false, "PRESENT");
+        jdbc.update("UPDATE discovered_cert SET not_after = CAST(? AS timestamptz) WHERE organization_id = ?", expiry, org);
+
+        List<CertDetail> listed = readiness.certificates(org, null, PageRequest.of(0, 50)).getContent();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        cbom.writeCbom(org, out);
+        Bom bom = new JsonParser().parse(out.toByteArray());
+
+        assertThat(readiness.summary(org).summary().total()).isEqualTo(1);
+        assertThat(readiness.summary(org).summary().highHndlRisk()).isEqualTo(1);
+        assertThat(listed).extracting(CertDetail::certificateXref, CertDetail::hndlRisk)
+                .containsExactly(tuple("tls://10.0.0.7:443", HndlRisk.HIGH));
+        Component certificate = ofType(bom, AssetType.CERTIFICATE).getFirst();
+        assertThat(ofType(bom, AssetType.CERTIFICATE)).hasSize(1);
+        assertThat(ofType(bom, AssetType.PROTOCOL)).singleElement().satisfies(protocol ->
+                assertThat(protocol.getCryptoProperties().getProtocolProperties().getCryptoRefArray())
+                        .containsExactly(certificate.getBomRef()));
+    }
+
+    /** An endpoint chooses the serial it serves: with no fingerprint on one side, the expiry must match as well. */
+    @Test
+    void aSharedSerialAloneDoesNotMergeCertificates() {
+        stored("KUBERNETES_SECRETS", "store/1", "0A:1D", "2027-03-01T00:00:00Z");
+        served("10.0.0.7", 443, "a1".repeat(32), "0A:1D", "TLS 1.3", "x25519", false, "PRESENT");
+        jdbc.update("UPDATE discovered_cert SET not_after = '2027-04-01T00:00:00Z' WHERE target_type = 'TLS_ENDPOINTS' "
+                + "AND organization_id = ?", org);
+
+        assertThat(readiness.summary(org).summary().total()).isEqualTo(2);
+    }
+
+    /** The database normalizes a serial number as the Managed match does in Java. */
+    @ParameterizedTest
+    @ValueSource(strings = {"0A:1D", "0a1d", "A1D", "00", "0", "00:00:01", "serial: 0x1F", "", "::", "zz"})
+    void theDatabaseNormalizesSerialsAsTheServerDoes(String serial) {
+        stored("AZURE_KV", "store/1", serial, "2027-03-01T00:00:00Z");
+
+        String normalized = jdbc.queryForObject("SELECT normalized_serial FROM discovered_cert WHERE organization_id = ?",
+                String.class, org);
+        String expected = ReflectionTestUtils.invokeMethod(DiscoveryService.class, "normalizeSerial", serial);
+        assertThat(normalized == null ? "" : normalized).isEqualTo(expected);
+    }
+
+    /** Finding the other rows of a certificate must stay an index lookup or a hash join, not a scan per row. */
+    @Test
+    void mergingStaysFastForAnOrganizationWithManyCertificates() {
+        jdbc.update("""
+                INSERT INTO discovered_cert (organization_id, request_id, target_type, resource_id, key_algorithm,
+                    signature_algorithm, serial_number, managed, inventory_status, not_after)
+                SELECT ?, 'req', CASE n % 2 WHEN 0 THEN 'AZURE_KV' ELSE 'AWS_ACM' END, 'store/' || n, 'EC-256',
+                    'SHA256withECDSA', CASE n % 2 WHEN 0 THEN to_hex(1000000 + n / 2)
+                        ELSE regexp_replace('0' || to_hex(1000000 + n / 2), '(..)(?=.)', '\\1:', 'g') END,
+                    false, 'PRESENT', '2027-03-01T00:00:00Z'
+                FROM generate_series(0, 39999) n
+                """, org);
+        jdbc.execute("ANALYZE discovered_cert");
+
+        assertTimeout(Duration.ofSeconds(20), () -> assertThat(readiness.summary(org).summary().total()).isEqualTo(20_000));
+    }
+
     /** The scan has no credentials, so its row is the one kind that needs neither a secret nor an ambient identity. */
     @Test
     void onlyTlsEndpointsMayBeStoredWithoutASecret() {
@@ -239,6 +315,14 @@ class CbomReadinessPostgresTest {
                     jsonb_build_object('host', ?, 'port', ?, 'protocol', 'TLS', 'tlsVersion', ?, 'cipherSuite',
                         'TLS_AES_256_GCM_SHA384', 'keyExchangeGroup', ?, 'postQuantumKeyExchange', ?))
                 """, org, "tls://" + host + ":" + port, serial, inventory, fingerprint, host, port, tlsVersion, group, hybrid);
+    }
+
+    private void stored(String targetType, String resourceId, String serial, String notAfter) {
+        jdbc.update("""
+                INSERT INTO discovered_cert (organization_id, request_id, target_type, resource_id, key_algorithm,
+                    signature_algorithm, serial_number, managed, inventory_status, not_after)
+                VALUES (?, 'req', ?, ?, 'EC-256', 'SHA256withECDSA', ?, false, 'PRESENT', CAST(? AS timestamptz))
+                """, org, targetType, resourceId, serial, notAfter);
     }
 
     private static List<Component> ofType(Bom bom, AssetType type) {

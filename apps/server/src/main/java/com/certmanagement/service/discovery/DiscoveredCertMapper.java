@@ -73,11 +73,10 @@ public class DiscoveredCertMapper {
     /**
      * Whether a discovered certificate with an issued one's serial number is that certificate. A provider's own
      * store reports no fingerprint and its serial number is enough; an endpoint can serve any serial number, so
-     * there the fingerprint must match when CertPing has one.
+     * there the fingerprint must match, and a certificate stored without one is never claimed.
      */
     private static boolean sameCertificate(String issued, String discovered) {
-        return issued == null || issued.isBlank() || discovered == null
-                || discovered.equalsIgnoreCase(issued.replaceAll("[\\s:]", ""));
+        return discovered == null || (issued != null && discovered.equalsIgnoreCase(issued.replaceAll("[\\s:]", "")));
     }
 
     /**

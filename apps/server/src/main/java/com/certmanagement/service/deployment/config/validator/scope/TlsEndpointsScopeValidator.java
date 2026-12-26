@@ -37,7 +37,8 @@ public class TlsEndpointsScopeValidator implements DeploymentScopeValidator {
     static final int MAX_ENDPOINTS = 1024;
     private static final Set<InetAddress> METADATA = Set.of(
             InetAddress.ofLiteral("100.100.100.200"), InetAddress.ofLiteral("168.63.129.16"),
-            InetAddress.ofLiteral("192.0.0.192"), InetAddress.ofLiteral("fd00:ec2::254"), InetAddress.ofLiteral("fd00:ec2::23"));
+            InetAddress.ofLiteral("192.0.0.192"), InetAddress.ofLiteral("fd00:ec2::254"), InetAddress.ofLiteral("fd00:ec2::23"),
+            InetAddress.ofLiteral("fd20:ce::254"));
     private static final byte[] NAT64_PREFIX = {0, 0x64, (byte) 0xff, (byte) 0x9b, 0, 0, 0, 0, 0, 0, 0, 0};
     private static final byte[] LOCAL_NAT64_PREFIX = {0, 0x64, (byte) 0xff, (byte) 0x9b, 0, 1};
 

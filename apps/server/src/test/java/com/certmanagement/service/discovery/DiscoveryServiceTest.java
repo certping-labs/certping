@@ -420,6 +420,23 @@ class DiscoveryServiceTest {
         assertThat(captor.getValue().getFirst().getProviderData().get("host").asString()).isEqualTo("a.example.test");
     }
 
+    /** Without a stored fingerprint there is nothing to prove it is the issued certificate, so it is not claimed. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void persistDiscoveryResults_tlsEndpoint_isNotManagedWhenTheIssuedCertificateHasNoFingerprint() {
+        when(discoveredCertRepository.findAllByOrganizationIdAndResourceIdIn(anyLong(), anyList())).thenReturn(List.of());
+        when(certificateRepository.streamSerialNumberAndXrefByOrganizationId(anyLong()))
+                .thenAnswer(invocation -> Stream.of(serialXref("1A2B", "cert-1")));
+        CertDiscoveryResponse response = buildSuccessResponse(List.of(tlsEntry("a.example.test", "1A:2B", "ab".repeat(32))));
+        response.setTargetType("TLS_ENDPOINTS");
+
+        service.persistDiscoveryResults(response);
+
+        ArgumentCaptor<List<DiscoveredCertEntity>> captor = ArgumentCaptor.forClass(List.class);
+        verify(discoveredCertRepository).saveAll(captor.capture());
+        assertThat(captor.getValue()).singleElement().extracting(DiscoveredCertEntity::getManaged).isEqualTo(false);
+    }
+
     @Test
     void persistDiscoveryResults_tlsEndpointWithoutValidData_isRefused() {
         DiscoveredCertEntry entry = tlsEntry("a.example.test", "1A", "ab".repeat(32));

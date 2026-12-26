@@ -56,7 +56,7 @@ class TlsEndpointsScopeValidatorTest {
     /** Addresses that lead back to the agent or to its cloud identity, alone or inside a range. */
     @ParameterizedTest
     @ValueSource(strings = {"127.0.0.1", "127.0.0.0/30", "::1", "0.0.0.0", "0.1.2.3", "169.254.169.254", "169.254.169.0/24",
-            "fe80::1", "224.0.0.1", "100.100.100.200", "100.100.100.0/24", "168.63.129.16", "192.0.0.192", "fd00:ec2::254",
+            "fe80::1", "224.0.0.1", "100.100.100.200", "100.100.100.0/24", "168.63.129.16", "192.0.0.192", "fd00:ec2::254", "fd20:ce::254",
             "fd00:ec2::23", "::ffff:127.0.0.1", "64:ff9b::7f00:1", "64:ff9b::a9fe:a9fe", "64:ff9b:1::1"})
     void localAndMetadataAddressesAreRefused(String target) {
         assertThatThrownBy(() -> validateTargets("\"" + target + "\""))

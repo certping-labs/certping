@@ -243,6 +243,50 @@ describe("DiscoveredCertDetailPage integration (UI + MSW)", () => {
     expect(screen.queryByText("Kubernetes source")).not.toBeInTheDocument();
   });
 
+  it("shows a chain that repeats a subject without duplicate React keys", async () => {
+    const errors = jest.spyOn(console, "error").mockImplementation(() => {});
+    server.use(
+      http.get(`${DISCOVERY_URL}/:id`, () =>
+        HttpResponse.json({
+          id: 9,
+          organizationId: 2,
+          targetType: "TLS_ENDPOINTS",
+          resourceId: "tls://www.example.com:443",
+          domain: "www.example.com",
+          inUseBy: [],
+          sanDomains: [],
+          inventoryStatus: "PRESENT",
+          managed: false,
+          discoveredAt: "2026-06-24T10:10:09Z",
+          providerData: {
+            host: "www.example.com",
+            port: 443,
+            protocol: "TLS",
+            tlsVersion: "TLS 1.3",
+            cipherSuite: "TLS_AES_256_GCM_SHA384",
+            keyExchangeGroup: "x25519",
+            postQuantumKeyExchange: false,
+            chainTrust: "UNKNOWN_ISSUER",
+            chain: ["ab", "cd"].map((byte) => ({
+              subject: "CN=Example CA",
+              issuer: "CN=Example CA",
+              sha256Fingerprint: byte.repeat(32),
+            })),
+          },
+        }),
+      ),
+    );
+
+    renderPage();
+
+    expect(await screen.findByText("ab".repeat(32))).toBeInTheDocument();
+    expect(screen.getByText("cd".repeat(32))).toBeInTheDocument();
+    expect(
+      errors.mock.calls.filter((call) => String(call[0]).includes("same key")),
+    ).toEqual([]);
+    errors.mockRestore();
+  });
+
   describe("reissue hand-off", () => {
     const unmanagedCert = {
       id: 7,
