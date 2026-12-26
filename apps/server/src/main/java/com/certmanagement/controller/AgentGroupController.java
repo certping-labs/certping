@@ -5,6 +5,7 @@ package com.certmanagement.controller;
 
 import com.certmanagement.audit.AuditEventType;
 import com.certmanagement.audit.AuditFailure;
+import com.certmanagement.exception.BadRequestException;
 import com.certmanagement.security.OrgResolver;
 import com.certmanagement.service.agent.AgentGroupService;
 import com.certmanagement.service.agent.AgentGroupService.Group;
@@ -41,8 +42,19 @@ import static com.certmanagement.security.Permissions.ROLE_SUPER_ADMIN;
 @RequiredArgsConstructor
 public class AgentGroupController {
 
-    /** The whole group: agents and credentials left out of a change leave the group. */
-    public record GroupRequest(String name, List<Long> agentIds, List<String> credentialXrefs) {
+    /**
+     * The whole group: agents and credentials left out of a change leave the group. {@code agentIds} are strings, as
+     * the agents and groups are listed.
+     */
+    public record GroupRequest(String name, List<String> agentIds, List<String> credentialXrefs) {
+
+        List<Long> agents() {
+            try {
+                return agentIds == null ? List.of() : agentIds.stream().map(Long::valueOf).toList();
+            } catch (NumberFormatException e) {
+                throw new BadRequestException("An agent in the list does not belong to this organization");
+            }
+        }
     }
 
     private final AgentGroupService groups;
@@ -61,7 +73,7 @@ public class AgentGroupController {
             @RequestParam(value = "organizationId", required = false) Long organizationId,
             @RequestBody GroupRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(groups.create(OrgResolver.resolve(organizationId),
-                request.name(), request.agentIds(), request.credentialXrefs()));
+                request.name(), request.agents(), request.credentialXrefs()));
     }
 
     @PutMapping("/{groupId}")
@@ -71,7 +83,7 @@ public class AgentGroupController {
     public Group update(@PathVariable long groupId,
                         @RequestParam(value = "organizationId", required = false) Long organizationId,
                         @RequestBody GroupRequest request) {
-        return groups.update(OrgResolver.resolve(organizationId), groupId, request.name(), request.agentIds(),
+        return groups.update(OrgResolver.resolve(organizationId), groupId, request.name(), request.agents(),
                 request.credentialXrefs());
     }
 

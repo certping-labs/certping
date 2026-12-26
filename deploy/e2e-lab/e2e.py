@@ -361,7 +361,7 @@ class OutsideAgent(threading.Thread):
 @step("Agent groups: only the agents of a credential's group get its jobs and may answer them")
 def agent_groups(token, bundled, k8s_xref):
     created = http("POST", "/api/v1/agent-tokens", token, {"name": "outside", "serverUrl": BASE})
-    outside_id = created["token"]["id"]
+    outside_id = str(created["token"]["id"])
     outside = OutsideAgent(created["value"])
 
     def assign(group, agent_ids, credentials):
@@ -391,7 +391,7 @@ def agent_groups(token, bundled, k8s_xref):
     if request_id not in job["body"]:
         raise RuntimeError(f"the second agent got another scan: {job['body']}")
     holder = psql(f"SELECT claimed_by_agent_token_id FROM message_queue WHERE id = {job['id']}")
-    if holder != str(outside_id):
+    if holder != outside_id:
         raise RuntimeError(f"the scan is held by agent {holder}, not {outside_id}")
 
     # Out of the group, it hands the job back: only the bundled agent is given it again.
