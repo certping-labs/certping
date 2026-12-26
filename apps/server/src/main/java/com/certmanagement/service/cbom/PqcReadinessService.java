@@ -439,7 +439,7 @@ public class PqcReadinessService {
      * Certificates are classified with their signature through {@link QuantumClassifier}.
      */
     public QuantumStatus classify(String publicKeyAlgorithm, Integer keySize, String curve) {
-        return classifier.classify(CertificateAlgorithms.keyOnly(publicKeyAlgorithm, keySize, curve)).status();
+        return classifier.classify(CertificateAlgorithms.keyOnly(publicKeyAlgorithm, keySize, curve)).keyStatus();
     }
 
     private String resolveDisplayName(PqcCertificateRow row) {

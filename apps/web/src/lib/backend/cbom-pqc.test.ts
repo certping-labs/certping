@@ -180,11 +180,13 @@ describe("cbom-pqc adapter", () => {
           {
             certificateXref: "cert-11",
             commonName: "legacy.example.com",
-            signatureAlgorithm: null,
+            signatureAlgorithm: "ML-DSA-65",
             publicKeyAlgorithm: null,
             keySize: null,
             curve: null,
             quantumStatus: "UNKNOWN",
+            keyStatus: "UNKNOWN",
+            signatureStatus: "PQC_COMPLIANT",
             hndlRisk: "UNKNOWN",
             deprecationYear: null,
             disallowedYear: null,
@@ -225,8 +227,10 @@ describe("cbom-pqc adapter", () => {
       expect.objectContaining({
         certificateXref: "cert-11",
         keyAlgorithm: "",
-        signatureAlgorithm: "",
+        signatureAlgorithm: "ML-DSA-65",
         complianceRef: "",
+        keyStatus: "UNKNOWN",
+        signatureStatus: "PQC_COMPLIANT",
       }),
     );
   });

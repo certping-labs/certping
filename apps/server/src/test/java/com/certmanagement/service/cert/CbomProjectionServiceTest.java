@@ -177,7 +177,7 @@ class CbomProjectionServiceTest {
         AlgorithmProperties key = algorithm(bom, "algorithm/public-key/ECDSA-P-256");
         assertThat(key.getCurve()).isEqualTo("P-256");
         assertThat(key.getParameterSetIdentifier()).isEqualTo("256");
-        // The leaf does not carry the issuer's key size, so the signature claims no size and no curve.
+        // CertPing does not record the issuer's key size, so the signature claims no size and no curve.
         AlgorithmProperties signature = algorithm(bom, "algorithm/signature/SHA256withRSA");
         assertThat(signature.getCurve()).isNull();
         assertThat(signature.getParameterSetIdentifier()).isNull();
@@ -185,6 +185,30 @@ class CbomProjectionServiceTest {
                 .getSignatureAlgorithmRef()).isEqualTo("algorithm/signature/SHA256withRSA");
         assertThat(component(bom, "cert-1/public-key").getCryptoProperties().getRelatedCryptoMaterialProperties()
                 .getAlgorithmRef()).isEqualTo("algorithm/public-key/ECDSA-P-256");
+    }
+
+    @Test
+    void aSharedAlgorithmTakesItsOidFromTheFirstCertificateThatHasOne() throws IOException {
+        CbomCertificateRow legacy = managedRow("cert-1", "SHA256withRSA", "RSA", 2048);
+        when(legacy.getSignatureAlgorithmOid()).thenReturn(null);
+        CbomCertificateRow recorded = managedRow("cert-2", "SHA256withRSA", "RSA", 2048);
+        when(recorded.getSignatureAlgorithmOid()).thenReturn("1.2.840.113549.1.1.11");
+        managed = List.of(legacy, recorded);
+
+        assertThat(component(parse(write()), "algorithm/signature/SHA256withRSA").getCryptoProperties().getOid())
+                .isEqualTo("1.2.840.113549.1.1.11");
+    }
+
+    @Test
+    void rsaPssSignaturesWithDifferentDigestsAreDifferentAlgorithms() throws IOException {
+        CbomCertificateRow sha256 = managedRow("cert-1", "RSASSA-PSS", "RSA", 2048);
+        when(sha256.getSignatureHash()).thenReturn("SHA-256");
+        CbomCertificateRow sha512 = managedRow("cert-2", "RSASSA-PSS", "RSA", 2048);
+        when(sha512.getSignatureHash()).thenReturn("SHA-512");
+        managed = List.of(sha256, sha512);
+
+        assertThat(ofType(parse(write()), AssetType.ALGORITHM)).extracting(Component::getBomRef)
+                .contains("algorithm/signature/SHA256withRSASSA-PSS", "algorithm/signature/SHA512withRSASSA-PSS");
     }
 
     @Test

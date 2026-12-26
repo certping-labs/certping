@@ -53,7 +53,7 @@ class QuantumClassifierTest {
         ML-KEM-768           | 2.16.840.1.101.3.4.4.2     | ML-KEM    | -    | -          | 2.16.840.1.101.3.4.3.18| ML-DSA-65         | PQC_COMPLIANT
         ML-DSA under RSA     | 2.16.840.1.101.3.4.3.18    | ML-DSA    | -    | -          | 1.2.840.113549.1.1.11  | SHA256withRSA     | DEPRECATED_2030
         composite ML-DSA-65  | 2.16.840.1.114027.80.9.1.8 | -         | -    | -          | 2.16.840.1.114027.80.9.1.8 | -             | HYBRID_COMPOSITE
-        composite (OQS arc)  | 1.3.9999.7.5               | -         | -    | -          | -                      | -                 | HYBRID_COMPOSITE
+        composite (OQS arc)  | 1.3.9999.7.5               | -         | -    | -          | 1.3.9999.7.5           | -                 | HYBRID_COMPOSITE
         FN-DSA / Falcon-512  | 1.3.9999.3.11              | Falcon    | -    | -          | 1.3.9999.3.11          | Falcon-512        | PQC_DRAFT
         unknown OID          | 1.2.3.4                    | -         | -    | -          | -                      | -                 | UNKNOWN
         """)
@@ -95,7 +95,7 @@ class QuantumClassifierTest {
         DSA                               | 3072 | -              | DISALLOWED_NOW
         """)
     void classifiesByNameWhenThereIsNoOid(String name, Integer size, String curve, QuantumStatus expected) {
-        assertThat(classifier.classify(CertificateAlgorithms.keyOnly(name, size, curve)).status()).isEqualTo(expected);
+        assertThat(classifier.classify(CertificateAlgorithms.keyOnly(name, size, curve)).keyStatus()).isEqualTo(expected);
     }
 
     @Test
@@ -166,6 +166,24 @@ class QuantumClassifierTest {
         assertThat(noSignature.signatureStatus()).isEqualTo(QuantumStatus.UNKNOWN);
     }
 
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {"-, -", "-, NOT-ML-DSA", "-, ML-DSA-FAKE", "-, ML-DSA-65X",
+            "1.2.156.10197.1.501, SM3withSM2"})
+    void aPostQuantumKeyUnderAnUnknownSignatureIsNeverCompliant(String oid, String name) {
+        Classification result = classifier.classify(new CertificateAlgorithms("2.16.840.1.101.3.4.3.18", "ML-DSA",
+                "ML-DSA-65", null, null, oid, name, null));
+
+        assertThat(result.status()).isEqualTo(QuantumStatus.UNKNOWN);
+        assertThat(result.keyStatus()).isEqualTo(QuantumStatus.PQC_COMPLIANT);
+        assertThat(result.signatureStatus()).isEqualTo(QuantumStatus.UNKNOWN);
+    }
+
+    @Test
+    void aSignatureNamedByItsOidIsRecognised() {
+        assertThat(classifier.classify(new CertificateAlgorithms("2.16.840.1.101.3.4.3.20", "SLH-DSA", null, null,
+                null, null, "2.16.840.1.101.3.4.3.20", null)).status()).isEqualTo(QuantumStatus.PQC_COMPLIANT);
+    }
+
     /** NIST CSOR sigAlgs 17 to 46, kems 1 to 3, RFC 8708 and RFC 9802. */
     @Test
     void everyApprovedPostQuantumOidIsRecognisedWithItsParameterSet() {
@@ -191,7 +209,7 @@ class QuantumClassifierTest {
         approved.forEach((oid, set) -> {
             Classification result = classifier.classify(
                     new CertificateAlgorithms(oid, null, null, null, null, null, null, null));
-            assertThat(result.status()).as(oid).isEqualTo(QuantumStatus.PQC_COMPLIANT);
+            assertThat(result.keyStatus()).as(oid).isEqualTo(QuantumStatus.PQC_COMPLIANT);
             assertThat(result.publicKey().parameterSet()).as(oid).startsWith(set);
         });
     }

@@ -248,8 +248,9 @@ class PqcReadinessServiceTest {
         assertThat(report.summary().total()).isEqualTo(10);
         assertThat(report.summary().deprecated2030()).isEqualTo(5);
         assertThat(report.summary().disallowed2035()).isZero();
-        assertThat(report.summary().pqcCompliant()).isEqualTo(1);
-        assertThat(report.summary().unknown()).isEqualTo(4);
+        // The ML-DSA key has no recorded signature, so it is not counted as compliant.
+        assertThat(report.summary().pqcCompliant()).isZero();
+        assertThat(report.summary().unknown()).isEqualTo(5);
         assertThat(report.summary().highHndlRisk()).isZero();
     }
 
@@ -479,9 +480,10 @@ class PqcReadinessServiceTest {
                         "2.16.840.1.101.3.4.3.18", null, null, 2, null, null, null),
                 new Managed("RSA", 4096, null, "1.2.840.113549.1.1.1", null, null, "SHA1withRSA",
                         "1.2.840.113549.1.1.5", "SHA-1", null, 1, null, null, null),
-                new Managed(null, null, null, "2.16.840.1.114027.80.9.1.8", null, null, null, null, null, null, 1,
+                new Managed(null, null, null, "2.16.840.1.114027.80.9.1.8", null, null, null,
+                        "2.16.840.1.114027.80.9.1.8", null, null, 1,
                         null, null, null),
-                new Managed("Falcon", null, null, "1.3.9999.3.11", null, null, null, null, null, null, 1,
+                new Managed("Falcon", null, null, "1.3.9999.3.11", null, null, "Falcon-512", "1.3.9999.3.11", null, null, 1,
                         null, null, null)));
         when(discoveredCertRepository.countPqcAlgorithmsByOrganizationId(1L)).thenReturn(List.of(
                 new Discovered("ML-DSA", "2.16.840.1.101.3.4.3.18", "ML-DSA-65", null, null, "ML-DSA-65", null,
@@ -682,6 +684,10 @@ class PqcReadinessServiceTest {
         int hndl = PqcReadinessService.CSV_HEADER.indexOf("hndlRisk");
         assertThat(cells(lines.get(1))[hndl]).as("no endpoint check for this name").isEqualTo("UNKNOWN");
         assertThat(cells(lines.get(2))[hndl]).isEqualTo("UNKNOWN");
+        int key = PqcReadinessService.CSV_HEADER.indexOf("keyStatus");
+        assertThat(cells(lines.get(1))[key]).isEqualTo("DEPRECATED_2030");
+        assertThat(cells(lines.get(1))[PqcReadinessService.CSV_HEADER.indexOf("signatureStatus")])
+                .isEqualTo("DEPRECATED_2030");
         assertThat(out.toString()).contains("\r\n");
     }
 

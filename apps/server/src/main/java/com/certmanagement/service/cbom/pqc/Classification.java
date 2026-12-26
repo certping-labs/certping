@@ -8,7 +8,8 @@ import com.certmanagement.dto.pqc.PqcReadinessReport.QuantumStatus;
 /**
  * The classifier's answer for one certificate.
  *
- * @param status           the quantum status: the worse of the public key's and the signature's
+ * @param status           the quantum status: the worse of the public key's and the signature's; UNKNOWN when either is
+ *                         unknown, unless a known part is already disallowed or a known key is classical
  * @param finding          why the status is what it is, for the remediation text
  * @param deprecationYear  the year after which the algorithm is deprecated, from the schedule; null if none
  * @param disallowedYear   the year after which it is disallowed, from the schedule; null if none or already

@@ -677,7 +677,9 @@ from message version 2) and falls back to the algorithm name for older rows. It 
 signature algorithm and its hash. `quantumStatus` is the worse of the two, and the API, the CSV and the
 certificate's details also give each on its own as `keyStatus` and `signatureStatus` (`UNKNOWN` when the
 signature is not recorded). An ML-DSA key signed by an RSA issuer is therefore `DEPRECATED_2030`, with a
-`PQC_COMPLIANT` key: whoever breaks the issuer's RSA key can forge the certificate.
+`PQC_COMPLIANT` key: whoever breaks the issuer's RSA key can forge the certificate. A post-quantum key
+whose signature is not recognised or not recorded is `UNKNOWN`, never compliant. A key that is not
+recognised is `UNKNOWN` too, unless its signature is already disallowed.
 
 | Status | Algorithms |
 | --- | --- |
@@ -689,8 +691,9 @@ signature is not recorded). An ML-DSA key signed by an RSA issuer is therefore `
 | `PQC_DRAFT` | FN-DSA (Falcon), until FIPS 206 is final |
 | `UNKNOWN` | Anything else, or no algorithm recorded. Pre-standard names such as Dilithium, Kyber and SPHINCS+ are `UNKNOWN`: their round-3 parameters differ from the standards |
 
-Names and OIDs are matched exactly, never by part of a name, so `NOT-ML-DSA` is `UNKNOWN`. These are the
-approved post-quantum OIDs:
+Names and OIDs of approved algorithms are matched exactly, so `NOT-ML-DSA` is `UNKNOWN`. Two groups are
+matched by how they start: composite ML-DSA names and OID arcs (`HYBRID_COMPOSITE`), and the
+pre-standard Falcon and BouncyCastle XMSS OID arcs. These are the approved post-quantum OIDs:
 
 | Algorithm | OIDs |
 | --- | --- |

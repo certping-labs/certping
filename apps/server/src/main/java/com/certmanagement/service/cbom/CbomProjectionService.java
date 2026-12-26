@@ -19,6 +19,7 @@ import com.certmanagement.service.cbom.InventoryAlgorithms.Assessed;
 import com.certmanagement.service.cbom.pqc.AlgorithmCatalog;
 import com.certmanagement.service.cbom.pqc.AlgorithmFamily;
 import com.certmanagement.service.cbom.pqc.AlgorithmInfo;
+import com.certmanagement.service.cbom.pqc.QuantumClassifier;
 import com.certmanagement.service.cbom.pqc.CertificateAlgorithms;
 import com.certmanagement.service.pqc.PqcScore;
 import lombok.RequiredArgsConstructor;
@@ -350,22 +351,20 @@ public class CbomProjectionService {
     /** The issuer signature's algorithm component, added once; null when the row names none. */
     private static String signatureAlgorithm(CertificateAlgorithms cert, Map<String, Component> algorithms) {
         if (cert.signatureAlgorithmOid() == null && cert.signatureAlgorithm() == null) return null;
-        AlgorithmInfo info = AlgorithmCatalog.byOid(cert.signatureAlgorithmOid());
-        if (!info.known()) info = AlgorithmCatalog.byName(cert.signatureAlgorithm());
-        AlgorithmInfo signature = info;
-        String name = info.known() ? signatureName(info, cert.signatureAlgorithm())
+        AlgorithmInfo signature = QuantumClassifier.signature(cert);
+        String name = signature.known() ? signatureName(signature, cert)
                 : cert.signatureAlgorithm() != null ? cert.signatureAlgorithm() : cert.signatureAlgorithmOid();
         String bomRef = "algorithm/signature/" + name;
-        return algorithms.computeIfAbsent(bomRef, ref -> {
+        return withOid(algorithms.computeIfAbsent(bomRef, ref -> {
             Component component = cryptoAsset(ref, name);
             AlgorithmProperties properties = new AlgorithmProperties();
             properties.setPrimitive(signature.known() ? Primitive.SIGNATURE : Primitive.UNKNOWN);
             properties.setCryptoFunctions(List.of(CryptoFunction.SIGN, CryptoFunction.VERIFY));
             properties.setParameterSetIdentifier(signature.parameterSet());
             properties.setNistQuantumSecurityLevel(signature.nistCategory());
-            component.setCryptoProperties(algorithm(properties, cert.signatureAlgorithmOid()));
+            component.setCryptoProperties(algorithm(properties, null));
             return component;
-        }).getBomRef();
+        }), cert.signatureAlgorithmOid());
     }
 
     /**
@@ -378,7 +377,7 @@ public class CbomProjectionService {
         String name = key.known() ? publicKeyName(key, cert.keySize())
                 : cert.publicKeyAlgorithm() != null ? cert.publicKeyAlgorithm() : cert.publicKeyAlgorithmOid();
         String bomRef = "algorithm/public-key/" + name;
-        return algorithms.computeIfAbsent(bomRef, ref -> {
+        return withOid(algorithms.computeIfAbsent(bomRef, ref -> {
             Component component = cryptoAsset(ref, name);
             AlgorithmProperties properties = new AlgorithmProperties();
             Primitive primitive = resolvePrimitive(key.family());
@@ -394,9 +393,9 @@ public class CbomProjectionService {
             }
             properties.setClassicalSecurityLevel(key.classicalBits());
             properties.setNistQuantumSecurityLevel(key.nistCategory());
-            component.setCryptoProperties(algorithm(properties, cert.publicKeyAlgorithmOid()));
+            component.setCryptoProperties(algorithm(properties, null));
             return component;
-        }).getBomRef();
+        }), cert.publicKeyAlgorithmOid());
     }
 
     /** The hybrid groups the endpoint accepted, each an algorithm component; ML-KEM's level from the catalog. */
@@ -448,10 +447,12 @@ public class CbomProjectionService {
     }
 
     /** SHA256withRSA, SHA384withECDSA, ML-DSA-65: the parameter set, or the digest and the family. */
-    private static String signatureName(AlgorithmInfo info, String storedName) {
+    private static String signatureName(AlgorithmInfo info, CertificateAlgorithms cert) {
         if (info.parameterSet() != null) return info.parameterSet();
-        if (info.hash() == null) return storedName != null ? storedName : familyLabel(info.family());
-        return info.hash().replace("-", "") + "with" + familyLabel(info.family());
+        // RSASSA-PSS has one OID and name for every digest; the digest is stored on its own.
+        String hash = info.hash() == null && info.family() == AlgorithmFamily.RSA_PSS ? cert.signatureHash() : info.hash();
+        if (hash == null) return cert.signatureAlgorithm() != null ? cert.signatureAlgorithm() : familyLabel(info.family());
+        return hash.replace("-", "") + "with" + familyLabel(info.family());
     }
 
     /** RSA-2048, ECDSA-P-256, Ed25519, ML-DSA-65, ML-KEM-768. */
@@ -514,6 +515,12 @@ public class CbomProjectionService {
         component.setBomRef(bomRef);
         component.setName(name);
         return component;
+    }
+
+    /** The shared component's reference; its OID comes from the first certificate that recorded one. */
+    private static String withOid(Component component, String oid) {
+        if (component.getCryptoProperties().getOid() == null) component.getCryptoProperties().setOid(oid);
+        return component.getBomRef();
     }
 
     private static CryptoProperties algorithm(AlgorithmProperties properties, String oid) {

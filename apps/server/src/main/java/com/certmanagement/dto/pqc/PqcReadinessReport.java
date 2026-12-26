@@ -75,7 +75,8 @@ public record PqcReadinessReport(Summary summary, List<AlgorithmGroup> algorithm
      * @param publicKeyAlgorithm public key algorithm name (e.g. RSA, EC), null when not collected
      * @param keySize           public key size in bits
      * @param curve             EC curve name if applicable
-     * @param quantumStatus     NIST-aligned quantum risk status: the worse of keyStatus and signatureStatus
+     * @param quantumStatus     NIST-aligned quantum risk status: the worse of keyStatus and signatureStatus, UNKNOWN for a
+     *                          post-quantum key whose signature is unknown
      * @param hndlRisk          Harvest Now Decrypt Later risk from the endpoint checks of the cert's hosts
      * @param deprecationYear   year NIST deprecates this algorithm (null when none applies)
      * @param disallowedYear    year NIST disallows this algorithm (null when none applies)
