@@ -10,6 +10,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 /**
  * Request DTO for initial system setup (bootstrap).
@@ -29,6 +30,7 @@ public class SetupRequest {
 
     @NotBlank(message = "Password is required")
     @Size(min = 12, message = "Password must be at least 12 characters")
+    @ToString.Exclude
     private String password;
 
     @NotBlank(message = "Email is required")
@@ -36,4 +38,9 @@ public class SetupRequest {
     private String email;
 
     private String displayName;
+
+    /** The one-time token the server writes to its log while no user exists. */
+    @NotBlank(message = "Setup token is required")
+    @ToString.Exclude
+    private String setupToken;
 }

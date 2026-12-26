@@ -38,7 +38,8 @@ Agents and the notifier never connect to a broker. The server keeps jobs in the 
 ## First administrator
 
 A fresh installation has no users. Either the web app sends the first visitor to a setup screen
-(`POST /api/auth/setup`, answered only while no user exists), or the installer sets the
+(`POST /api/auth/setup`, answered only while no user exists and only with the one-time setup token
+from the server log), or the installer sets the
 `BOOTSTRAP_SUPER_ADMIN_USERNAME`, `BOOTSTRAP_SUPER_ADMIN_EMAIL` and
 `BOOTSTRAP_SUPER_ADMIN_PASSWORD` settings. They have no defaults. The account is created with a
 forced password change.

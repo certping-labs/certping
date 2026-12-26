@@ -59,6 +59,7 @@ class AdminUserServiceMoreTest {
     @Mock private AuthAuditRecorder authAuditRecorder;
     @Mock private com.certmanagement.service.audit.AccessAuditRecorder accessAuditRecorder;
     @Mock private PasswordPolicy passwordPolicy;
+    @Mock private FirstRunSetupTokenService setupToken;
     @InjectMocks private AdminUserService service;
 
     @BeforeEach
@@ -123,6 +124,7 @@ class AdminUserServiceMoreTest {
         when(userRepository.count()).thenReturn(0L);
         service.ensureBootstrapSuperAdmin();
         verify(userRepository, never()).save(any());
+        verify(setupToken).getOrCreate();
         assertThat(service.isSetupRequired()).isTrue();
     }
 
@@ -142,8 +144,10 @@ class AdminUserServiceMoreTest {
         when(userRepository.save(any())).thenAnswer(inv -> { User u = inv.getArgument(0); u.setId(1); return u; });
 
         User created = service.createFirstSuperAdmin(com.certmanagement.dto.auth.SetupRequest.builder()
-                .username("owner").email("Owner@Example.com").password("Correct-Horse-Battery-9").build());
+                .username("owner").email("Owner@Example.com").password("Correct-Horse-Battery-9").setupToken("tok").build());
 
+        verify(setupToken).require("tok");
+        verify(setupToken).delete();
         // Concurrent setups serialize on the lock before either looks for an existing user.
         org.mockito.InOrder order = inOrder(userRepository);
         order.verify(userRepository).lockForFirstRunSetup(AdminUserService.FIRST_RUN_SETUP_LOCK_KEY);
@@ -165,6 +169,19 @@ class AdminUserServiceMoreTest {
                 .username("second").email("second@example.com").password("Correct-Horse-Battery-9").build()))
                 .isInstanceOf(com.certmanagement.exception.ConflictException.class);
         verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void firstRunSetupCreatesNobodyWithoutTheSetupToken() {
+        when(transactionManager.getTransaction(any())).thenReturn(new org.springframework.transaction.support.SimpleTransactionStatus());
+        when(userRepository.count()).thenReturn(0L);
+        org.mockito.Mockito.doThrow(new com.certmanagement.exception.ForbiddenException("no")).when(setupToken).require("wrong");
+        assertThatThrownBy(() -> service.createFirstSuperAdmin(com.certmanagement.dto.auth.SetupRequest.builder()
+                .username("owner").email("owner@example.com").password("Correct-Horse-Battery-9")
+                .setupToken("wrong").build()))
+                .isInstanceOf(com.certmanagement.exception.ForbiddenException.class);
+        verify(userRepository, never()).save(any());
+        verify(setupToken, never()).delete();
     }
 
     @Test

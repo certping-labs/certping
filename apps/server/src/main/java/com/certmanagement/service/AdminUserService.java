@@ -75,6 +75,7 @@ public class AdminUserService {
     private final PlatformTransactionManager transactionManager;
     private final AccessAuditRecorder accessAudit;
     private final PasswordPolicy passwordPolicy;
+    private final FirstRunSetupTokenService setupToken;
 
     /**
      * Setter-injected so the many existing constructor-built test doubles keep working: with no
@@ -176,8 +177,9 @@ public class AdminUserService {
 
     /**
      * Creates the first Platform Super Admin from the first-run setup screen. Refused once any user
-     * exists, so the endpoint cannot be used to add a second super admin later. The password must
-     * pass the same policy as every other local password, and the account is active at once.
+     * exists, so the endpoint cannot be used to add a second super admin later, and without the
+     * one-time setup token, which is deleted with the same commit. The password must pass the same
+     * policy as every other local password, and the account is active at once.
      */
     public User createFirstSuperAdmin(SetupRequest request) {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
@@ -188,6 +190,7 @@ public class AdminUserService {
             if (!isSetupRequired()) {
                 throw new ConflictException("Setup has already been completed");
             }
+            setupToken.require(request.getSetupToken());
             passwordPolicy.validate(request.getPassword(), request.getUsername(), request.getEmail());
             Role superAdminRole = roleRepository.findByNameAndOrganizationIsNull(Permissions.ROLE_SUPER_ADMIN)
                     .orElseThrow(() -> new IllegalStateException(
@@ -208,6 +211,7 @@ public class AdminUserService {
                     .roles(roles)
                     .build();
             User saved = userRepository.save(superAdmin);
+            setupToken.delete();
             accessAudit.bootstrapSuperAdminCreated(saved, roles);
             contextLogger().warn("First Platform Super Admin '{}' created through first-run setup",
                     saved.getUsername());
@@ -226,9 +230,12 @@ public class AdminUserService {
         if (!StringUtils.hasText(bootstrapSuperAdminUsername)
                 || !StringUtils.hasText(bootstrapSuperAdminEmail)
                 || !StringUtils.hasText(bootstrapSuperAdminPassword)) {
+            // The lock keeps a replica that starts during setup from writing a token after it completed.
+            userRepository.lockForFirstRunSetup(FIRST_RUN_SETUP_LOCK_KEY);
             if (isSetupRequired()) {
-                contextLogger().info("No user exists yet: open the web app to create the first Platform Super Admin "
-                        + "(or set BOOTSTRAP_SUPER_ADMIN_USERNAME, _EMAIL and _PASSWORD for an unattended install)");
+                contextLogger().warn("No user exists yet: open the web app to create the first Platform Super Admin "
+                        + "(or set BOOTSTRAP_SUPER_ADMIN_USERNAME, _EMAIL and _PASSWORD for an unattended install). "
+                        + "Setup token: {}", setupToken.getOrCreate());
             }
             return;
         }
@@ -262,6 +269,8 @@ public class AdminUserService {
                 .build();
 
         User saved = userRepository.save(superAdmin);
+        // A token from an earlier start without these properties has no use left.
+        setupToken.delete();
         // Boot has no request or caller, so the row names the system as actor. It joins this
         // transaction: the account and its record commit or roll back together.
         accessAudit.bootstrapSuperAdminCreated(saved, roles);

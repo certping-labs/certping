@@ -67,7 +67,8 @@ class UserAccessAuditTest {
         lenient().when(passwordEncoder.encode(anyString())).thenReturn("hash");
         adminUsers = new AdminUserService(userRepository, mock(OrganizationRepository.class), roleRepository,
                 passwordEncoder, mock(JwtTokenProvider.class), mock(RefreshTokenService.class), grantPolicy, mock(AuthAuditRecorder.class), mock(LoginAttemptService.class),
-                mock(PlatformTransactionManager.class), accessAudit, org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class));
+                mock(PlatformTransactionManager.class), accessAudit, org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class),
+                org.mockito.Mockito.mock(com.certmanagement.service.FirstRunSetupTokenService.class));
         users = new UserService(userRepository, mock(UserDomainCertRepository.class), mock(AlertRepository.class),
                 mock(RefreshTokenService.class),
                 mock(ApplicationEventPublisher.class), grantPolicy, accessAudit, new PermissionFeatureVisibility(org.mockito.Mockito.mock(FeatureFlagService.class)));

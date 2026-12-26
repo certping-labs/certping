@@ -93,7 +93,7 @@ import static org.awaitility.Awaitility.await;
         "app.bootstrap-super-admin.display-name=unused"
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({AdminUserService.class, PasswordPolicy.class, UnifiedAuthService.class, LoginAttemptService.class, AuditAsyncWriter.class, AuditEventStore.class, AuditRecorder.class,
+@Import({AdminUserService.class, FirstRunSetupTokenService.class, PasswordPolicy.class, UnifiedAuthService.class, LoginAttemptService.class, AuditAsyncWriter.class, AuditEventStore.class, AuditRecorder.class,
         AuthAuditRecorder.class, com.certmanagement.service.audit.AccessAuditRecorder.class,
         JacksonAutoConfiguration.class, AccountLockoutPostgresTest.Beans.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)

@@ -4,7 +4,8 @@
 
 # CertPing admin helper for the all-in-one container.
 #
-#   certping-admin                         prints the first administrator's sign-in details
+#   certping-admin                         prints the first administrator's sign-in details, and the
+#                                          setup token while the setup screen still waits for it
 #   certping-admin reset-password <user>   prints a one-hour password reset link for a user
 #                                          (username or email), for installs without email
 set -euo pipefail
@@ -50,6 +51,8 @@ case "${1:-}" in
     echo "URL:      ${CERTPING_URL}"
     echo "Username: ${BOOTSTRAP_SUPER_ADMIN_USERNAME:-<created through the setup screen>}"
     echo "Password: ${BOOTSTRAP_SUPER_ADMIN_PASSWORD:-<set at the setup screen>} (initial; changed at first sign-in)"
+    setup_token="$(gosu postgres psql -d certping -tA -c 'SELECT token FROM first_run_setup_token' 2>/dev/null || true)"
+    [[ -z "$setup_token" ]] || echo "Setup token: $setup_token (for the setup screen; works once)"
     echo "Forgot a password? certping-admin reset-password <username or email>"
     ;;
   *)
