@@ -167,6 +167,27 @@ class CbomProjectionServiceTest {
     }
 
     @Test
+    void anEcKeySignedByAnRsaIssuerKeepsTheTwoAlgorithmsApart() throws IOException {
+        CbomCertificateRow cert = managedRow("cert-1", "SHA256withRSA", "EC", 256);
+        when(cert.getCurve()).thenReturn("1.2.840.10045.3.1.7");
+        managed = List.of(cert);
+
+        Bom bom = parse(write());
+
+        AlgorithmProperties key = algorithm(bom, "algorithm/public-key/ECDSA-P-256");
+        assertThat(key.getCurve()).isEqualTo("P-256");
+        assertThat(key.getParameterSetIdentifier()).isEqualTo("256");
+        // The leaf does not carry the issuer's key size, so the signature claims no size and no curve.
+        AlgorithmProperties signature = algorithm(bom, "algorithm/signature/SHA256withRSA");
+        assertThat(signature.getCurve()).isNull();
+        assertThat(signature.getParameterSetIdentifier()).isNull();
+        assertThat(component(bom, "cert-1").getCryptoProperties().getCertificateProperties()
+                .getSignatureAlgorithmRef()).isEqualTo("algorithm/signature/SHA256withRSA");
+        assertThat(component(bom, "cert-1/public-key").getCryptoProperties().getRelatedCryptoMaterialProperties()
+                .getAlgorithmRef()).isEqualTo("algorithm/public-key/ECDSA-P-256");
+    }
+
+    @Test
     void certificatesSharingAnAlgorithmShareItsComponents() throws IOException {
         managed = List.of(managedRow("cert-1", "SHA256withRSA", "RSA", 2048),
                 managedRow("cert-2", "SHA256withRSA", "RSA", 2048));

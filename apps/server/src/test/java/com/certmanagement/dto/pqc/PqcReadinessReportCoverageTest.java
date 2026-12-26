@@ -29,7 +29,10 @@ class PqcReadinessReportCoverageTest {
                 PqcReadinessReport.QuantumStatus.DEPRECATED_2030,
                 PqcReadinessReport.HndlRisk.HIGH, 2030, 2035, "NIST", "advice", "MANAGED",
                 new PqcReadinessReport.Action(PqcReadinessReport.ActionKind.MIGRATE_KEY_EXCHANGE,
-                        PqcReadinessReport.Priority.HIGH, "2030-12-31", "IR 8547", "2030-12-31", "OMB M-26-15"));
+                        PqcReadinessReport.Priority.HIGH, "2030-12-31", "IR 8547", "2030-12-31", "OMB M-26-15"),
+                PqcReadinessReport.QuantumStatus.PQC_COMPLIANT, PqcReadinessReport.QuantumStatus.DEPRECATED_2030);
+        assertThat(detail.keyStatus()).isEqualTo(PqcReadinessReport.QuantumStatus.PQC_COMPLIANT);
+        assertThat(detail.signatureStatus()).isEqualTo(PqcReadinessReport.QuantumStatus.DEPRECATED_2030);
         assertThat(detail.certificateXref()).isEqualTo("xref");
         assertThat(detail.commonName()).isEqualTo("cn");
         assertThat(detail.signatureAlgorithm()).isEqualTo("SHA256withRSA");

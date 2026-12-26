@@ -128,6 +128,6 @@ class RemediationPlannerTest {
     }
 
     private static Classification classification(QuantumStatus status, Finding finding) {
-        return new Classification(status, finding, null, null, "ref", AlgorithmInfo.UNKNOWN);
+        return new Classification(status, finding, null, null, "ref", AlgorithmInfo.UNKNOWN, status, status);
     }
 }

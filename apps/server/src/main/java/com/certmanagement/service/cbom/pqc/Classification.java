@@ -14,9 +14,12 @@ import com.certmanagement.dto.pqc.PqcReadinessReport.QuantumStatus;
  * @param disallowedYear   the year after which it is disallowed, from the schedule; null if none or already
  * @param reference        the standard behind the status; null for approved post-quantum and unknown
  * @param publicKey        what the catalog knows about the public key
+ * @param keyStatus        the public key's own status
+ * @param signatureStatus  the issuer signature's own status; UNKNOWN when it is not recorded or not recognised
  */
 public record Classification(QuantumStatus status, Finding finding, Integer deprecationYear,
-                             Integer disallowedYear, String reference, AlgorithmInfo publicKey) {
+                             Integer disallowedYear, String reference, AlgorithmInfo publicKey,
+                             QuantumStatus keyStatus, QuantumStatus signatureStatus) {
 
     /** The reason behind a status, beyond the status itself. */
     public enum Finding {

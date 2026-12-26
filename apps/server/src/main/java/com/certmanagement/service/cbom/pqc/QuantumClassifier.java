@@ -57,7 +57,8 @@ public final class QuantumClassifier {
             result = signature;
         }
         return new Classification(result.status(), result.finding(), deprecationYear(result.status()),
-                disallowedYear(result.status()), result.reference(), key);
+                disallowedYear(result.status()), result.reference(), key, keyVerdict.status(),
+                signature == null ? QuantumStatus.UNKNOWN : signature.status());
     }
 
     /**

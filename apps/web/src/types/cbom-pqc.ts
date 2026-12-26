@@ -54,6 +54,10 @@ export interface PqcReadinessCertificate {
   source?: "MANAGED" | "DISCOVERED" | "IOT";
   /** What to do about this certificate; absent from servers that predate it. */
   action?: PqcAction | null;
+  /** The public key's own status; quantumStatus is the worse of this and signatureStatus. */
+  keyStatus?: QuantumStatus | null;
+  /** The issuer signature's own status. Both are absent from servers that predate them. */
+  signatureStatus?: QuantumStatus | null;
 }
 
 /** Certificate signature fix vs key-exchange fix, as the server plans it per certificate. */

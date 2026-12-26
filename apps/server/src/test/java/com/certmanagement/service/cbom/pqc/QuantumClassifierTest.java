@@ -9,6 +9,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -32,6 +36,7 @@ class QuantumClassifierTest {
         RSA size unknown     | 1.2.840.113549.1.1.1       | RSA       | -    | -          | 1.2.840.113549.1.1.11  | SHA256withRSA     | DEPRECATED_2030
         ECDSA P-256          | 1.2.840.10045.2.1          | EC        | 256  | secp256r1  | 1.2.840.10045.4.3.2    | SHA256withECDSA   | DEPRECATED_2030
         ECDSA P-384          | 1.2.840.10045.2.1          | EC        | 384  | secp384r1  | 1.2.840.10045.4.3.3    | SHA384withECDSA   | DEPRECATED_2030
+        ECDSA P-521          | 1.2.840.10045.2.1          | EC        | 521  | secp521r1  | 1.2.840.10045.4.3.4    | SHA512withECDSA   | DEPRECATED_2030
         ECDSA P-192          | 1.2.840.10045.2.1          | EC        | 192  | secp192r1  | 1.2.840.10045.4.3.2    | SHA256withECDSA   | DISALLOWED_NOW
         Ed25519              | 1.3.101.112                | Ed25519   | -    | -          | 1.3.101.112            | Ed25519           | DEPRECATED_2030
         Ed448                | 1.3.101.113                | Ed448     | -    | -          | 1.3.101.113            | Ed448             | DEPRECATED_2030
@@ -77,6 +82,11 @@ class QuantumClassifierTest {
         SLH-DSA-SHA2-192f                 | -    | -              | PQC_COMPLIANT
         LMS                               | -    | -              | PQC_COMPLIANT
         HELMS                             | -    | -              | UNKNOWN
+        NOT-ML-DSA                        | -    | -              | UNKNOWN
+        ML-DSA-FAKE                       | -    | -              | UNKNOWN
+        ML-DSA-99                         | -    | -              | UNKNOWN
+        SLH-DSA-SHA2-128x                 | -    | -              | UNKNOWN
+        KYBER                             | -    | -              | UNKNOWN
         XMSSMT                            | -    | -              | PQC_COMPLIANT
         MLDSA65-ECDSA-P256-SHA512         | -    | -              | HYBRID_COMPOSITE
         id-MLDSA44-RSA2048-PSS-SHA256     | -    | -              | HYBRID_COMPOSITE
@@ -136,6 +146,54 @@ class QuantumClassifierTest {
         assertThat(result.status()).isEqualTo(QuantumStatus.DEPRECATED_2030);
         assertThat(result.finding()).isEqualTo(Finding.CLASSICAL_SIGNATURE);
         assertThat(result.publicKey().parameterSet()).isEqualTo("ML-DSA-65");
+    }
+
+    @Test
+    void theKeyAndTheSignatureAreAlsoReportedSeparately() {
+        Classification mixed = classifier.classify(new CertificateAlgorithms("2.16.840.1.101.3.4.3.18", "ML-DSA",
+                "ML-DSA-65", null, null, "1.2.840.113549.1.1.11", "SHA256withRSA", "SHA-256"));
+        assertThat(mixed.status()).isEqualTo(QuantumStatus.DEPRECATED_2030);
+        assertThat(mixed.keyStatus()).isEqualTo(QuantumStatus.PQC_COMPLIANT);
+        assertThat(mixed.signatureStatus()).isEqualTo(QuantumStatus.DEPRECATED_2030);
+
+        Classification postQuantum = classifier.classify(new CertificateAlgorithms("2.16.840.1.101.3.4.3.18",
+                "ML-DSA", "ML-DSA-65", null, null, "2.16.840.1.101.3.4.3.18", "ML-DSA-65", null));
+        assertThat(postQuantum.status()).isEqualTo(QuantumStatus.PQC_COMPLIANT);
+        assertThat(postQuantum.signatureStatus()).isEqualTo(QuantumStatus.PQC_COMPLIANT);
+
+        Classification noSignature = classifier.classify(CertificateAlgorithms.keyOnly("RSA", 2048, null));
+        assertThat(noSignature.keyStatus()).isEqualTo(QuantumStatus.DEPRECATED_2030);
+        assertThat(noSignature.signatureStatus()).isEqualTo(QuantumStatus.UNKNOWN);
+    }
+
+    /** NIST CSOR sigAlgs 17 to 46, kems 1 to 3, RFC 8708 and RFC 9802. */
+    @Test
+    void everyApprovedPostQuantumOidIsRecognisedWithItsParameterSet() {
+        List<String> slh = List.of("SHA2-128s", "SHA2-128f", "SHA2-192s", "SHA2-192f", "SHA2-256s", "SHA2-256f",
+                "SHAKE-128s", "SHAKE-128f", "SHAKE-192s", "SHAKE-192f", "SHAKE-256s", "SHAKE-256f");
+        Map<String, String> approved = new LinkedHashMap<>();
+        String signatures = "2.16.840.1.101.3.4.3.";
+        List.of("44", "65", "87").forEach(set -> {
+            approved.put(signatures + (17 + List.of("44", "65", "87").indexOf(set)), "ML-DSA-" + set);
+            approved.put(signatures + (32 + List.of("44", "65", "87").indexOf(set)), "HashML-DSA-" + set);
+        });
+        for (int i = 0; i < slh.size(); i++) {
+            approved.put(signatures + (20 + i), "SLH-DSA-" + slh.get(i));
+            approved.put(signatures + (35 + i), "HashSLH-DSA-" + slh.get(i));
+        }
+        approved.put("2.16.840.1.101.3.4.4.1", "ML-KEM-512");
+        approved.put("2.16.840.1.101.3.4.4.2", "ML-KEM-768");
+        approved.put("2.16.840.1.101.3.4.4.3", "ML-KEM-1024");
+        approved.put("1.2.840.113549.1.9.16.3.17", "HSS/LMS");
+        approved.put("1.3.6.1.5.5.7.6.34", "XMSS");
+        approved.put("1.3.6.1.5.5.7.6.35", "XMSS^MT");
+
+        approved.forEach((oid, set) -> {
+            Classification result = classifier.classify(
+                    new CertificateAlgorithms(oid, null, null, null, null, null, null, null));
+            assertThat(result.status()).as(oid).isEqualTo(QuantumStatus.PQC_COMPLIANT);
+            assertThat(result.publicKey().parameterSet()).as(oid).startsWith(set);
+        });
     }
 
     @Test

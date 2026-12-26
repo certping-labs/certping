@@ -101,7 +101,8 @@ public class PqcReadinessService {
     public static final List<String> CSV_HEADER = List.of(
             "source", "reference", "name", "quantumStatus", "action", "priority", "deadline", "deadlineReference",
             "federalDeadline", "federalReference", "hndlRisk", "publicKeyAlgorithm", "keySize", "curve",
-            "signatureAlgorithm", "deprecationYear", "disallowedYear", "complianceRef", "remediationAdvice");
+            "signatureAlgorithm", "deprecationYear", "disallowedYear", "complianceRef", "remediationAdvice",
+            "keyStatus", "signatureStatus");
 
     private final CertificateRepository certificateRepository;
     private final DiscoveredCertRepository discoveredCertRepository;
@@ -309,7 +310,7 @@ public class PqcReadinessService {
                 AuditCsv.cell(d.signatureAlgorithm()),
                 d.deprecationYear() == null ? "" : d.deprecationYear().toString(),
                 d.disallowedYear() == null ? "" : d.disallowedYear().toString(), AuditCsv.cell(d.complianceRef()),
-                AuditCsv.cell(d.remediationAdvice()));
+                AuditCsv.cell(d.remediationAdvice()), name(d.keyStatus()), name(d.signatureStatus()));
     }
 
     private static String name(Enum<?> value) {
@@ -364,7 +365,9 @@ public class PqcReadinessService {
                 result.reference(),
                 plan.advice(),
                 source,
-                plan.action());
+                plan.action(),
+                result.keyStatus(),
+                result.signatureStatus());
     }
 
     private static Assessed managed(PqcAlgorithmColumns row) {
