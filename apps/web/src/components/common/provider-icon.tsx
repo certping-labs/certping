@@ -5,6 +5,7 @@
 
 import Image from "next/image";
 import React from "react";
+import { GlobeIcon } from "@phosphor-icons/react";
 import { CREDENTIAL_PROVIDER_CONFIG } from "@/lib/credential-providers";
 import type { CredentialProvider } from "@/types/ssl";
 import { cn } from "@/lib/utils";
@@ -48,6 +49,16 @@ export function ProviderIcon({
   className,
   size = 16,
 }: ProviderIconProps) {
+  if (serviceApiValue?.trim().toUpperCase() === "TLS_ENDPOINTS") {
+    return (
+      <GlobeIcon
+        size={size}
+        aria-hidden="true"
+        className={cn("text-muted-foreground", className)}
+      />
+    );
+  }
+
   const config = CREDENTIAL_PROVIDER_CONFIG[provider];
   const serviceLogo = serviceApiValue
     ? getServiceLogo(serviceApiValue)

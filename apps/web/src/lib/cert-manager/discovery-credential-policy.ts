@@ -4,6 +4,7 @@
 import type { CredentialRecord } from "@/types/ssl";
 
 const KUBERNETES_SECRETS = "KUBERNETES_SECRETS";
+const TLS_ENDPOINTS = "TLS_ENDPOINTS";
 
 const AWS_PROVIDERS = new Set([
   "AWS_ACM",
@@ -89,6 +90,9 @@ function allowsNullKvPath(
   provider: string,
   configJson: string | undefined,
 ): boolean {
+  if (provider === TLS_ENDPOINTS) {
+    return true;
+  }
   if (
     provider === KUBERNETES_SECRETS &&
     extractAuthMethod(configJson) === "SA_INCLUSTER"

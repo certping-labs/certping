@@ -39,6 +39,7 @@ const OFFERED = [
   "AWS_ORGANIZATION",
   "AZURE_KV",
   "KUBERNETES_SECRETS",
+  "TLS_ENDPOINTS",
 ];
 const NOT_DISCOVERED = [
   "AZURE_APP_GW",
@@ -57,7 +58,7 @@ const NOT_DISCOVERED = [
 ];
 
 describe("TriggerDiscoveryDialog", () => {
-  it("lists only AWS ACM (region), AWS Organization ACM, Azure Key Vault and Kubernetes", () => {
+  it("lists only AWS ACM (region), AWS Organization ACM, Azure Key Vault, Kubernetes and TLS endpoints", () => {
     expect(
       DISCOVERY_SOURCE_OPTIONS.map((option) => option.value).sort(),
     ).toEqual([...OFFERED].sort());
@@ -66,6 +67,7 @@ describe("TriggerDiscoveryDialog", () => {
       "AWS ACM (region)",
       "Azure Key Vault",
       "Kubernetes Secrets",
+      "TLS endpoints",
     ]);
   });
 

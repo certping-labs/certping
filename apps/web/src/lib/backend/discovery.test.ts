@@ -15,6 +15,7 @@ jest.mock("@/lib/api", () => {
 });
 
 import { apiClient, apiRoutes } from "@/lib/api";
+import type { KubernetesDiscoveryData } from "@/types/discovery";
 import {
   deleteDiscoveryConfig,
   getDiscoveredCertificate,
@@ -407,17 +408,18 @@ describe("discovery adapter", () => {
       });
 
       const result = await getDiscoveredCertificate(303);
+      const providerData = result.providerData as KubernetesDiscoveryData;
 
-      expect(result.providerData?.clusterName).toBe("prod-aks");
-      expect(result.providerData?.source?.name).toBe("api-tls");
-      expect(result.providerData?.usages).toHaveLength(1);
-      expect(result.providerData?.usages[0].backendServices[0].name).toBe(
+      expect(providerData.clusterName).toBe("prod-aks");
+      expect(providerData.source?.name).toBe("api-tls");
+      expect(providerData.usages).toHaveLength(1);
+      expect(providerData.usages[0].backendServices[0].name).toBe(
         "api-service",
       );
-      expect(
-        result.providerData?.usages[0].affectedWorkloads[0].containers,
-      ).toEqual(["api"]);
-      expect(result.providerData?.impact?.externallyServed).toBe(true);
+      expect(providerData.usages[0].affectedWorkloads[0].containers).toEqual([
+        "api",
+      ]);
+      expect(providerData.impact?.externallyServed).toBe(true);
     });
   });
 });

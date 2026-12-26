@@ -41,6 +41,19 @@ describe("discovery-credential-policy", () => {
     expect(getDiscoveryCredentialIneligibilityReason(credential)).toBeNull();
   });
 
+  it("allows TLS endpoints, which never have a secret", () => {
+    expect(
+      isDiscoveryCredentialEligible(
+        baseCredential({
+          targetType: "TLS_ENDPOINTS",
+          providerName: "TLS_ENDPOINTS",
+          secretHandle: undefined,
+          configJson: "{}",
+        }),
+      ),
+    ).toBe(true);
+  });
+
   it("rejects service-principal credentials without secretHandle", () => {
     const credential = baseCredential({
       targetType: "AZURE_KV",

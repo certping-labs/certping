@@ -354,7 +354,9 @@ export function ProviderCoverage({
   const calloutSourceLabel =
     calloutTargetType &&
     calloutSet.every((cert) => cert.targetType === calloutTargetType)
-      ? formatDiscoveryTargetLabel(calloutTargetType)
+      ? calloutTargetType === "TLS_ENDPOINTS"
+        ? "the server behind the endpoint"
+        : formatDiscoveryTargetLabel(calloutTargetType)
       : null;
   const activeSourceCount = summaries.filter(
     (summary) => summary.count > 0,

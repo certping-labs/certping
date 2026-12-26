@@ -29,6 +29,7 @@ import {
 } from "@/components/cert-manager/discovery/discovery-inventory-ui";
 import { DISCOVERY_CREDENTIAL_TYPE } from "@/types/cert-manager";
 import { ConnectAwsOrganizationDialog } from "@/components/cert-manager/discovery/connect-aws-organization-dialog";
+import { ScanTlsEndpointsDialog } from "@/components/cert-manager/discovery/scan-tls-endpoints-dialog";
 import { TriggerDiscoveryDialog } from "@/components/cert-manager/discovery/trigger-discovery-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -373,6 +374,7 @@ export default function DiscoveryPage() {
   const [triggerOpen, setTriggerOpen] = useState(false);
   const [configsOpen, setConfigsOpen] = useState(false);
   const [awsOrgOpen, setAwsOrgOpen] = useState(false);
+  const [tlsEndpointsOpen, setTlsEndpointsOpen] = useState(false);
   const [filters, setFilters] = useState<DiscoveryFilters>({});
   const [domainInput, setDomainInput] = useState("");
   const [viewMode, setViewMode] = useResponsiveViewMode({
@@ -519,7 +521,7 @@ export default function DiscoveryPage() {
         <section className="space-y-4">
           <PageHeader
             title="Discovery"
-            subtitle="Certificate inventory from AWS (one account or a whole organization), Azure Key Vault, and Kubernetes Secrets."
+            subtitle="Certificate inventory from AWS (one account or a whole organization), Azure Key Vault, Kubernetes Secrets, and TLS endpoints."
             actions={
               canManageConfigs ? (
                 <div className="flex flex-wrap items-center gap-2">
@@ -531,13 +533,22 @@ export default function DiscoveryPage() {
                     Manage scan configs
                   </Button>
                   {canTrigger && canAddDeploymentCredential ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setAwsOrgOpen(true)}
-                    >
-                      Connect AWS
-                    </Button>
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setAwsOrgOpen(true)}
+                      >
+                        Connect AWS
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setTlsEndpointsOpen(true)}
+                      >
+                        Scan TLS endpoints
+                      </Button>
+                    </>
                   ) : null}
                   {canTrigger ? (
                     // Without credential:read the credentials query never
@@ -803,10 +814,16 @@ export default function DiscoveryPage() {
       ) : null}
 
       {canTrigger && canAddDeploymentCredential ? (
-        <ConnectAwsOrganizationDialog
-          open={awsOrgOpen}
-          onOpenChange={setAwsOrgOpen}
-        />
+        <>
+          <ConnectAwsOrganizationDialog
+            open={awsOrgOpen}
+            onOpenChange={setAwsOrgOpen}
+          />
+          <ScanTlsEndpointsDialog
+            open={tlsEndpointsOpen}
+            onOpenChange={setTlsEndpointsOpen}
+          />
+        </>
       ) : null}
 
       {canManageConfigs ? (

@@ -10,6 +10,7 @@ import type {
   KubernetesBackendService,
   KubernetesDiscoveryData,
   KubernetesUsage,
+  TlsEndpointDiscoveryData,
 } from "@/types/discovery";
 
 export type DetailBadgeVariant =
@@ -190,12 +191,26 @@ export function getKubernetesImpactValues(
   };
 }
 
+export function getTlsEndpointData(
+  cert: DiscoveredCertDetail,
+): TlsEndpointDiscoveryData | null {
+  const data = cert.providerData;
+  return data && "chain" in data ? data : null;
+}
+
+export function getKubernetesData(
+  cert: DiscoveredCertDetail,
+): KubernetesDiscoveryData | null {
+  const data = cert.providerData;
+  return data && !("chain" in data) ? data : null;
+}
+
 export function getOperationalFindings(
   cert: DiscoveredCertDetail,
 ): OperationalFinding[] {
   const findings: OperationalFinding[] = [];
   const expirySummary = getExpirySummary(cert.notAfter);
-  const providerData = cert.providerData;
+  const providerData = getKubernetesData(cert);
   const impactValues = getKubernetesImpactValues(providerData);
 
   if (cert.inventoryStatus === "MISSING") {

@@ -89,7 +89,7 @@ describe("partial discovery runs", () => {
     expect(discoveryConfigStatusMessage(base)).toBe(PARTIAL_DISCOVERY_MESSAGE);
     expect(
       discoveryConfigStatusMessage({ ...base, failedScopes: null }),
-    ).toMatch(/^Partial: some accounts or namespaces failed/);
+    ).toMatch(/^Partial: some accounts, namespaces or endpoints failed/);
     expect(
       discoveryConfigStatusMessage({ ...base, message: "2 of 5 accounts" }),
     ).toBe(`${PARTIAL_DISCOVERY_MESSAGE} 2 of 5 accounts`);
@@ -112,7 +112,9 @@ describe("partial discovery runs", () => {
         },
       ],
     });
-    expect(message).toMatch(/^Partial: some accounts or namespaces failed: /);
+    expect(message).toMatch(
+      /^Partial: some accounts, namespaces or endpoints failed: /,
+    );
     expect(message).toContain(
       "AWS account 222222222222 (DISCOVERY_AWS_ACCOUNT_ACCESS_DENIED)",
     );
@@ -161,4 +163,14 @@ describe("discoveryConfigStatusVariant", () => {
       "Credential invalid",
     );
   });
+});
+
+it("names a TLS endpoint that could not be read", () => {
+  expect(
+    formatFailedScope({
+      scopeType: "TLS_ENDPOINT",
+      scopeId: "mail.example.com:25",
+      errorCode: "STARTTLS_REFUSED",
+    }),
+  ).toBe("Endpoint mail.example.com:25 (STARTTLS_REFUSED)");
 });
