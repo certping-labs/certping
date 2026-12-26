@@ -21,6 +21,7 @@ export const EXPORT_UNAVAILABLE_REASONS = [
   // Older backends only; every CA the platform stores can be downloaded now.
   "NOT_LETS_ENCRYPT",
   "NOT_PLATFORM_STORED",
+  "KEPT_BY_AGENT",
   "NOT_ACTIVE",
   "EXPIRED",
   "KEY_HELD_EXTERNALLY",

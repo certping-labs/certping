@@ -112,6 +112,7 @@ public class AgentDirectoryService {
                 info == null ? null : info.getOs(),
                 info == null ? null : info.getJavaVersion(),
                 info == null ? null : info.getSecretStore(),
+                info == null ? null : info.getSeparateKeyStore(),
                 info == null ? null : info.getMaxConcurrentJobs(),
                 info == null ? null : info.getProxyConfigured(),
                 bundled,

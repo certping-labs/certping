@@ -36,6 +36,7 @@ import {
   AGENT_DOCS,
   AGENT_SETTING_ENV,
   acmeEnvironmentLabel,
+  keyAccessLabel,
   secretStoreLabel,
   type Agent,
 } from "@/lib/backend/agents";
@@ -130,6 +131,29 @@ function ProviderTags({
         );
       })}
     </ul>
+  );
+}
+
+function KeyAccess({ agent }: { agent: Agent }) {
+  const label = keyAccessLabel(agent);
+  if (!label) return <>{NOT_REPORTED}</>;
+  return (
+    <>
+      <div>{label}</div>
+      <p className="text-xs text-muted-foreground">
+        {agent.separateKeyStore
+          ? "The CertPing server cannot read this agent's private keys, so certificates cannot be downloaded from CertPing. The server still stores the credentials you paste."
+          : "The CertPing server can read this agent's private keys. It does so only when someone downloads a certificate."}{" "}
+        <a
+          href={AGENT_DOCS.separateKeys}
+          target="_blank"
+          rel="noreferrer"
+          className="text-brand underline-offset-2 hover:underline"
+        >
+          {agent.separateKeyStore ? "What this means" : "Keep them separate"}
+        </a>
+      </p>
+    </>
   );
 }
 
@@ -361,6 +385,12 @@ export function AgentDetailsSheet({
               value={secretStoreLabel(agent.secretStore)}
               env={AGENT_SETTING_ENV.secretStore}
             />
+            {agent.secretStore === "LOCAL" ? (
+              <SettingRow
+                label="Private keys"
+                value={<KeyAccess agent={agent} />}
+              />
+            ) : null}
             <SettingRow
               label="Jobs at once"
               value={agent.maxConcurrentJobs ?? NOT_REPORTED}

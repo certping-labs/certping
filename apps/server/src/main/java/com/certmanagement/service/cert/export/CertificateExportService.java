@@ -149,6 +149,10 @@ public class CertificateExportService {
         if (eligibility.reason() == CertExportUnavailableReason.EXPIRED) {
             throw CertExportException.materialGone("This certificate has expired and its material was removed.");
         }
+        if (eligibility.reason() == CertExportUnavailableReason.KEPT_BY_AGENT) {
+            throw CertExportException.notExportable(eligibility.reason().name(),
+                    "The bundled agent keeps this certificate in its own key store, which this server cannot read.");
+        }
         throw CertExportException.notExportable(eligibility.reason().name(),
                 "This certificate cannot be exported.");
     }

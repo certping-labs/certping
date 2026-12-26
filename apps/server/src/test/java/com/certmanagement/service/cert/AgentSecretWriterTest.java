@@ -30,6 +30,13 @@ class AgentSecretWriterTest {
     @SuppressWarnings("unchecked")
     private ObjectProvider<AgentSecretStore> storeProvider;
 
+    /** The agent's SeparateAgentKeys tells the server's secrets from its own by these names. */
+    @Test
+    void credentialNamesStartWithTheOrganization() {
+        assertThat(new AgentSecretWriter(storeProvider).buildSecretName(7L, "Cred_1"))
+                .isEqualTo("certping-org7-cred-1");
+    }
+
     @Test
     void isAvailable_falseWhenNoStoreWired() {
         when(storeProvider.getIfAvailable()).thenReturn(null);
