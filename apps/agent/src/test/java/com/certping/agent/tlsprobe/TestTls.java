@@ -107,6 +107,19 @@ final class TestTls {
                 builder.build(new JcaContentSignerBuilder("SHA384withECDSA").build(signer.getPrivate())));
     }
 
+    /** A server context that serves {@code identity}'s chain. */
+    static SSLContext context(Identity identity) throws Exception {
+        KeyStore store = KeyStore.getInstance("PKCS12");
+        store.load(null, null);
+        store.setKeyEntry("server", identity.keys().getPrivate(), PASSWORD, identity.chain());
+        // SunX509 serves the key it has even when expired, as a misconfigured server would.
+        KeyManagerFactory keyManagers = KeyManagerFactory.getInstance("SunX509");
+        keyManagers.init(store, PASSWORD);
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(keyManagers.getKeyManagers(), null, null);
+        return context;
+    }
+
     /** A TLS server on loopback that completes handshakes with {@code protocols} and {@code groups}, then waits for the client to close. */
     static final class TlsServer implements AutoCloseable {
         private final SSLServerSocket socket;
@@ -116,14 +129,7 @@ final class TestTls {
         }
 
         TlsServer(Identity identity, String[] protocols, boolean needClientAuth, String... groups) throws Exception {
-            KeyStore store = KeyStore.getInstance("PKCS12");
-            store.load(null, null);
-            store.setKeyEntry("server", identity.keys().getPrivate(), PASSWORD, identity.chain());
-            // SunX509 serves the key it has even when expired, as a misconfigured server would.
-            KeyManagerFactory keyManagers = KeyManagerFactory.getInstance("SunX509");
-            keyManagers.init(store, PASSWORD);
-            SSLContext context = SSLContext.getInstance("TLS");
-            context.init(keyManagers.getKeyManagers(), null, null);
+            SSLContext context = context(identity);
             socket = (SSLServerSocket) context.getServerSocketFactory()
                     .createServerSocket(0, 50, InetAddress.getLoopbackAddress());
             SSLParameters parameters = socket.getSSLParameters();

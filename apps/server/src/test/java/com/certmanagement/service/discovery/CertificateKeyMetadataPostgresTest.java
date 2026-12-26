@@ -28,7 +28,6 @@ import java.sql.DriverManager;
 import java.sql.Statement;
 import java.time.OffsetDateTime;
 import java.util.Map;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -135,7 +134,7 @@ class CertificateKeyMetadataPostgresTest {
         entry.setSerialNumber("01");
 
         DiscoveredCertEntity entity = mapper.buildOrUpdate(null, orgId, "req-v2", "KUBERNETES_SECRETS", entry,
-                OffsetDateTime.now(), Set.of(), CertDiscoveryResponse.KEY_METADATA_VERSION);
+                OffsetDateTime.now(), Map.of(), CertDiscoveryResponse.KEY_METADATA_VERSION);
         repository.saveAndFlush(entity);
 
         assertThat(jdbc.queryForObject(

@@ -236,7 +236,7 @@ class CbomReadinessConsistencyTest {
                     signature_algorithm varchar(100), key_algorithm varchar(100),
                     public_key_algorithm_oid varchar(100), public_key_parameter_set varchar(100),
                     curve_name varchar(100), key_size int, signature_hash varchar(50), key_usage varchar(255),
-                    extended_key_usage text, issuer text, serial_number varchar(200), san_domains varchar(255) array,
+                    extended_key_usage text, issuer text, serial_number varchar(200), fingerprint_sha256 varchar(64), san_domains varchar(255) array,
                     not_before timestamp with time zone, not_after timestamp with time zone, managed boolean,
                     inventory_status varchar(20) not null, created_at timestamp with time zone not null)
                 """);

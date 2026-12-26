@@ -701,6 +701,7 @@ class PqcReadinessServiceTest {
 
     private static PqcDiscoveredHndlRow discoveredHndlRow(String domain, String keyAlgorithm) {
         return new PqcDiscoveredHndlRow() {
+            @Override public String getFingerprintSha256() { return null; }
             @Override public String getDomain() { return domain; }
             @Override public String[] getSanDomains() { return null; }
             @Override public String getKeyAlgorithm() { return keyAlgorithm; }
@@ -784,6 +785,7 @@ class PqcReadinessServiceTest {
                       String curveName, Integer keySize, String signatureAlgorithm, String signatureHash,
                       String keyUsage, long count, String resourceId, String domain, String subjectDn)
             implements PqcDiscoveredAlgorithmCount, PqcDiscoveredRow {
+        @Override public String getFingerprintSha256() { return null; }
         @Override public String getKeyAlgorithm() { return keyAlgorithm; }
         @Override public String getPublicKeyAlgorithmOid() { return publicKeyAlgorithmOid; }
         @Override public String getPublicKeyParameterSet() { return publicKeyParameterSet; }

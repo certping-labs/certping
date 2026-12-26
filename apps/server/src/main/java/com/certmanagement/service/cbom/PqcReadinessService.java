@@ -171,13 +171,13 @@ public class PqcReadinessService {
         if (endpoints.isEmpty()) return 0;
         long high = 0;
         try (Stream<PqcHndlRow> rows = certificateRepository.streamPqcHndlRowsByOrganizationId(organizationId)) {
-            high += rows.map(row -> hndl(endpoints, row.getDomain(), row.getSanDomains(),
+            high += rows.map(row -> hndl(endpoints, row.getDomain(), row.getSanDomains(), null,
                             row.getPublicKeyAlgorithmOid(), row.getPublicKeyAlgorithm(), row.getKeyUsage()))
                     .filter(hndl -> hndl.risk() == HndlRisk.HIGH).count();
         }
         try (Stream<PqcDiscoveredHndlRow> rows =
                      discoveredCertRepository.streamPqcHndlRowsByOrganizationId(organizationId)) {
-            high += rows.map(row -> hndl(endpoints, row.getDomain(), row.getSanDomains(),
+            high += rows.map(row -> hndl(endpoints, row.getDomain(), row.getSanDomains(), row.getFingerprintSha256(),
                             row.getPublicKeyAlgorithmOid(),
                             InventoryAlgorithms.parseDiscoveredKey(row.getKeyAlgorithm()).algorithm(),
                             row.getKeyUsage()))
@@ -186,19 +186,19 @@ public class PqcReadinessService {
         return high;
     }
 
-    private Assessment hndl(HndlAssessor endpoints, String domain, String[] sanDomains, String keyOid,
-                            String keyAlgorithm, String keyUsage) {
+    private Assessment hndl(HndlAssessor endpoints, String domain, String[] sanDomains, String fingerprint,
+                            String keyOid, String keyAlgorithm, String keyUsage) {
         List<String> names = new ArrayList<>();
         names.add(domain);
         if (sanDomains != null) names.addAll(Arrays.asList(sanDomains));
         CertificateAlgorithms key = new CertificateAlgorithms(keyOid, keyAlgorithm, null, null, null, null, null, null);
         boolean rsa = classifier.publicKey(key).family() == AlgorithmFamily.RSA;
-        return endpoints.assess(names, rsa, keyUsage);
+        return endpoints.assess(names, fingerprint, rsa, keyUsage);
     }
 
-    private Assessment hndl(HndlAssessor endpoints, String domain, String[] sanDomains,
+    private Assessment hndl(HndlAssessor endpoints, String domain, String[] sanDomains, String fingerprint,
                             CertificateAlgorithms algorithms, String keyUsage) {
-        return hndl(endpoints, domain, sanDomains, algorithms.publicKeyAlgorithmOid(),
+        return hndl(endpoints, domain, sanDomains, fingerprint, algorithms.publicKeyAlgorithmOid(),
                 algorithms.publicKeyAlgorithm(), keyUsage);
     }
 
@@ -325,7 +325,7 @@ public class PqcReadinessService {
     private CertDetail toDetail(PqcCertificateRow row, HndlAssessor endpoints) {
         Assessed cert = managed(row);
         return detail(row.getCertificateXref(), resolveDisplayName(row), row.getSignatureAlgorithm(), cert,
-                hndl(endpoints, row.getDomain(), row.getSanDomains(), cert.algorithms(), row.getKeyUsage()),
+                hndl(endpoints, row.getDomain(), row.getSanDomains(), null, cert.algorithms(), row.getKeyUsage()),
                 SOURCE_MANAGED);
     }
 
@@ -333,7 +333,8 @@ public class PqcReadinessService {
         String name = row.getDomain() != null ? row.getDomain() : commonNameOf(row.getSubjectDn());
         Assessed cert = discovered(row);
         return detail(row.getResourceId(), name != null ? name : row.getResourceId(), row.getSignatureAlgorithm(),
-                cert, hndl(endpoints, row.getDomain(), row.getSanDomains(), cert.algorithms(), row.getKeyUsage()),
+                cert, hndl(endpoints, row.getDomain(), row.getSanDomains(), row.getFingerprintSha256(), cert.algorithms(),
+                        row.getKeyUsage()),
                 SOURCE_DISCOVERED);
     }
 

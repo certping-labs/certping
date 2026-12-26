@@ -211,6 +211,9 @@ public class CredentialReferenceService {
         if (provider == null || !DISCOVERY_ONLY_PROVIDERS.contains(provider)) {
             throw new BadRequestException("Discovery credentials support: " + DISCOVERY_ONLY_PROVIDERS);
         }
+        if (TLS_ENDPOINTS.equals(provider) && (configJson == null || configJson.isBlank())) {
+            throw new BadRequestException("TLS_ENDPOINTS configJson is required");
+        }
         validateProviderScope(provider, configJson);
 
         String credentialXref = "cred-" + System.nanoTime();
@@ -607,8 +610,11 @@ public class CredentialReferenceService {
             "AWS_ACM", "AWS_ALB", "AWS_NLB", "AWS_API_GW_REST", "AWS_API_GW_HTTP", "AWS_CLOUDFRONT",
             "AWS_ORGANIZATION");
 
+    /** Its configuration is all of it: an endpoint scan signs in to nothing, so there is never a secret. */
+    private static final String TLS_ENDPOINTS = "TLS_ENDPOINTS";
+
     /** Providers that can only scan. They are registered as DISCOVERY credentials, never DEPLOYMENT. */
-    public static final java.util.Set<String> DISCOVERY_ONLY_PROVIDERS = java.util.Set.of("AWS_ORGANIZATION");
+    public static final java.util.Set<String> DISCOVERY_ONLY_PROVIDERS = java.util.Set.of("AWS_ORGANIZATION", TLS_ENDPOINTS);
 
     private static final java.util.Set<String> AZURE_PROVIDERS = java.util.Set.of(
             "AZURE_KV", "AZURE_APP_GW", "AZURE_APP_GW_CONTAINERS", "AZURE_AFD");
@@ -663,6 +669,9 @@ public class CredentialReferenceService {
     private boolean isAmbientAuthMode(String provider, String configJson) {
         if (provider == null || configJson == null || configJson.isBlank()) {
             return false;
+        }
+        if (TLS_ENDPOINTS.equals(provider)) {
+            return true;
         }
         if ("KUBERNETES_SECRETS".equals(provider) && "SA_INCLUSTER".equals(extractAuthMethod(configJson))) {
             return true;

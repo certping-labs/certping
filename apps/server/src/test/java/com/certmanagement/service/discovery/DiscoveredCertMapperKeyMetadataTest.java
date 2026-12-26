@@ -9,7 +9,7 @@ import com.certmanagement.messaging.model.DiscoveredCertEntry;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
-import java.util.Set;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -85,7 +85,7 @@ class DiscoveredCertMapperKeyMetadataTest {
     }
 
     private DiscoveredCertEntity map(DiscoveredCertEntity existing, DiscoveredCertEntry entry, Integer version) {
-        return mapper.buildOrUpdate(existing, 1L, "req-1", "KUBERNETES_SECRETS", entry, NOW, Set.of(), version);
+        return mapper.buildOrUpdate(existing, 1L, "req-1", "KUBERNETES_SECRETS", entry, NOW, Map.of(), version);
     }
 
     private static DiscoveredCertEntry entry(String serial, String oid) {

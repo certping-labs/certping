@@ -42,6 +42,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 /**
@@ -167,6 +168,77 @@ class CbomReadinessPostgresTest {
         StringWriter csv = new StringWriter();
         assertThat(readiness.writeCsv(org, csv, rows -> assertThat(rows).isEqualTo(4))).isEqualTo(4);
         assertThat(csv.toString().lines()).hasSize(5);
+    }
+
+    /**
+     * Certificates found on TLS endpoints: rated by what their endpoint negotiated, one per certificate even when
+     * two share a serial number, and each unchecked endpoint a protocol component that names its certificate.
+     */
+    @Test
+    void endpointsFoundByDiscoveryRateTheirCertificatesAndAreInTheCbom() throws Exception {
+        String one = "a1".repeat(32);
+        String two = "b2".repeat(32);
+        served("10.0.0.5", 443, one, "01", "TLS 1.3", "X25519MLKEM768", true, "PRESENT");
+        served("10.0.0.6", 8443, one, "01", "TLS 1.3", "X25519MLKEM768", true, "PRESENT");
+        served("10.0.0.7", 25, two, "01", "TLS 1.2", "secp256r1", false, "PRESENT");
+        served("10.0.0.8", 443, "c3".repeat(32), "01", "TLS 1.3", "x25519", false, "MISSING");
+        served("b.example.com", 443, two, "01", "TLS 1.3", "x25519", false, "PRESENT");
+        check(endpoint("b.example.com"), "2026-12-02T00:00:00Z", "HANDSHAKE_COMPLETED", "TLS 1.3", true, """
+                {"outcome":"HANDSHAKE_COMPLETED","tlsVersion":"TLS 1.3","cipherSuite":"TLS_AES_256_GCM_SHA384",
+                 "pqKeyExchange":"ACCEPTED","tls12":{"acceptance":"REFUSED"},"certificates":[]}
+                """);
+
+        List<CertDetail> listed = readiness.certificates(org, null, PageRequest.of(0, 50)).getContent();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        cbom.writeCbom(org, out);
+
+        assertThat(readiness.summary(org).summary().total()).isEqualTo(2);
+        assertThat(readiness.summary(org).summary().highHndlRisk()).isEqualTo(1);
+        assertThat(listed).extracting(CertDetail::source, CertDetail::hndlRisk).containsExactlyInAnyOrder(
+                tuple("DISCOVERED", HndlRisk.LOW), tuple("DISCOVERED", HndlRisk.HIGH));
+
+        assertThat(new JsonParser().validate(out.toByteArray(), Version.VERSION_16)).isEmpty();
+        Bom bom = new JsonParser().parse(out.toByteArray());
+        Map<String, String> hashes = ofType(bom, AssetType.CERTIFICATE).stream()
+                .collect(Collectors.toMap(c -> c.getHashes().getFirst().getValue(), Component::getBomRef));
+        assertThat(hashes).containsOnlyKeys(one, two);
+        Map<String, Component> protocols = ofType(bom, AssetType.PROTOCOL).stream()
+                .collect(Collectors.toMap(c -> property(c, "certping:endpoint"), c -> c));
+        assertThat(protocols).containsOnlyKeys("10.0.0.5:443", "10.0.0.6:8443", "10.0.0.7:25", "b.example.com:443");
+        Component hybrid = protocols.get("10.0.0.6:8443");
+        assertThat(property(hybrid, "certping:keyExchangeGroup")).isEqualTo("X25519MLKEM768");
+        assertThat(property(hybrid, "certping:postQuantumKeyExchange")).isEqualTo("true");
+        assertThat(hybrid.getCryptoProperties().getProtocolProperties().getCryptoRefArray())
+                .containsExactly("algorithm/tls-group/X25519MLKEM768", hashes.get(one));
+        Component classical = protocols.get("10.0.0.7:25");
+        assertThat(property(classical, "certping:keyExchangeGroup")).isEqualTo("secp256r1");
+        assertThat(classical.getCryptoProperties().getProtocolProperties().getVersion()).isEqualTo("1.2");
+        assertThat(classical.getCryptoProperties().getProtocolProperties().getCryptoRefArray())
+                .containsExactly(hashes.get(two));
+        assertThat(property(protocols.get("b.example.com:443"), "certping:endpointXref")).isNotNull();
+    }
+
+    /** The scan has no credentials, so its row is the one kind that needs neither a secret nor an ambient identity. */
+    @Test
+    void onlyTlsEndpointsMayBeStoredWithoutASecret() {
+        String insert = """
+                INSERT INTO credential_references (credential_xref, organization_id, provider, type, status, config)
+                VALUES ('cred_' || md5(random()::text), ?, ?, 'DISCOVERY', 'ACTIVE', '{}')
+                """;
+        assertThat(jdbc.update(insert, org, "TLS_ENDPOINTS")).isEqualTo(1);
+        assertThatThrownBy(() -> jdbc.update(insert, org, "AWS_ORGANIZATION"))
+                .hasMessageContaining("chk_credential_references_secret_handle_ambient_auth");
+    }
+
+    private void served(String host, int port, String fingerprint, String serial, String tlsVersion, String group,
+                        boolean hybrid, String inventory) {
+        jdbc.update("""
+                INSERT INTO discovered_cert (organization_id, request_id, target_type, resource_id, key_algorithm,
+                    signature_algorithm, serial_number, managed, inventory_status, fingerprint_sha256, provider_data)
+                VALUES (?, 'req', 'TLS_ENDPOINTS', ?, 'EC-256', 'SHA256withECDSA', ?, false, ?, ?,
+                    jsonb_build_object('host', ?, 'port', ?, 'protocol', 'TLS', 'tlsVersion', ?, 'cipherSuite',
+                        'TLS_AES_256_GCM_SHA384', 'keyExchangeGroup', ?, 'postQuantumKeyExchange', ?))
+                """, org, "tls://" + host + ":" + port, serial, inventory, fingerprint, host, port, tlsVersion, group, hybrid);
     }
 
     private static List<Component> ofType(Bom bom, AssetType type) {

@@ -104,4 +104,7 @@ public class DiscoveredCertEntry {
      * Kubernetes-specific usage and impact details returned for KUBERNETES_SECRETS discovery.
      */
     private JsonNode kubernetesData;
+
+    /** The endpoint that served the certificate and what it negotiated, for TLS_ENDPOINTS discovery. */
+    private JsonNode tlsEndpointData;
 }

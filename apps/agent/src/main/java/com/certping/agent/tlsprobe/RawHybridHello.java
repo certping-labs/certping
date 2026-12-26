@@ -172,7 +172,31 @@ final class RawHybridHello {
             return null;
         }
         try {
-            ByteBuffer message = ByteBuffer.wrap(bytes, 4, length);
+            ServerHello hello = ServerHello.parse(ByteBuffer.wrap(bytes, 4, length));
+            if (hello.version() != TLS_1_3) {
+                return Answer.REFUSED;
+            }
+            for (Group group : offered) {
+                if (hello.group() != null && hello.group() == group.code) {
+                    // The hello already carries a share for every offered group, so a retry asking for one of
+                    // them breaks the protocol and says nothing about what the server accepts.
+                    if (Arrays.equals(hello.random(), RETRY_RANDOM)) {
+                        return Answer.NOT_TLS;
+                    }
+                    return new Answer(Acceptance.ACCEPTED, group, SUITES.getOrDefault(hello.suite(), String.format("0x%04X", hello.suite())));
+                }
+            }
+            return Answer.REFUSED;
+        } catch (BufferUnderflowException | IllegalArgumentException e) {
+            return Answer.NOT_TLS;
+        }
+    }
+
+    /** A TLS 1.3 ServerHello or HelloRetryRequest; {@code group} is the key_share's, null without one. */
+    record ServerHello(byte[] random, int suite, int version, Integer group) {
+
+        /** Throws BufferUnderflowException or IllegalArgumentException when {@code message} is malformed. */
+        static ServerHello parse(ByteBuffer message) {
             skip(message, 2); // legacy_version
             byte[] random = new byte[32];
             message.get(random);
@@ -180,7 +204,7 @@ final class RawHybridHello {
             int suite = message.getShort() & 0xFFFF;
             message.get(); // compression
             int version = 0;
-            Integer chosen = null;
+            Integer group = null;
             int end = message.position() + (message.getShort() & 0xFFFF);
             while (message.position() < end) {
                 int type = message.getShort() & 0xFFFF;
@@ -190,26 +214,11 @@ final class RawHybridHello {
                     version = message.getShort() & 0xFFFF;
                 } else if (type == 0x0033) {
                     // A ServerHello's share and a HelloRetryRequest's selected_group both start with the group.
-                    chosen = message.getShort() & 0xFFFF;
+                    group = message.getShort() & 0xFFFF;
                 }
                 message.position(next);
             }
-            if (version != TLS_1_3) {
-                return Answer.REFUSED;
-            }
-            for (Group group : offered) {
-                if (chosen != null && chosen == group.code) {
-                    // The hello already carries a share for every offered group, so a retry asking for one of
-                    // them breaks the protocol and says nothing about what the server accepts.
-                    if (Arrays.equals(random, RETRY_RANDOM)) {
-                        return Answer.NOT_TLS;
-                    }
-                    return new Answer(Acceptance.ACCEPTED, group, SUITES.getOrDefault(suite, String.format("0x%04X", suite)));
-                }
-            }
-            return Answer.REFUSED;
-        } catch (BufferUnderflowException | IllegalArgumentException e) {
-            return Answer.NOT_TLS;
+            return new ServerHello(random, suite, version, group);
         }
     }
 

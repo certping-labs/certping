@@ -255,6 +255,28 @@ class CertDiscoveryProcessorTest {
         verify(context, never()).complete();
     }
 
+    /** Endpoints choose how many names their certificates carry, so 50 of them can exceed one message. */
+    @Test
+    void process_tlsEndpointsWithLargeCertificates_splitsBatchesToTheMessageBudget() {
+        CertDiscoveryMessage message = buildMessage();
+        message.setTargetType(TargetType.TLS_ENDPOINTS);
+        List<String> names = IntStream.range(0, 100).mapToObj(i -> i + "-" + "n".repeat(200) + ".example.test").toList();
+        List<DiscoveredCertEntry> discovered = IntStream.range(0, 50)
+                .mapToObj(i -> DiscoveredCertEntry.builder().resourceId("tls://h" + i + ":443").domain("d").sanDomains(names).build())
+                .toList();
+        when(adapterFactory.create(TargetType.TLS_ENDPOINTS)).thenReturn(discoveryAdapter);
+        when(discoveryAdapter.discover(message)).thenReturn(discovered);
+
+        processor.process(message, context);
+
+        ArgumentCaptor<CertDiscoveryResponse> responses = ArgumentCaptor.forClass(CertDiscoveryResponse.class);
+        verify(sender, org.mockito.Mockito.atLeast(2)).sendDiscoveryResponse(responses.capture());
+        assertThat(responses.getAllValues()).allSatisfy(response -> assertThat(
+                tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().writeValueAsBytes(response).length)
+                .isLessThanOrEqualTo(CertDiscoveryProcessor.MAX_MESSAGE_BYTES));
+        assertThat(responses.getAllValues().stream().mapToInt(response -> response.getDiscoveredCerts().size()).sum()).isEqualTo(50);
+    }
+
     @Test
     void process_unsupportedTargetType_throwsPermanentExceptionAndDoesNotComplete() {
         CertDiscoveryMessage message = buildMessage();

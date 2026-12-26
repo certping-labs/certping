@@ -66,6 +66,12 @@ public enum TargetType {
      */
     AWS_ORGANIZATION,
 
+    /**
+     * Discovery only: certificates served on TLS endpoints the agent connects to. Never a deployment
+     * target.
+     */
+    TLS_ENDPOINTS,
+
     /** GCP Certificate Manager upload (BYO PEM). */
     GCP_CERT_MANAGER,
 

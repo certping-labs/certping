@@ -8,18 +8,21 @@ import com.certmanagement.entity.DiscoveredCertEntity;
 import com.certmanagement.entity.DiscoveryInventoryStatus;
 import com.certmanagement.messaging.model.CertDiscoveryResponse;
 import com.certmanagement.messaging.model.DiscoveredCertEntry;
-import com.certmanagement.messaging.model.KubernetesDiscoveryData;
+import com.certmanagement.messaging.model.ProviderDiscoveryData;
+import com.certmanagement.repository.CertificateRepository.SerialXref;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 @Component
 public class DiscoveredCertMapper {
 
     private static final String TARGET_KUBERNETES_SECRETS = "KUBERNETES_SECRETS";
+    private static final String TARGET_TLS_ENDPOINTS = "TLS_ENDPOINTS";
 
     public DiscoveredCertEntity buildOrUpdate(
             DiscoveredCertEntity existing,
@@ -28,10 +31,16 @@ public class DiscoveredCertMapper {
             String targetType,
             DiscoveredCertEntry entry,
             OffsetDateTime discoveredAt,
-            Set<String> managedSerials,
+            Map<String, SerialXref> managedBySerial,
             Integer messageVersion) {
         String normalizedSerial = DiscoveryService.normalizeSerial(entry.getSerialNumber());
-        Boolean isManaged = normalizedSerial.isEmpty() ? null : managedSerials.contains(normalizedSerial);
+        JsonNode tlsEndpoint = TARGET_TLS_ENDPOINTS.equals(targetType)
+                ? TlsEndpointDataValidator.toStored(entry.getTlsEndpointData()) : null;
+        String fingerprint = tlsEndpoint == null ? null
+                : tlsEndpoint.get("chain").get(0).get("sha256Fingerprint").asString();
+        SerialXref issued = managedBySerial.get(normalizedSerial);
+        Boolean isManaged = normalizedSerial.isEmpty() ? null
+                : issued != null && sameCertificate(issued.getFingerprintSha256(), fingerprint);
         DiscoveredCertEntity entity = existing != null ? existing : new DiscoveredCertEntity();
         entity.setOrganizationId(organizationId);
         entity.setRequestId(requestId);
@@ -52,12 +61,23 @@ public class DiscoveredCertMapper {
         entity.setKeyUsage(entry.getKeyUsage());
         entity.setExtendedKeyUsage(entry.getExtendedKeyUsage());
         entity.setCertType(entry.getCertType());
-        entity.setProviderData(TARGET_KUBERNETES_SECRETS.equals(targetType) ? entry.getKubernetesData() : null);
+        entity.setFingerprintSha256(fingerprint);
+        entity.setProviderData(TARGET_KUBERNETES_SECRETS.equals(targetType) ? entry.getKubernetesData() : tlsEndpoint);
         entity.setInventoryStatus(DiscoveryInventoryStatus.PRESENT);
         entity.setMissingSince(null);
         entity.setManaged(isManaged);
         entity.setDiscoveredAt(discoveredAt);
         return entity;
+    }
+
+    /**
+     * Whether a discovered certificate with an issued one's serial number is that certificate. A provider's own
+     * store reports no fingerprint and its serial number is enough; an endpoint can serve any serial number, so
+     * there the fingerprint must match when CertPing has one.
+     */
+    private static boolean sameCertificate(String issued, String discovered) {
+        return issued == null || issued.isBlank() || discovered == null
+                || discovered.equalsIgnoreCase(issued.replaceAll("[\\s:]", ""));
     }
 
     /**
@@ -88,7 +108,7 @@ public class DiscoveredCertMapper {
     }
 
     public DiscoveredCertDetailDto toDetailDto(
-            DiscoveredCertEntity entity, KubernetesDiscoveryData providerData) {
+            DiscoveredCertEntity entity, ProviderDiscoveryData providerData) {
         return DiscoveredCertDetailDto.builder()
                 .id(entity.getId())
                 .organizationId(entity.getOrganizationId())

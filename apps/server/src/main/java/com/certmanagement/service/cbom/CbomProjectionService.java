@@ -14,6 +14,7 @@ import com.certmanagement.repository.CertificateRepository.CbomCertificateRow;
 import com.certmanagement.repository.DiscoveredCertRepository;
 import com.certmanagement.repository.DiscoveredCertRepository.CbomDiscoveredRow;
 import com.certmanagement.repository.EndpointTlsCheckRepository;
+import com.certmanagement.repository.EndpointTlsCheckRepository.ServedEndpoint;
 import com.certmanagement.repository.EndpointTlsTargetRepository;
 import com.certmanagement.service.cbom.InventoryAlgorithms.Assessed;
 import com.certmanagement.service.cbom.pqc.AlgorithmCatalog;
@@ -81,7 +82,8 @@ import java.util.stream.Stream;
  *       certificate's key and its issuer's signature are different algorithms. Primitive, parameter set, curve
  *       and NIST quantum level come from the {@link AlgorithmCatalog} the classifier uses.</li>
  *   <li><b>Protocols:</b> one {@code protocol} component per endpoint whose last check completed a handshake:
- *       the TLS version, the cipher suite and the hybrid post-quantum groups the server accepted.</li>
+ *       the TLS version, the cipher suite and the hybrid post-quantum groups the server accepted; and one per
+ *       other endpoint TLS endpoint discovery read, with the group it negotiated.</li>
  *   <li><b>Dependencies:</b> a certificate depends on its signature algorithm and public key, a public key on
  *       its algorithm, a protocol on its groups and, when it is in the inventory, the certificate it served.</li>
  * </ul>
@@ -121,12 +123,14 @@ public class CbomProjectionService {
         }
     }
 
-    /** An endpoint whose last check completed a handshake. */
-    record Endpoint(EndpointTlsTargetEntity target, Result result, String leafFingerprint) {
-
-        String bomRef() {
-            return "protocol/" + target.getEndpointXref();
-        }
+    /**
+     * An endpoint whose last check completed a handshake, or one TLS endpoint discovery read.
+     *
+     * @param endpointXref     the check's target; null for an endpoint only discovery read
+     * @param keyExchangeGroup the group the discovery handshake negotiated; null for a check, which tests groups
+     */
+    record Endpoint(String bomRef, String endpointXref, String host, int port, Result result, String keyExchangeGroup,
+                    String leafFingerprint) {
     }
 
     /** Streams the CBOM to {@code out}; see the class comment for what it holds. */
@@ -231,7 +235,7 @@ public class CbomProjectionService {
         String name = row.getDomain() != null ? row.getDomain() : row.getResourceId();
         return certificate("discovered/" + row.getId(), name, PqcReadinessService.SOURCE_DISCOVERED,
                 InventoryAlgorithms.discovered(row), row.getSubjectDn(), row.getIssuer(), row.getSerialNumber(),
-                null, row.getNotBefore(), row.getNotAfter(), properties);
+                row.getFingerprintSha256(), row.getNotBefore(), row.getNotAfter(), properties);
     }
 
     private InventoryCertificate iot(CbomIotRow row) {
@@ -304,10 +308,9 @@ public class CbomProjectionService {
     }
 
     private static Component protocolComponent(Endpoint endpoint, List<String> groupRefs, String leafRef) {
-        EndpointTlsTargetEntity target = endpoint.target();
         Result result = endpoint.result();
         Component component = cryptoAsset(endpoint.bomRef(),
-                "TLS " + target.getHost() + ":" + target.getPort());
+                "TLS " + endpoint.host() + ":" + endpoint.port());
         ProtocolProperties properties = new ProtocolProperties();
         properties.setType(ProtocolType.TLS);
         properties.setVersion(tlsVersion(result.getTlsVersion()));
@@ -325,8 +328,9 @@ public class CbomProjectionService {
 
         List<Property> props = new ArrayList<>();
         addProp(props, SOURCE, "ENDPOINT");
-        addProp(props, "certping:endpointXref", target.getEndpointXref());
-        addProp(props, "certping:endpoint", target.getHost() + ":" + target.getPort());
+        addProp(props, "certping:endpointXref", endpoint.endpointXref());
+        addProp(props, "certping:endpoint", endpoint.host() + ":" + endpoint.port());
+        addProp(props, "certping:keyExchangeGroup", endpoint.keyExchangeGroup());
         addProp(props, "certping:tlsGroups", String.join(", ", hybridGroups(result)));
         addProp(props, "certping:postQuantumKeyExchange",
                 String.valueOf(PqcScore.ACCEPTED.equals(result.getPqKeyExchange())));
@@ -480,7 +484,7 @@ public class CbomProjectionService {
 
     // ── Endpoints ─────────────────────────────────────────────────────────
 
-    /** The organization's endpoints whose newest check completed a handshake, by host and port. */
+    /** The organization's endpoints whose newest check completed a handshake, by host and port, then those only discovery read. */
     private List<Endpoint> endpoints(Long organizationId) {
         Map<Long, EndpointTlsCheckEntity> latest = new HashMap<>();
         for (EndpointTlsCheckEntity check : endpointCheckRepository.findLatestPerTarget(organizationId)) {
@@ -501,9 +505,27 @@ public class CbomProjectionService {
             }
             String leaf = result.getCertificates() == null || result.getCertificates().isEmpty() ? null
                     : sha256Hex(result.getCertificates().get(0).getSha256Fingerprint());
-            endpoints.add(new Endpoint(target, result, leaf));
+            endpoints.add(new Endpoint("protocol/" + target.getEndpointXref(), target.getEndpointXref(), target.getHost(),
+                    target.getPort(), result, null, leaf));
+        }
+        Set<String> checked = endpoints.stream().map(e -> e.host() + ":" + e.port()).collect(Collectors.toSet());
+        for (ServedEndpoint served : endpointCheckRepository.findServedEndpoints(organizationId)) {
+            if (!checked.contains(served.getHost() + ":" + served.getPort())) {
+                endpoints.add(discovered(served));
+            }
         }
         return endpoints;
+    }
+
+    private static Endpoint discovered(ServedEndpoint served) {
+        Result result = new Result();
+        result.setTlsVersion(served.getTlsVersion());
+        result.setCipherSuite(served.getCipherSuite());
+        if (served.getPostQuantumKeyExchange() != null) {
+            result.setPqKeyExchange(served.getPostQuantumKeyExchange() ? PqcScore.ACCEPTED : "REFUSED");
+        }
+        return new Endpoint("protocol/discovered/" + served.getId(), null, served.getHost(), served.getPort(), result,
+                served.getKeyExchangeGroup(), sha256Hex(served.getFingerprintSha256()));
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────

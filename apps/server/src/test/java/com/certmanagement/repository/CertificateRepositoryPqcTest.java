@@ -104,6 +104,7 @@ class CertificateRepositoryPqcTest {
                     signature_hash varchar(50),
                     key_usage varchar(255),
                     serial_number varchar(200),
+                    fingerprint_sha256 varchar(64),
                     managed boolean,
                     inventory_status varchar(20) not null,
                     created_at timestamp with time zone not null

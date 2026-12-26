@@ -242,7 +242,7 @@ final class ChainInspector {
     }
 
     private static String name(X500Principal principal) {
-        String name = principal.getName(X500Principal.RFC2253);
+        String name = principal.getName(X500Principal.RFC2253).replaceAll("[\\p{Cc}\\p{Cf}]", " ");
         return name.length() > MAX_NAME ? name.substring(0, MAX_NAME) : name;
     }
 

@@ -70,6 +70,7 @@ public class CredentialAuditRecorder {
             Map.entry("AWS_API_GW_HTTP", "Amazon API Gateway (HTTP)"),
             Map.entry("AWS_CLOUDFRONT", "Amazon CloudFront"),
             Map.entry("AWS_ORGANIZATION", "AWS Organization"),
+            Map.entry("TLS_ENDPOINTS", "TLS endpoints"),
             Map.entry("GCP_CERT_MANAGER", "Google Certificate Manager"),
             Map.entry("GCP_ALB", "Google Cloud Load Balancer"),
             Map.entry("GCP_PROXY_NLB", "Google Cloud Network Load Balancer"),

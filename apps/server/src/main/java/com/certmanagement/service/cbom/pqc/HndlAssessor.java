@@ -62,18 +62,28 @@ public final class HndlAssessor {
      * @param hybrid           true when a TLS 1.3 handshake accepted a post-quantum hybrid group, false when the
      *                         endpoint refused it or has no TLS 1.3, null when not tested
      * @param rsaKeyTransport  true when the endpoint's TLS 1.2 handshake chose a TLS_RSA_ cipher suite
+     * @param leafFingerprint  the certificate it served, when that alone ties it to one, such as an endpoint found
+     *                         by address; null otherwise
      */
-    public record Endpoint(String host, boolean tls13, Boolean hybrid, boolean rsaKeyTransport) {
+    public record Endpoint(String host, boolean tls13, Boolean hybrid, boolean rsaKeyTransport, String leafFingerprint) {
+
+        public Endpoint(String host, boolean tls13, Boolean hybrid, boolean rsaKeyTransport) {
+            this(host, tls13, hybrid, rsaKeyTransport, null);
+        }
     }
 
     private final Map<String, List<Endpoint>> byHost = new HashMap<>();
     /** Endpoints by their host minus its first label, for wildcard names. */
     private final Map<String, List<Endpoint>> byParent = new HashMap<>();
+    private final Map<String, List<Endpoint>> byLeaf = new HashMap<>();
 
     public HndlAssessor(Collection<Endpoint> endpoints) {
         for (Endpoint endpoint : endpoints) {
             byHost.computeIfAbsent(endpoint.host(), h -> new ArrayList<>()).add(endpoint);
             String parent = parent(endpoint.host());
+            if (endpoint.leafFingerprint() != null) {
+                byLeaf.computeIfAbsent(endpoint.leafFingerprint(), f -> new ArrayList<>()).add(endpoint);
+            }
             if (parent != null) byParent.computeIfAbsent(parent, h -> new ArrayList<>()).add(endpoint);
         }
     }
@@ -88,10 +98,14 @@ public final class HndlAssessor {
      * @param keyUsage  the keyUsage extension as stored, null when unknown
      */
     public Assessment assess(Collection<String> names, boolean rsaKey, String keyUsage) {
+        return assess(names, null, rsaKey, keyUsage);
+    }
+
+    /** As above, and by the endpoints that served the certificate with {@code fingerprint} (nullable). */
+    public Assessment assess(Collection<String> names, String fingerprint, boolean rsaKey, String keyUsage) {
         boolean keyTransport = rsaKey && allowsKeyEncipherment(keyUsage);
-        return names.stream()
-                .filter(Objects::nonNull)
-                .flatMap(this::endpoints)
+        List<Endpoint> serving = fingerprint == null ? List.of() : byLeaf.getOrDefault(fingerprint, List.of());
+        return Stream.concat(names.stream().filter(Objects::nonNull).flatMap(this::endpoints), serving.stream())
                 .distinct()
                 .map(endpoint -> assess(endpoint, keyTransport))
                 .min(Comparator.comparing(Assessment::reason))

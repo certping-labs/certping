@@ -678,6 +678,7 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
     interface SerialXref {
         String getSerialNumber();
         String getCertificateXref();
+        String getFingerprintSha256();
     }
 
     /**
@@ -692,7 +693,8 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
      * Must be consumed inside a transaction and closed.
      */
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "500"))
-    @Query("SELECT c.serialNumber AS serialNumber, c.certificateXref AS certificateXref " +
+    @Query("SELECT c.serialNumber AS serialNumber, c.certificateXref AS certificateXref, " +
+           "c.fingerprintSha256 AS fingerprintSha256 " +
            "FROM CertificateEntity c " +
            "JOIN UserDomainCertEntity udc ON udc.id = c.userDomainCertId " +
            "WHERE udc.organizationId = :organizationId " +
