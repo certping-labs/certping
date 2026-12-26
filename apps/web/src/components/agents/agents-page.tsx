@@ -14,6 +14,7 @@ import {
   formatLastSeen,
   formatTokenExpiry,
 } from "@/components/agents/agent-display";
+import { AgentGroupsSection } from "@/components/agents/agent-groups-section";
 import { Unauthorised } from "@/components/common/unautorised";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -185,6 +186,8 @@ export function AgentsPage() {
           onOpen={(agent) => setSelectedId(agent.agentId)}
         />
       )}
+
+      {agents.length > 0 ? <AgentGroupsSection agents={agents} /> : null}
 
       <AgentDetailsSheet
         agent={selected}
