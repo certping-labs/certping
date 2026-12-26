@@ -6,11 +6,11 @@ package com.certmanagement.service.policy;
 import com.certmanagement.dto.pqc.PqcScoring.Grade;
 import com.certmanagement.messaging.model.EndpointTlsProbeResponse.Handshake;
 import com.certmanagement.messaging.model.EndpointTlsProbeResponse.Result;
-import com.certmanagement.service.cbom.pqc.AlgorithmCatalog;
 import com.certmanagement.service.cbom.pqc.AlgorithmFamily;
 import com.certmanagement.service.cbom.pqc.AlgorithmInfo;
 import com.certmanagement.service.cbom.pqc.CertificateAlgorithms;
 import com.certmanagement.service.cbom.pqc.Classification;
+import com.certmanagement.service.cbom.pqc.QuantumClassifier;
 import com.certmanagement.service.pqc.PqcScore;
 
 import java.util.Arrays;
@@ -65,14 +65,14 @@ public final class CryptoPolicyRules {
             case CERT_ALLOWED_KEY_ALGORITHMS -> !key.known() ? Optional.of("Key algorithm not recorded")
                     : allowed(key, p.values()) ? Optional.empty() : Optional.of(label(key) + " key");
             case CERT_ALLOWED_SIGNATURE_ALGORITHMS -> {
-                AlgorithmInfo signature = signature(cert);
+                AlgorithmInfo signature = QuantumClassifier.signature(cert);
                 yield !signature.known() ? Optional.of("Signature algorithm not recorded")
                         : allowed(signature, p.values()) ? Optional.empty()
                         : Optional.of("Signed with " + (cert.signatureAlgorithm() != null
                                 ? cert.signatureAlgorithm() : label(signature)));
             }
             case CERT_ALLOWED_SIGNATURE_HASHES -> {
-                AlgorithmInfo signature = signature(cert);
+                AlgorithmInfo signature = QuantumClassifier.signature(cert);
                 String hash = cert.signatureHash() != null ? cert.signatureHash() : signature.hash();
                 if (hash == null) {
                     yield HASH_INSIDE.contains(signature.family()) ? Optional.empty()
@@ -180,11 +180,6 @@ public final class CryptoPolicyRules {
     private static int gradeRank(String grade) {
         List<String> labels = Arrays.stream(Grade.values()).map(Grade::label).toList();
         return grade == null ? -1 : labels.indexOf(grade);
-    }
-
-    private static AlgorithmInfo signature(CertificateAlgorithms cert) {
-        AlgorithmInfo info = AlgorithmCatalog.byOid(cert.signatureAlgorithmOid());
-        return info.known() ? info : AlgorithmCatalog.byName(cert.signatureAlgorithm());
     }
 
     private static boolean allowed(AlgorithmInfo info, List<String> values) {
