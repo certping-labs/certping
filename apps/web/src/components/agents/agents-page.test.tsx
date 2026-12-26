@@ -229,6 +229,27 @@ describe("AgentsPage", () => {
     },
   );
 
+  it("says nothing about a server for the keys of an agent that is not bundled", async () => {
+    serveAgents([
+      {
+        ...baseAgent,
+        secretStore: "LOCAL",
+        bundled: false,
+        separateKeyStore: false,
+      },
+    ]);
+    const user = userEvent.setup();
+
+    renderPage();
+
+    const row = await screen.findByTestId("agent-row-11");
+    expect(within(row).getByText("Local encrypted files")).toBeInTheDocument();
+    expect(within(row).queryByText(/the server$/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "datacenter-east" }));
+    const panel = await screen.findByRole("dialog");
+    expect(within(panel).queryByText("Private keys")).not.toBeInTheDocument();
+  });
+
   it("does not guess for an agent that does not say", async () => {
     serveAgents([{ ...baseAgent, secretStore: "LOCAL", bundled: true }]);
     const user = userEvent.setup();

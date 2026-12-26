@@ -385,7 +385,7 @@ export function AgentDetailsSheet({
               value={secretStoreLabel(agent.secretStore)}
               env={AGENT_SETTING_ENV.secretStore}
             />
-            {agent.secretStore === "LOCAL" ? (
+            {agent.bundled && agent.secretStore === "LOCAL" ? (
               <SettingRow
                 label="Private keys"
                 value={<KeyAccess agent={agent} />}

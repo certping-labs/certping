@@ -84,11 +84,11 @@ export function secretStoreLabel(value: string | null | undefined): string {
   return SECRET_STORE_LABELS[value.trim().toUpperCase()] ?? value;
 }
 
-/** Who can read a LOCAL store's private keys, in short; null when it does not apply or is unknown. */
+/** Who can read the bundled agent's private keys, in short; null for other agents or when unknown. */
 export function keyAccessLabel(
-  agent: Pick<Agent, "secretStore" | "separateKeyStore">,
+  agent: Pick<Agent, "bundled" | "secretStore" | "separateKeyStore">,
 ): string | null {
-  if (agent.secretStore !== "LOCAL") return null;
+  if (!agent.bundled || agent.secretStore !== "LOCAL") return null;
   if (typeof agent.separateKeyStore !== "boolean") return null;
   return agent.separateKeyStore
     ? "Separate from the server"
