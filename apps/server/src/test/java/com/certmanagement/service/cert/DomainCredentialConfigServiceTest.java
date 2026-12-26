@@ -32,6 +32,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -199,7 +200,7 @@ class DomainCredentialConfigServiceTest {
         service.addDeploymentTarget(ORGANIZATION_ID, DOMAIN, request);
 
         verify(certDeploymentConfigService).validateAndUpsertKubernetesConfig(
-                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), any());
+                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), any(), anyBoolean());
     }
 
     @Test
@@ -221,7 +222,7 @@ class DomainCredentialConfigServiceTest {
 
         verify(certDeploymentConfigService).requireReconciledConfigJson(
                 eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class));
-        verify(certDeploymentConfigService, never()).validateAndUpsertKubernetesConfig(anyLong(), anyLong(), any(), any());
+        verify(certDeploymentConfigService, never()).validateAndUpsertKubernetesConfig(anyLong(), anyLong(), any(), any(), anyBoolean());
     }
 
         @Test
@@ -330,7 +331,7 @@ class DomainCredentialConfigServiceTest {
         service.editDeploymentTarget(ORGANIZATION_ID, DOMAIN, DEPLOY_XREF, request);
 
         verify(certDeploymentConfigService).validateAndUpsertKubernetesConfig(
-            eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), any());
+            eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), any(), anyBoolean());
         }
 
         @Test

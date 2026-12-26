@@ -174,7 +174,7 @@ class AzureAgcDeploymentAdapterTest {
         msg.setTargetsJson(TARGETS_JSON);
 
         when(kubernetesSecretService.deployTlsSecretsForNamespace(
-                any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString()))
+                any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString(), anyBoolean()))
                 .thenReturn(new KubernetesSecretService.KubernetesDeploymentSummary(
                         1,
                         List.of("app-prod/tls-secret-api"),
@@ -190,7 +190,7 @@ class AzureAgcDeploymentAdapterTest {
         assertThat(result.configJson()).contains("\"resourceVersion\":\"rv-123\"");
 
         verify(kubernetesSecretService).deployTlsSecretsForNamespace(
-                any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString());
+                any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString(), anyBoolean());
     }
 
     @Test
@@ -203,7 +203,7 @@ class AzureAgcDeploymentAdapterTest {
                 "]}");
 
         when(kubernetesSecretService.deployTlsSecretsForNamespace(
-                any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString()))
+                any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString(), anyBoolean()))
                 .thenReturn(new KubernetesSecretService.KubernetesDeploymentSummary(
                         1, List.of("ns/tls-1"), List.of()));
 
@@ -228,7 +228,7 @@ class AzureAgcDeploymentAdapterTest {
                 "AZURE", "aks-prod", "alb-system", "GATEWAY_API",
                 List.of("app-prod", "app-edge"));
         AzureAgcTargets targets = new AzureAgcTargets(List.of(
-                new AzureAgcTargets.SecretRef("app-prod", "tls-www")));
+                new AzureAgcTargets.SecretRef("app-prod", "tls-www")), null);
 
         List<AzureAgcTargets.SecretRef> result = adapter.validateTargets(targets, scope);
 
@@ -255,7 +255,7 @@ class AzureAgcDeploymentAdapterTest {
                 .thenReturn(authResult);
 
         when(kubernetesSecretService.deployTlsSecretsForNamespace(
-                any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString()))
+                any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString(), anyBoolean()))
                 .thenAnswer(inv -> {
                     @SuppressWarnings("unchecked")
                     Supplier<KubernetesSecretService.KubernetesAuthConfig> supplier =
@@ -284,7 +284,7 @@ class AzureAgcDeploymentAdapterTest {
         msg.setDomain("   ");
 
         when(kubernetesSecretService.deployTlsSecretsForNamespace(
-                any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString()))
+                any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString(), anyBoolean()))
                 .thenReturn(new KubernetesSecretService.KubernetesDeploymentSummary(
                         1, List.of("app-prod/tls-secret-api"),
                         List.of(new KubernetesSecretService.AppliedSecret(
@@ -301,7 +301,7 @@ class AzureAgcDeploymentAdapterTest {
         msg.setTargetsJson(TARGETS_JSON);
 
         when(kubernetesSecretService.deployTlsSecretsForNamespace(
-                any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString()))
+                any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString(), anyBoolean()))
                 .thenReturn(new KubernetesSecretService.KubernetesDeploymentSummary(
                         1, List.of("a/b"), List.of()));
 
@@ -315,7 +315,7 @@ class AzureAgcDeploymentAdapterTest {
         msg.setTargetsJson(TARGETS_JSON);
 
         when(kubernetesSecretService.deployTlsSecretsForNamespace(
-                any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString()))
+                any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString(), anyBoolean()))
                 .thenReturn(new KubernetesSecretService.KubernetesDeploymentSummary(
                         1, List.of("a/b"), List.of()));
 
@@ -329,7 +329,7 @@ class AzureAgcDeploymentAdapterTest {
         msg.setTargetsJson(TARGETS_JSON);
 
         when(kubernetesSecretService.deployTlsSecretsForNamespace(
-                any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString()))
+                any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString(), anyBoolean()))
                 .thenReturn(new KubernetesSecretService.KubernetesDeploymentSummary(
                         1, List.of("a/b"), List.of()));
 

@@ -93,6 +93,7 @@ const deployFormSchema = z.object({
   useDefaultConfig: z.boolean().default(true),
   k8sMapMode: z.enum(["explicit", "all_namespaces"]).default("explicit"),
   k8sAllNamespacesSecret: z.string().trim().default(""),
+  k8sAllowTakeover: z.boolean().default(false),
 });
 
 type DeployFormValues = z.infer<typeof deployFormSchema>;
@@ -253,6 +254,7 @@ export function DeployNewCertDialog({
       useDefaultConfig: true,
       k8sMapMode: "explicit",
       k8sAllNamespacesSecret: "",
+      k8sAllowTakeover: false,
     },
   });
 
@@ -589,6 +591,9 @@ export function DeployNewCertDialog({
     }
 
     form.setValue("useDefaultConfig", true, { shouldDirty: false });
+    form.setValue("k8sAllowTakeover", savedConfigDraft.allowTakeover ?? false, {
+      shouldDirty: false,
+    });
 
     if (
       savedConfigDraft.mapMode === "all_namespaces" &&
@@ -986,6 +991,7 @@ export function DeployNewCertDialog({
           ...payload,
           useDefault: false,
           config: buildAllNamespacesSecretMap(secretName),
+          ...(values.k8sAllowTakeover ? { allowTakeover: true } : {}),
         });
       } else {
         let sanitizedPairs: NamespaceSecretPair[];
@@ -1009,6 +1015,7 @@ export function DeployNewCertDialog({
           ...payload,
           useDefault: false,
           config: buildNsSecretMapFromPairs(sanitizedPairs),
+          ...(values.k8sAllowTakeover ? { allowTakeover: true } : {}),
         });
       }
     }
@@ -1019,6 +1026,7 @@ export function DeployNewCertDialog({
       useDefaultConfig: true,
       k8sMapMode: "explicit",
       k8sAllNamespacesSecret: "",
+      k8sAllowTakeover: false,
     });
     setK8sPairs(EMPTY_K8S_PAIRS);
     setDeployConfigError("");
@@ -1168,6 +1176,12 @@ export function DeployNewCertDialog({
                   {!useDefaultConfig ? (
                     <>
                       <KubernetesNsMapEditor
+                        allowTakeover={form.watch("k8sAllowTakeover")}
+                        onAllowTakeoverChange={(value) =>
+                          form.setValue("k8sAllowTakeover", value, {
+                            shouldDirty: true,
+                          })
+                        }
                         allNamespacesSecret={form.watch(
                           "k8sAllNamespacesSecret",
                         )}

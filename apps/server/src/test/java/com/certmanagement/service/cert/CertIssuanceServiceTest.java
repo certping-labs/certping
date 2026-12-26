@@ -300,7 +300,7 @@ class CertIssuanceServiceTest {
                 eq(deployCred),
                 eq(false),
                 any(),
-                contains(DEPLOY_XREF));
+                contains(DEPLOY_XREF), any());
     }
 
     @Test
@@ -323,7 +323,7 @@ class CertIssuanceServiceTest {
 
         service.issue(ORGANIZATION_ID, req);
 
-        verify(kubernetesDeploymentConfigResolver, never()).resolveOrUpsert(anyLong(), anyLong(), any(), any(), any(), anyString());
+        verify(kubernetesDeploymentConfigResolver, never()).resolveOrUpsert(anyLong(), anyLong(), any(), any(), any(), anyString(), any());
     }
 
         @Test
@@ -982,7 +982,7 @@ class CertIssuanceServiceTest {
                 .thenReturn(Optional.of(cert));
         stubDeployCredential(DEPLOY_XREF, "KUBERNETES_SECRETS");
         when(kubernetesDeploymentConfigResolver.resolveOrUpsert(
-                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), eq(true), isNull(), anyString()))
+                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), eq(true), isNull(), anyString(), any()))
                 .thenReturn("{\"clusterName\":\"prod\"}");
 
         CertDeployRequest request = new CertDeployRequest();
@@ -993,7 +993,7 @@ class CertIssuanceServiceTest {
         service.deploy(ORGANIZATION_ID, CERT_XREF, request);
 
         verify(kubernetesDeploymentConfigResolver).resolveOrUpsert(
-                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), eq(true), isNull(), anyString());
+                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), eq(true), isNull(), anyString(), any());
         verify(deploymentExecutionService).dispatchSingle(
                 eq(ORGANIZATION_ID), eq(cert), eq(cert.getCertSecretHandle()),
                 eq(DEPLOY_XREF), any(CredentialReferenceEntity.class),
@@ -1007,7 +1007,7 @@ class CertIssuanceServiceTest {
                 .thenReturn(Optional.of(cert));
         stubDeployCredential(DEPLOY_XREF, "KUBERNETES_SECRETS");
         when(kubernetesDeploymentConfigResolver.resolveOrUpsert(
-                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), isNull(), any(), anyString()))
+                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), isNull(), any(), anyString(), any()))
                 .thenReturn("{\"clusterName\":\"prod\",\"nsMaps\":[{\"dev\":\"example-dev-tls\"}]}");
 
         CertDeployRequest request = new CertDeployRequest();
@@ -1018,7 +1018,7 @@ class CertIssuanceServiceTest {
         service.deploy(ORGANIZATION_ID, CERT_XREF, request);
 
         verify(kubernetesDeploymentConfigResolver).resolveOrUpsert(
-                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), isNull(), any(), anyString());
+                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), isNull(), any(), anyString(), any());
         verify(deploymentExecutionService).dispatchSingle(
                 eq(ORGANIZATION_ID), eq(cert), eq(cert.getCertSecretHandle()),
                 eq(DEPLOY_XREF), any(CredentialReferenceEntity.class),
@@ -1032,7 +1032,7 @@ class CertIssuanceServiceTest {
                 .thenReturn(Optional.of(cert));
         stubDeployCredential(DEPLOY_XREF, "KUBERNETES_SECRETS");
         when(kubernetesDeploymentConfigResolver.resolveOrUpsert(
-                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), eq(true), any(), anyString()))
+                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), eq(true), any(), anyString(), any()))
                 .thenReturn("{\"clusterName\":\"prod\",\"authProvider\":\"AWS\",\"nsMaps\":[{\"dev\":\"default-secret\"}]}");
 
         CertDeployRequest request = new CertDeployRequest();
@@ -1044,7 +1044,7 @@ class CertIssuanceServiceTest {
         service.deploy(ORGANIZATION_ID, CERT_XREF, request);
 
         verify(kubernetesDeploymentConfigResolver).resolveOrUpsert(
-                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), eq(true), any(), anyString());
+                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), eq(true), any(), anyString(), any());
         verify(deploymentExecutionService).dispatchSingle(
                 eq(ORGANIZATION_ID), eq(cert), eq(cert.getCertSecretHandle()),
                 eq(DEPLOY_XREF), any(CredentialReferenceEntity.class),

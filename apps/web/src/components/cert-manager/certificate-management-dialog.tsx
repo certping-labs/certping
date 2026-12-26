@@ -152,6 +152,7 @@ interface KubernetesDeploymentTargetDraft {
   mapMode: "explicit" | "all_namespaces";
   pairs: NamespaceSecretPair[];
   allNamespacesSecret: string;
+  allowTakeover?: boolean;
 }
 
 const normalizeTargetStringArray = (value: unknown): string[] => {
@@ -865,6 +866,8 @@ export function CertificateManagementDialog({
         const samePairs =
           currentDraft.mapMode === parsed.mapMode &&
           currentDraft.allNamespacesSecret === parsed.allNamespacesSecret &&
+          Boolean(currentDraft.allowTakeover) ===
+            Boolean(parsed.allowTakeover) &&
           currentDraft.pairs.length === parsed.pairs.length &&
           currentDraft.pairs.every(
             (pair, index) =>
@@ -876,6 +879,7 @@ export function CertificateManagementDialog({
           next[credentialXref] = {
             useDefault: false,
             mapMode: parsed.mapMode,
+            allowTakeover: parsed.allowTakeover,
             pairs: parsed.pairs,
             allNamespacesSecret: parsed.allNamespacesSecret,
           };
@@ -987,6 +991,7 @@ export function CertificateManagementDialog({
             config: {
               useDefault: false,
               nsSecretMap: buildAllNamespacesSecretMap(secretName),
+              ...(draft.allowTakeover ? { allowTakeover: true } : {}),
             },
           });
           continue;
@@ -1014,6 +1019,7 @@ export function CertificateManagementDialog({
           config: {
             useDefault: false,
             nsSecretMap: buildNsSecretMapFromPairs(pairs),
+            ...(draft.allowTakeover ? { allowTakeover: true } : {}),
           },
         });
         continue;
@@ -1470,6 +1476,16 @@ export function CertificateManagementDialog({
 
                           {!draft.useDefault ? (
                             <KubernetesNsMapEditor
+                              allowTakeover={draft.allowTakeover ?? false}
+                              onAllowTakeoverChange={(value) =>
+                                setKubernetesTargetDrafts((previous) => ({
+                                  ...previous,
+                                  [credentialXref]: {
+                                    ...draft,
+                                    allowTakeover: value,
+                                  },
+                                }))
+                              }
                               allNamespacesSecret={draft.allNamespacesSecret}
                               mapMode={draft.mapMode}
                               onAllNamespacesSecretChange={(value) =>

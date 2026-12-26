@@ -223,6 +223,12 @@ public final class UserFacingErrorMessages {
             case "DEPLOY_KEY_ENCRYPTED":
                 return "The private key for this certificate is passphrase-protected, which this deployment "
                         + "target doesn't accept. Re-issue without a passphrase, then deploy again.";
+            case "DEPLOY_K8S_SECRET_NOT_OWNED":
+                return "A Kubernetes Secret with this name already exists and CertPing does not manage it, so it was "
+                        + "left unchanged. Use another secret name, or allow the target to replace it.";
+            case "DEPLOY_K8S_SECRET_TYPE_MISMATCH":
+                return "A Kubernetes Secret with this name already exists and is not a TLS Secret, so it was left "
+                        + "unchanged. Kubernetes cannot change a Secret's type. Use another secret name.";
             case "DEPLOY_CLOUDFRONT_DEFAULT_CERT":
                 return "This CloudFront distribution uses the default CloudFront certificate. Add your domain "
                         + "as an alternate domain name on the distribution before deploying a certificate to it.";

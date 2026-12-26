@@ -293,7 +293,7 @@ public class CertIssuanceService {
                         deployCred,
                         entry.getConfig().getUseDefault(),
                         entry.getConfig().getNsSecretMap(),
-                        domain + ":" + credXref);
+                        domain + ":" + credXref, entry.getConfig().getAllowTakeover());
                 continue;
             }
 
@@ -1197,7 +1197,8 @@ public class CertIssuanceService {
                     deployCred,
                     request.getUseDefault(),
                     request.getConfig(),
-                    cert.getCertificateXref() + ":" + deployCred.getCredentialXref());
+                    cert.getCertificateXref() + ":" + deployCred.getCredentialXref(),
+                    request.getAllowTakeover());
         }
         // Generic non-Kubernetes: if caller provided targets, persist them before deploying
         if (request.getTargets() != null && !request.getTargets().isNull()) {

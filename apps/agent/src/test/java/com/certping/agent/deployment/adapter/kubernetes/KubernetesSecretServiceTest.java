@@ -76,7 +76,8 @@ class KubernetesSecretServiceTest {
         KubernetesSecretService spy = org.mockito.Mockito.spy(service);
         doReturn(api).when(spy).getOrCreateCoreV1Api(any());
 
-        V1Secret existing = new V1Secret().metadata(new V1ObjectMeta().resourceVersion("7"));
+        V1Secret existing = new V1Secret().metadata(new V1ObjectMeta().resourceVersion("7")
+                .labels(Map.of("app.kubernetes.io/managed-by", "certping-agent")));
         ApiException notFound = new ApiException(404, "Not Found");
         when(api.readSecret(nullable(String.class), eq("dev"))).thenAnswer(invocation -> {
             String secretName = invocation.getArgument(0);
@@ -95,13 +96,88 @@ class KubernetesSecretServiceTest {
                 Map.of("dev", "example-dev-tls"),
                 false,
                 "42",
-                "cert-0001");
+                "cert-0001", false);
 
         assertThat(result.namespaceCount()).isEqualTo(1);
         assertThat(result.deployedSecretRefs()).containsExactly("dev/example-dev-tls");
         verify(api).createSecret(eq("dev"), any(V1Secret.class), eq(DRY_RUN_ALL), eq("certping-agent"));
         verify(api).createSecret(eq("dev"), any(V1Secret.class), eq(null), eq("certping-agent"));
         verify(api).replaceSecret(eq("example-dev-tls"), eq("dev"), any(V1Secret.class), eq(null), eq("certping-agent"));
+    }
+
+    private KubeApis.Core apiHolding(V1Secret existing) throws ApiException {
+        KubeApis.Core api = mock(KubeApis.Core.class);
+        when(api.readSecret(nullable(String.class), eq("dev"))).thenAnswer(invocation -> {
+            if ("example-dev-tls".equals(invocation.getArgument(0))) {
+                return existing;
+            }
+            throw new ApiException(404, "Not Found");
+        });
+        return api;
+    }
+
+    private KubernetesSecretService.KubernetesDeploymentSummary deployOver(KubeApis.Core api, boolean allowTakeover) {
+        KubernetesSecretService spy = org.mockito.Mockito.spy(new KubernetesSecretService());
+        doReturn(api).when(spy).getOrCreateCoreV1Api(any());
+        return spy.deployTlsSecrets(buildBundle(), "prod-cluster", "api.example.com",
+                () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(), false,
+                Map.of("dev", "example-dev-tls"), false, "42", "cert-0001", allowTakeover);
+    }
+
+    private static List<V1ObjectMeta> metadataOfOtherOwners() {
+        Map<String, String> ours = Map.of("app.kubernetes.io/managed-by", "certping-agent");
+        return List.of(
+                new V1ObjectMeta(),
+                new V1ObjectMeta().labels(Map.of("app.kubernetes.io/managed-by", "Helm")),
+                // cert-manager still manages it, even with a label left from an earlier takeover.
+                new V1ObjectMeta().labels(ours).annotations(Map.of("cert-manager.io/certificate-name", "web")),
+                new V1ObjectMeta().labels(ours).ownerReferences(List.of(
+                        new io.kubernetes.client.openapi.models.V1OwnerReference().kind("SealedSecret").name("web"))));
+    }
+
+    @Test
+    void aSecretCertPingDoesNotOwnIsRefusedBeforeAnyWrite() throws Exception {
+        for (V1ObjectMeta metadata : metadataOfOtherOwners()) {
+            KubeApis.Core api = apiHolding(new V1Secret().metadata(metadata));
+
+            assertThatThrownBy(() -> deployOver(api, false))
+                    .isInstanceOf(PermanentAgentException.class)
+                    .hasMessageContaining("dev/example-dev-tls")
+                    .hasMessageContaining("not managed by CertPing")
+                    .extracting("errorCode").isEqualTo("DEPLOY_K8S_SECRET_NOT_OWNED");
+
+            verify(api, never()).createSecret(any(), any(), eq(null), any());
+            verify(api, never()).replaceSecret(any(), any(), any(), any(), any());
+        }
+    }
+
+    @Test
+    void takeoverRefusesASecretOfAnotherTypeWithoutRetrying() throws Exception {
+        KubeApis.Core api = apiHolding(new V1Secret().type("Opaque").metadata(new V1ObjectMeta()));
+
+        assertThatThrownBy(() -> deployOver(api, true))
+                .isInstanceOf(PermanentAgentException.class)
+                .hasMessageContaining("Opaque")
+                .extracting("errorCode").isEqualTo("DEPLOY_K8S_SECRET_TYPE_MISMATCH");
+
+        verify(api, never()).createSecret(any(), any(), eq(null), any());
+        verify(api, never()).replaceSecret(any(), any(), any(), any(), any());
+        verify(api, never()).deleteSecret(any(), any());
+    }
+
+    @Test
+    void takeoverReplacesASecretCertPingDoesNotOwnAndMarksItAsItsOwn() throws Exception {
+        for (V1ObjectMeta metadata : metadataOfOtherOwners()) {
+            KubeApis.Core api = apiHolding(new V1Secret().metadata(metadata));
+
+            deployOver(api, true);
+
+            org.mockito.ArgumentCaptor<V1Secret> written = org.mockito.ArgumentCaptor.forClass(V1Secret.class);
+            verify(api).replaceSecret(eq("example-dev-tls"), eq("dev"), written.capture(), eq(null), eq("certping-agent"));
+            assertThat(written.getValue().getMetadata().getLabels())
+                    .containsEntry("app.kubernetes.io/managed-by", "certping-agent");
+            assertThat(written.getValue().getMetadata().getOwnerReferences()).isNullOrEmpty();
+        }
     }
 
     @Test
@@ -130,7 +206,7 @@ class KubernetesSecretServiceTest {
                 Map.of("all_namespaces", "shared-prod-tls"),
                 true,
                 "42",
-                "cert-0001");
+                "cert-0001", false);
 
         assertThat(result.namespaceCount()).isEqualTo(2);
         assertThat(result.deployedSecretRefs()).containsExactly("dev/shared-prod-tls", "prod/shared-prod-tls");
@@ -247,7 +323,8 @@ class KubernetesSecretServiceTest {
         doReturn(api).when(spy).getOrCreateCoreV1Api(any());
 
         when(api.readSecret("example-dev-tls", "dev"))
-                .thenReturn(new V1Secret().metadata(new V1ObjectMeta().resourceVersion("9")));
+                .thenReturn(new V1Secret().metadata(new V1ObjectMeta().resourceVersion("9")
+                .labels(Map.of("app.kubernetes.io/managed-by", "certping-agent"))));
         ApiException forbidden = new ApiException(403, "forbidden", java.util.Map.of(), "{\"clientSecret\":\"super-secret\",\"message\":\"denied\"}");
         doThrow(forbidden).when(api).replaceSecret(eq("example-dev-tls"), eq("dev"), any(V1Secret.class), eq(null), eq("certping-agent"));
 
@@ -255,7 +332,7 @@ class KubernetesSecretServiceTest {
                 buildBundle(), "prod-cluster", "api.example.com",
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
                 false,
-                Map.of("dev", "example-dev-tls"), false, "42", "cert-0001"))
+                Map.of("dev", "example-dev-tls"), false, "42", "cert-0001", false))
                 .isInstanceOf(PermanentAgentException.class)
                 .satisfies(e -> {
                     PermanentAgentException ex = (PermanentAgentException) e;
@@ -281,7 +358,7 @@ class KubernetesSecretServiceTest {
                 buildBundle(), "prod-cluster", "api.example.com",
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
                 false,
-                Map.of("dev", "example-dev-tls"), false, "42", "cert-0001"))
+                Map.of("dev", "example-dev-tls"), false, "42", "cert-0001", false))
                 .isInstanceOf(com.certping.agent.exception.TransientAgentException.class)
                 .satisfies(e -> assertThat(((com.certping.agent.exception.TransientAgentException) e).getErrorCode())
                         .isEqualTo("DEPLOY_K8S_SECRET_CREATE_FAILED"));
@@ -300,7 +377,7 @@ class KubernetesSecretServiceTest {
                 buildBundle(), "prod-cluster", "api.example.com",
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
                 false,
-                Map.of("dev", "example-dev-tls"), false, "42", "cert-0001");
+                Map.of("dev", "example-dev-tls"), false, "42", "cert-0001", false);
 
         org.mockito.ArgumentCaptor<V1Secret> captor = org.mockito.ArgumentCaptor.forClass(V1Secret.class);
         verify(api).createSecret(eq("dev"), captor.capture(), eq(null), eq("certping-agent"));
@@ -328,7 +405,7 @@ class KubernetesSecretServiceTest {
                 buildBundle(), "prod-cluster", "api.example.com",
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
                 false,
-                Map.of("dev", "example-dev-tls"), false, "42", "cert-0001"))
+                Map.of("dev", "example-dev-tls"), false, "42", "cert-0001", false))
                 .isInstanceOf(PermanentAgentException.class)
                 .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                         .isEqualTo("DEPLOY_K8S_PREFLIGHT_FAILED"));
@@ -362,7 +439,7 @@ class KubernetesSecretServiceTest {
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
                 false,
                 namespaceMappings,
-                false, "42", "cert-0001"))
+                false, "42", "cert-0001", false))
                 .isInstanceOf(com.certping.agent.exception.TransientAgentException.class)
                 .satisfies(e -> assertThat(((com.certping.agent.exception.TransientAgentException) e).getErrorCode())
                         .isEqualTo("DEPLOY_K8S_SECRET_CREATE_FAILED"));
@@ -379,7 +456,8 @@ class KubernetesSecretServiceTest {
         KubernetesSecretService spy = org.mockito.Mockito.spy(service);
         doReturn(api).when(spy).getOrCreateCoreV1Api(any());
 
-        V1Secret existingLive = new V1Secret().metadata(new V1ObjectMeta().resourceVersion("3"));
+        V1Secret existingLive = new V1Secret().metadata(new V1ObjectMeta().resourceVersion("3")
+                .labels(Map.of("app.kubernetes.io/managed-by", "certping-agent")));
         ApiException notFound = new ApiException(404, "not-found");
         when(api.readSecret("example-dev-tls", "dev")).thenReturn(existingLive);
         when(api.readSecret(nullable(String.class), eq("dev"))).thenAnswer(invocation -> {
@@ -395,7 +473,7 @@ class KubernetesSecretServiceTest {
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
                 false,
                 Map.of("dev", "example-dev-tls"),
-                false, "42", "cert-0001");
+                false, "42", "cert-0001", false);
 
         assertThat(summary.deployedSecretRefs()).containsExactly("dev/example-dev-tls");
 
@@ -425,7 +503,7 @@ class KubernetesSecretServiceTest {
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
                 false,
                 Map.of("dev", "example-dev-tls"),
-                false, "42", "cert-0001");
+                false, "42", "cert-0001", false);
 
         assertThat(summary.deployedSecretRefs()).containsExactly("dev/example-dev-tls");
     }
@@ -448,7 +526,7 @@ class KubernetesSecretServiceTest {
                 () -> KubernetesSecretService.KubernetesAuthConfig.serviceAccountToken(
                         "https://cluster.example", "token", "ca".getBytes()),
                 true,
-                Map.of("dev", "example-dev-tls"), false, "42", "cert-0001");
+                Map.of("dev", "example-dev-tls"), false, "42", "cert-0001", false);
 
         assertThat(summary.namespaceCount()).isEqualTo(1);
         verify(api2).createSecret(eq("dev"), any(V1Secret.class), eq(null), eq("certping-agent"));
@@ -554,7 +632,7 @@ class KubernetesSecretServiceTest {
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
                 false,
                 Map.of("dev", "example-dev-tls"),
-                false, "42", "cert-0001"))
+                false, "42", "cert-0001", false))
                 .isInstanceOf(RetryableAgentException.class)
                 .satisfies(e -> {
                     RetryableAgentException ex = (RetryableAgentException) e;
@@ -602,7 +680,7 @@ class KubernetesSecretServiceTest {
         assertThatThrownBy(() -> service.deployTlsSecretsForNamespace(buildBundle(), "c",
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
                 false, "  ",
-                Map.of("s1", "domain.example.com"), "42", "cert-1"))
+                Map.of("s1", "domain.example.com"), "42", "cert-1", false))
                 .isInstanceOf(PermanentAgentException.class)
                 .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                         .isEqualTo("DEPLOY_K8S_CONFIG_INVALID"));
@@ -613,7 +691,7 @@ class KubernetesSecretServiceTest {
         KubernetesSecretService service = new KubernetesSecretService();
         assertThatThrownBy(() -> service.deployTlsSecretsForNamespace(buildBundle(), "c",
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
-                false, "ns", Map.of(), "42", "cert-1"))
+                false, "ns", Map.of(), "42", "cert-1", false))
                 .isInstanceOf(PermanentAgentException.class)
                 .satisfies(e -> assertThat(((PermanentAgentException) e).getErrorCode())
                         .isEqualTo("DEPLOY_K8S_CONFIG_INVALID"));
@@ -624,7 +702,7 @@ class KubernetesSecretServiceTest {
         KubernetesSecretService service = new KubernetesSecretService();
         assertThatThrownBy(() -> service.deployTlsSecretsForNamespace(buildBundle(), "c",
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
-                false, "ns", null, "42", "cert-1"))
+                false, "ns", null, "42", "cert-1", false))
                 .isInstanceOf(PermanentAgentException.class);
     }
 
@@ -634,7 +712,7 @@ class KubernetesSecretServiceTest {
         assertThatThrownBy(() -> service.deployTlsSecretsForNamespace(buildBundle(), "c",
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
                 false, "Bad NS",
-                Map.of("s1", "x.example.com"), "42", "cert-1"))
+                Map.of("s1", "x.example.com"), "42", "cert-1", false))
                 .isInstanceOf(PermanentAgentException.class);
     }
 
@@ -644,7 +722,7 @@ class KubernetesSecretServiceTest {
         assertThatThrownBy(() -> service.deployTlsSecretsForNamespace(buildBundle(), "c",
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
                 false, "ns",
-                Map.of("Bad Name", "x.example.com"), "42", "cert-1"))
+                Map.of("Bad Name", "x.example.com"), "42", "cert-1", false))
                 .isInstanceOf(PermanentAgentException.class);
     }
 
@@ -656,7 +734,7 @@ class KubernetesSecretServiceTest {
         m.put(" s1 ", "b.example.com");
         assertThatThrownBy(() -> service.deployTlsSecretsForNamespace(buildBundle(), "c",
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
-                false, "ns", m, "42", "cert-1"))
+                false, "ns", m, "42", "cert-1", false))
                 .isInstanceOf(PermanentAgentException.class);
     }
 
@@ -674,7 +752,7 @@ class KubernetesSecretServiceTest {
                 buildBundle(), "prod-cluster",
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
                 false, "ns",
-                Map.of("agc-s1", "api.example.com"), "42", "cert-1");
+                Map.of("agc-s1", "api.example.com"), "42", "cert-1", false);
 
         assertThat(summary.namespaceCount()).isEqualTo(1);
         assertThat(summary.deployedSecretRefs()).containsExactly("ns/agc-s1");
@@ -697,7 +775,7 @@ class KubernetesSecretServiceTest {
                 buildBundle(), "prod-cluster",
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
                 false, "ns",
-                Map.of("agc-s1", "api.example.com"), "42", "cert-1"))
+                Map.of("agc-s1", "api.example.com"), "42", "cert-1", false))
                 .isInstanceOf(com.certping.agent.exception.TransientAgentException.class);
     }
 
@@ -796,7 +874,7 @@ class KubernetesSecretServiceTest {
                 buildBundle(), "prod-cluster", "api.example.com",
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
                 false,
-                Map.of("dev", "example-dev-tls"), false, "42", "cert-1"))
+                Map.of("dev", "example-dev-tls"), false, "42", "cert-1", false))
                 .isInstanceOf(PermanentAgentException.class);
     }
 
@@ -818,7 +896,7 @@ class KubernetesSecretServiceTest {
                 () -> KubernetesSecretService.KubernetesAuthConfig.serviceAccountToken(
                         "https://cluster.example", "tok", "ca".getBytes()),
                 true,
-                Map.of("dev", "example-dev-tls"), false, "42", "cert-1"))
+                Map.of("dev", "example-dev-tls"), false, "42", "cert-1", false))
                 .isInstanceOf(PermanentAgentException.class);
     }
 
@@ -862,7 +940,7 @@ class KubernetesSecretServiceTest {
         KubernetesSecretService.KubernetesDeploymentSummary summary = spy.deployTlsSecrets(
                 buildBundle(), "prod-cluster", "api.example.com",
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
-                false, Map.of("dev", "example-dev-tls"), false, "42", "cert-0001");
+                false, Map.of("dev", "example-dev-tls"), false, "42", "cert-0001", false);
 
         assertThat(summary.appliedSecrets()).hasSize(1);
         KubernetesSecretService.AppliedSecret applied = summary.appliedSecrets().get(0);
@@ -886,7 +964,7 @@ class KubernetesSecretServiceTest {
         KubernetesSecretService.KubernetesDeploymentSummary summary = spy.deployTlsSecrets(
                 buildBundle(), "prod-cluster", "api.example.com",
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
-                false, Map.of("dev", longName), false, "42", "cert-0001");
+                false, Map.of("dev", longName), false, "42", "cert-0001", false);
 
         assertThat(summary.namespaceCount()).isEqualTo(1);
     }
@@ -920,7 +998,7 @@ class KubernetesSecretServiceTest {
                 buildBundle(), "prod-cluster", "api.example.com",
                 () -> KubernetesSecretService.KubernetesAuthConfig.serviceAccountToken(
                         "https://cluster.example", "t", "ca".getBytes()),
-                true, Map.of("dev", "example-dev-tls"), false, "42", "cert-1"))
+                true, Map.of("dev", "example-dev-tls"), false, "42", "cert-1", false))
                 .isInstanceOf(RetryableAgentException.class);
     }
 
@@ -944,7 +1022,7 @@ class KubernetesSecretServiceTest {
         assertThatThrownBy(() -> spy.deployTlsSecrets(
                 buildBundle(), "prod-cluster", "api.example.com",
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
-                false, Map.of("dev", "example-dev-tls"), false, "42", "cert-1"))
+                false, Map.of("dev", "example-dev-tls"), false, "42", "cert-1", false))
                 .isInstanceOfAny(PermanentAgentException.class, com.certping.agent.exception.TransientAgentException.class);
     }
 
@@ -963,7 +1041,7 @@ class KubernetesSecretServiceTest {
         KubernetesSecretService.KubernetesDeploymentSummary s = spy.deployTlsSecrets(
                 buildBundle(), "prod-cluster", "api.example.com",
                 () -> KubernetesSecretService.KubernetesAuthConfig.forInCluster(),
-                false, Map.of("dev", "example-dev-tls"), false, "42", "cert-1");
+                false, Map.of("dev", "example-dev-tls"), false, "42", "cert-1", false);
         assertThat(s.deployedSecretRefs()).hasSize(1);
     }
 

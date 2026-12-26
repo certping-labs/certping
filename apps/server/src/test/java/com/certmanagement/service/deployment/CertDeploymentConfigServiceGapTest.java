@@ -130,14 +130,14 @@ class CertDeploymentConfigServiceGapTest {
     void k8sUpsert_nonK8sProvider_throws() {
         CredentialReferenceEntity cred = CredentialReferenceEntity.builder()
                 .id(CRED_ID).provider("AWS_ACM").build();
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{}")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{}"), false))
                 .isInstanceOf(BadRequestException.class);
     }
 
     @Test
     void k8sUpsert_nullConfig_throws() {
         CredentialReferenceEntity cred = k8sCred("{}");
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, null))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, null, false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("required");
     }
@@ -146,7 +146,7 @@ class CertDeploymentConfigServiceGapTest {
     void k8sUpsert_nullCredentialId_throws() {
         CredentialReferenceEntity cred = CredentialReferenceEntity.builder()
                 .provider("KUBERNETES_SECRETS").configJson("{}").build();
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{}")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{}"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("invalid");
     }
@@ -156,7 +156,7 @@ class CertDeploymentConfigServiceGapTest {
     @Test
     void scope_missingAuthMethod_throws() {
         CredentialReferenceEntity cred = k8sCred("{\"clusterName\":\"c\",\"namespaces\":\"all_namespaces\"}");
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{\"all_namespaces\":\"s\"}")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{\"all_namespaces\":\"s\"}"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("authMethod is required");
     }
@@ -164,7 +164,7 @@ class CertDeploymentConfigServiceGapTest {
     @Test
     void scope_missingClusterName_throws() {
         CredentialReferenceEntity cred = k8sCred("{\"authMethod\":\"SA\",\"namespaces\":\"all_namespaces\"}");
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{\"all_namespaces\":\"s\"}")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{\"all_namespaces\":\"s\"}"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("clusterName is required");
     }
@@ -172,7 +172,7 @@ class CertDeploymentConfigServiceGapTest {
     @Test
     void scope_namespacesStringNotAllNamespaces_throws() {
         CredentialReferenceEntity cred = k8sCred("{\"authMethod\":\"SA\",\"clusterName\":\"c\",\"namespaces\":\"some\"}");
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{\"all_namespaces\":\"s\"}")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{\"all_namespaces\":\"s\"}"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("all_namespaces");
     }
@@ -180,7 +180,7 @@ class CertDeploymentConfigServiceGapTest {
     @Test
     void scope_namespacesEmptyArray_throws() {
         CredentialReferenceEntity cred = k8sCred("{\"authMethod\":\"SA\",\"clusterName\":\"c\",\"namespaces\":[]}");
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("[{\"dev\":\"s\"}]")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("[{\"dev\":\"s\"}]"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("non-empty array");
     }
@@ -188,7 +188,7 @@ class CertDeploymentConfigServiceGapTest {
     @Test
     void scope_namespacesArrayWithBlank_throws() {
         CredentialReferenceEntity cred = k8sCred("{\"authMethod\":\"SA\",\"clusterName\":\"c\",\"namespaces\":[\"\"]}");
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("[{\"dev\":\"s\"}]")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("[{\"dev\":\"s\"}]"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("non-empty strings");
     }
@@ -196,7 +196,7 @@ class CertDeploymentConfigServiceGapTest {
     @Test
     void scope_invalidJson_throws() {
         CredentialReferenceEntity cred = k8sCred("not json");
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{\"all_namespaces\":\"s\"}")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{\"all_namespaces\":\"s\"}"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("format");
     }
@@ -207,7 +207,7 @@ class CertDeploymentConfigServiceGapTest {
     void nsMap_objectFormButCredScoped_throws() {
         // credential allows specific namespaces (allowed != null) but request is object form
         CredentialReferenceEntity cred = k8sCred("{\"authMethod\":\"SA\",\"clusterName\":\"c\",\"namespaces\":[\"dev\"]}");
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{\"all_namespaces\":\"s\"}")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{\"all_namespaces\":\"s\"}"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("namespace list");
     }
@@ -215,7 +215,7 @@ class CertDeploymentConfigServiceGapTest {
     @Test
     void nsMap_objectKeyNotAllNamespaces_throws() {
         CredentialReferenceEntity cred = k8sCred("{\"authMethod\":\"SA\",\"clusterName\":\"c\",\"namespaces\":\"all_namespaces\"}");
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{\"dev\":\"s\"}")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{\"dev\":\"s\"}"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("all_namespaces");
     }
@@ -223,7 +223,7 @@ class CertDeploymentConfigServiceGapTest {
     @Test
     void nsMap_objectMultipleKeys_throws() {
         CredentialReferenceEntity cred = k8sCred("{\"authMethod\":\"SA\",\"clusterName\":\"c\",\"namespaces\":\"all_namespaces\"}");
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{\"all_namespaces\":\"s\",\"x\":\"y\"}")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{\"all_namespaces\":\"s\",\"x\":\"y\"}"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("only all_namespaces");
     }
@@ -231,7 +231,7 @@ class CertDeploymentConfigServiceGapTest {
     @Test
     void nsMap_allNamespacesBlankSecret_throws() {
         CredentialReferenceEntity cred = k8sCred("{\"authMethod\":\"SA\",\"clusterName\":\"c\",\"namespaces\":\"all_namespaces\"}");
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{\"all_namespaces\":\"\"}")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{\"all_namespaces\":\"\"}"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("non-empty secret");
     }
@@ -240,7 +240,7 @@ class CertDeploymentConfigServiceGapTest {
     void nsMap_allNamespacesInvalidSecret_throws() {
         CredentialReferenceEntity cred = k8sCred("{\"authMethod\":\"SA\",\"clusterName\":\"c\",\"namespaces\":\"all_namespaces\"}");
         when(secretNameValidator.isValid("BAD")).thenReturn(false);
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{\"all_namespaces\":\"BAD\"}")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("{\"all_namespaces\":\"BAD\"}"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("Invalid kubernetes secret");
     }
@@ -248,7 +248,7 @@ class CertDeploymentConfigServiceGapTest {
     @Test
     void nsMap_arrayButCredAllNamespaces_throws() {
         CredentialReferenceEntity cred = k8sCred("{\"authMethod\":\"SA\",\"clusterName\":\"c\",\"namespaces\":\"all_namespaces\"}");
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("[{\"dev\":\"s\"}]")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("[{\"dev\":\"s\"}]"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("all_namespaces");
     }
@@ -256,7 +256,7 @@ class CertDeploymentConfigServiceGapTest {
     @Test
     void nsMap_arrayItemNotSingleMapping_throws() {
         CredentialReferenceEntity cred = k8sCred("{\"authMethod\":\"SA\",\"clusterName\":\"c\",\"namespaces\":[\"dev\"]}");
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("[{\"dev\":\"s\",\"extra\":\"x\"}]")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("[{\"dev\":\"s\",\"extra\":\"x\"}]"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("exactly one");
     }
@@ -264,7 +264,7 @@ class CertDeploymentConfigServiceGapTest {
     @Test
     void nsMap_arrayBlankSecret_throws() {
         CredentialReferenceEntity cred = k8sCred("{\"authMethod\":\"SA\",\"clusterName\":\"c\",\"namespaces\":[\"dev\"]}");
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("[{\"dev\":\"\"}]")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("[{\"dev\":\"\"}]"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("non-empty strings");
     }
@@ -273,7 +273,7 @@ class CertDeploymentConfigServiceGapTest {
     void nsMap_arrayInvalidNamespace_throws() {
         CredentialReferenceEntity cred = k8sCred("{\"authMethod\":\"SA\",\"clusterName\":\"c\",\"namespaces\":[\"dev\"]}");
         when(namespaceNameValidator.isValid("dev")).thenReturn(false);
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("[{\"dev\":\"s\"}]")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("[{\"dev\":\"s\"}]"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("Invalid kubernetes namespace");
     }
@@ -283,7 +283,7 @@ class CertDeploymentConfigServiceGapTest {
         CredentialReferenceEntity cred = k8sCred("{\"authMethod\":\"SA\",\"clusterName\":\"c\",\"namespaces\":[\"dev\"]}");
         when(namespaceNameValidator.isValid("prod")).thenReturn(true);
         when(secretNameValidator.isValid("s")).thenReturn(true);
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("[{\"prod\":\"s\"}]")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("[{\"prod\":\"s\"}]"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("not allowed");
     }
@@ -293,7 +293,7 @@ class CertDeploymentConfigServiceGapTest {
         CredentialReferenceEntity cred = k8sCred("{\"authMethod\":\"SA\",\"clusterName\":\"c\",\"namespaces\":[\"dev\"]}");
         when(namespaceNameValidator.isValid("dev")).thenReturn(true);
         when(secretNameValidator.isValid(any())).thenReturn(true);
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("[{\"dev\":\"s1\"},{\"dev\":\"s2\"}]")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("[{\"dev\":\"s1\"},{\"dev\":\"s2\"}]"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("Duplicate");
     }
@@ -302,7 +302,7 @@ class CertDeploymentConfigServiceGapTest {
     void nsMap_arrayEmptyAfterArrayBranch_throws() {
         // empty array -> buildValidatedNsMaps array branch with empty
         CredentialReferenceEntity cred = k8sCred("{\"authMethod\":\"SA\",\"clusterName\":\"c\",\"namespaces\":[\"dev\"]}");
-        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("[]")))
+        assertThatThrownBy(() -> service.validateAndUpsertKubernetesConfig(ORG, UDC, cred, node("[]"), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("non-empty namespace map");
     }

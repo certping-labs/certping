@@ -253,4 +253,12 @@ class UserFacingErrorMessagesTest {
         assertThat(resolveCode("RETRY_GIVE_UP", "   ")).isEqualTo("RETRY_GIVE_UP");
         assertThat(resolveCode("DEPLOY_CERT_REJECTED", "ignored")).isEqualTo("DEPLOY_CERT_REJECTED");
     }
+
+    @Test
+    void aKubernetesSecretOfAnotherToolSaysHowToProceed() {
+        assertThat(UserFacingErrorMessages.forCode("DEPLOY_K8S_SECRET_NOT_OWNED"))
+                .contains("left unchanged").contains("another secret name");
+        assertThat(UserFacingErrorMessages.forCode("DEPLOY_K8S_SECRET_TYPE_MISMATCH"))
+                .contains("not a TLS Secret").contains("another secret name");
+    }
 }
