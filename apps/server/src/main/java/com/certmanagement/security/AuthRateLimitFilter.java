@@ -50,6 +50,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             Paths.ADMIN_LOGIN, "admin-login",
             Paths.AUTH_LOGIN_MFA, "login-mfa",
             Paths.AUTH_FORGOT_PASSWORD, "forgot-password",
+            Paths.AUTH_SETUP, "setup",
             SSO_EXCHANGE, "sso-exchange");
 
     private final FixedWindowRateLimiter limiter;

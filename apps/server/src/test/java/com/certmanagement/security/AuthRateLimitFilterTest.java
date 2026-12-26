@@ -37,6 +37,8 @@ class AuthRateLimitFilterTest {
         assertThat(AuthRateLimitFilter.endpointOf("/api/auth/forgot-password/")).isEqualTo("forgot-password");
         assertThat(AuthRateLimitFilter.endpointOf("/api/auth/reset-password/abc.def")).isEqualTo("reset-password");
         assertThat(AuthRateLimitFilter.endpointOf("/api/auth/sso/exchange")).isEqualTo("sso-exchange");
+        assertThat(AuthRateLimitFilter.endpointOf("/api/auth/setup")).isEqualTo("setup");
+        assertThat(AuthRateLimitFilter.endpointOf("/api/auth/setup/status")).isNull();
         assertThat(AuthRateLimitFilter.endpointOf("/api/auth/me")).isNull();
         assertThat(AuthRateLimitFilter.endpointOf("/api/v1/certs")).isNull();
     }

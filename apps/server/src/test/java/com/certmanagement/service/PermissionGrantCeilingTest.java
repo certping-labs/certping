@@ -96,7 +96,8 @@ class PermissionGrantCeilingTest {
                 userRepository, policy, org.mockito.Mockito.mock(com.certmanagement.service.audit.AccessAuditRecorder.class), new PermissionFeatureVisibility(org.mockito.Mockito.mock(FeatureFlagService.class)));
         users = new AdminUserService(userRepository, organizationRepository, roleRepository,
                 mock(PasswordEncoder.class), jwtTokenProvider, mock(RefreshTokenService.class), policy, mock(AuthAuditRecorder.class), mock(LoginAttemptService.class),
-                mock(PlatformTransactionManager.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.AccessAuditRecorder.class), org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class));
+                mock(PlatformTransactionManager.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.AccessAuditRecorder.class), org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class),
+                org.mockito.Mockito.mock(com.certmanagement.service.FirstRunSetupTokenService.class));
 
         target = user(TARGET_ID);
         when(userRepository.findByIdAndOrganizationId(TARGET_ID, ORG_ID)).thenReturn(Optional.of(target));
