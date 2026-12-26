@@ -61,7 +61,10 @@ the move to post-quantum cryptography:
 CertPing is not a certificate authority. You keep the CAs you use today, and CertPing manages
 their certificates for you. Version 0.1.0-beta.1 is a public beta.
 
-![CertPing demo: overview, a certificate issued and deployed to Kubernetes, discovery, PQC readiness, agents and deployment targets](docs/assets/demo.gif)
+[![CertPing PQC demo: discovery, the readiness report, endpoint TLS checks, policy rules and the CBOM export](docs/assets/demo.gif)](docs/assets/certping-pqc-demo.mp4)
+
+[Watch the longer video](docs/assets/certping-pqc-demo.mp4) (about 80 seconds, captions, no sound), or
+[run the same walkthrough yourself](docs/walkthrough.md): it needs only Docker and Python 3.
 
 ## How it works
 
@@ -232,6 +235,7 @@ When something else is the better choice:
 | Guide | Read it to |
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Issue, deploy and renew your first certificate |
+| [Walkthrough](docs/walkthrough.md) | Find, assess and replace certificates CertPing did not issue, on a local lab |
 | [Self-hosting](docs/self-hosting.md) | Choose an install, protect its secrets, set up sign-in, review privacy |
 | [Configuration](docs/configuration.md) | Look up any setting |
 | [Integrations](docs/integrations.md) | See every CA, DNS provider and deployment target, and the permissions each needs |
