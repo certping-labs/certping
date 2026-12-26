@@ -286,6 +286,7 @@ class CertIssuanceServiceTest {
         KubernetesDeploymentConfigRequest config = new KubernetesDeploymentConfigRequest();
         config.setUseDefault(false);
         config.setNsSecretMap(objectMapper.readTree("[{\"dev\":\"example-dev-tls\"}]"));
+        config.setAllowTakeover(true);
         targetConfig.setConfig(config);
 
         CertIssuanceRequest req = issuanceRequest();
@@ -300,7 +301,7 @@ class CertIssuanceServiceTest {
                 eq(deployCred),
                 eq(false),
                 any(),
-                contains(DEPLOY_XREF), any());
+                contains(DEPLOY_XREF), eq(true));
     }
 
     @Test
