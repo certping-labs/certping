@@ -122,7 +122,7 @@ can name the endpoints that must serve the certificate, and CertPing checks them
 successful deployment: the first one, one started by hand and each renewal. It is off by default.
 
 Turn on **Check the endpoint after each deployment** when you issue a certificate, in **Manage
-certificate** or in **Deploy certificate**. In the API, send `verification` with the target, in any
+automation** or in **Deploy certificate**. In the API, send `verification` with the target, in any
 of these requests:
 
 - `POST /api/v1/certs/issue`, in an entry of `deploymentTargetConfigs`
