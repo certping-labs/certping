@@ -40,6 +40,13 @@ Then, in this folder:
 
 Then open http://localhost:8090 (password in `.work/admin-password`) and http://localhost:8025 for the mail.
 
+## Walkthrough
+
+`walkthrough/run.sh` runs a second scenario on a fresh lab: certificates CertPing did not issue are
+discovered and assessed for post-quantum readiness. `walkthrough/run.sh --replace` then replaces the
+weakest one. It adds three TLS servers with different key exchanges. See
+[the walkthrough](../../docs/walkthrough.md).
+
 ## What is in it
 
 - `coredns`: authoritative DNS for `lab.test`; the CertPing container uses it as its resolver.

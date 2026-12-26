@@ -26,7 +26,8 @@ You need:
 
 If you have no domain or cluster and only want to see every flow work, run the
 [end-to-end lab](../deploy/e2e-lab/README.md) instead. It brings its own CA, DNS server, k3s and
-mailbox.
+mailbox. The [walkthrough](walkthrough.md) uses it to find certificates CertPing did not issue, check
+their post-quantum readiness and replace one.
 
 The commands below use the released image `ghcr.io/certping-labs/certping:0.1.0-beta.1`. To use
 your own build instead, run `make images` in the repository and replace that image name with
