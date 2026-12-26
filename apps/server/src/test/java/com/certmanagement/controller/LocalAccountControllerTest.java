@@ -10,6 +10,8 @@ import com.certmanagement.dto.auth.SetupRequest;
 import com.certmanagement.entity.User;
 import com.certmanagement.exception.BadRequestException;
 import com.certmanagement.exception.ConflictException;
+import com.certmanagement.exception.ForbiddenException;
+import com.certmanagement.exception.GlobalExceptionHandler;
 import com.certmanagement.security.GatewayRequestContext;
 import com.certmanagement.service.AdminUserService;
 import com.certmanagement.service.PasswordResetService;
@@ -20,7 +22,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Map;
 
@@ -32,6 +39,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** First-run setup and the local password endpoints, the only account endpoints the open edition has. */
 @ExtendWith(MockitoExtension.class)
@@ -80,6 +89,30 @@ class LocalAccountControllerTest {
         when(adminUserService.createFirstSuperAdmin(req)).thenThrow(new ConflictException("Setup has already been completed"));
 
         assertThatThrownBy(() -> controller.setup(req)).isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void setupWithoutATokenIsABadRequestAndWithAWrongOneForbidden() throws Exception {
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new GlobalExceptionHandler(JsonMapper.builderWithJackson2Defaults().build())).build();
+        String account = "\"username\":\"owner\",\"email\":\"owner@example.com\",\"password\":\"Correct-Horse-Battery-9\"";
+
+        mvc.perform(post("/api/auth/setup").contentType(MediaType.APPLICATION_JSON).content("{" + account + "}"))
+                .andExpect(status().isBadRequest());
+        verify(adminUserService, never()).createFirstSuperAdmin(any());
+
+        when(adminUserService.createFirstSuperAdmin(any())).thenThrow(new ForbiddenException("Wrong setup token"));
+        mvc.perform(post("/api/auth/setup").contentType(MediaType.APPLICATION_JSON)
+                        .content("{" + account + ",\"setupToken\":\"wrong\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void theSetupRequestNeverPrintsItsSecrets() {
+        SetupRequest req = SetupRequest.builder().username("owner").password("Correct-Horse-Battery-9")
+                .setupToken("one-time-token").build();
+
+        assertThat(req.toString()).contains("owner").doesNotContain("Correct-Horse").doesNotContain("one-time-token");
     }
 
     @Test

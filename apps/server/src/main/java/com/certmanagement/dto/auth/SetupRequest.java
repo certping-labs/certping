@@ -30,6 +30,7 @@ public class SetupRequest {
 
     @NotBlank(message = "Password is required")
     @Size(min = 12, message = "Password must be at least 12 characters")
+    @ToString.Exclude
     private String password;
 
     @NotBlank(message = "Email is required")
