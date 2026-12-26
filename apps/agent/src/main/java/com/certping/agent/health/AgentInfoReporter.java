@@ -8,6 +8,7 @@ import com.certping.agent.deployment.adapter.DeploymentAdapterFactory;
 import com.certping.agent.discovery.DiscoveryAdapterFactory;
 import com.certping.agent.model.message.AgentInfo;
 import com.certping.agent.secrets.SecretStoreProperties;
+import com.certping.agent.secrets.SecretStoreProvider;
 import com.certping.agent.ssl.dns.DnsProviderFactory;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,6 +74,8 @@ public class AgentInfoReporter {
                 .os(System.getProperty("os.name", "") + " " + System.getProperty("os.arch", ""))
                 .javaVersion(System.getProperty("java.version"))
                 .secretStore(secretStore.getProvider() == null ? null : secretStore.getProvider().name())
+                .separateKeyStore(secretStore.getProvider() == SecretStoreProvider.LOCAL
+                        ? secretStore.getLocal().isSeparateKeys() : null)
                 .maxConcurrentJobs(properties.getTransport().getMaxConcurrentJobs() > 0
                         ? properties.getTransport().getMaxConcurrentJobs() : 8)
                 .proxyConfigured(notBlank(env.getOrDefault("HTTPS_PROXY", env.get("https_proxy"))))

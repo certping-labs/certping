@@ -38,6 +38,11 @@ export interface Agent {
   os: string | null;
   javaVersion: string | null;
   secretStore: AgentSecretStore | string | null;
+  /**
+   * LOCAL store only: true when the server cannot read the agent's private keys. Null for other
+   * stores; missing from an older server or agent.
+   */
+  separateKeyStore?: boolean | null;
   maxConcurrentJobs: number | null;
   proxyConfigured: boolean | null;
   bundled: boolean;
@@ -50,6 +55,8 @@ export const AGENT_DOCS = {
   configuration:
     "https://github.com/certping-labs/certping/blob/main/docs/configuration.md",
   agents: "https://github.com/certping-labs/certping/blob/main/docs/agents.md",
+  separateKeys:
+    "https://github.com/certping-labs/certping/blob/main/docs/architecture.md#keep-the-bundled-agents-keys-away-from-the-server",
 } as const;
 
 /**
@@ -75,6 +82,17 @@ const SECRET_STORE_LABELS: Record<string, string> = {
 export function secretStoreLabel(value: string | null | undefined): string {
   if (!value) return "Not reported";
   return SECRET_STORE_LABELS[value.trim().toUpperCase()] ?? value;
+}
+
+/** Who can read the bundled agent's private keys, in short; null for other agents or when unknown. */
+export function keyAccessLabel(
+  agent: Pick<Agent, "bundled" | "secretStore" | "separateKeyStore">,
+): string | null {
+  if (!agent.bundled || agent.secretStore !== "LOCAL") return null;
+  if (typeof agent.separateKeyStore !== "boolean") return null;
+  return agent.separateKeyStore
+    ? "Separate from the server"
+    : "Shared with the server";
 }
 
 const ACME_ENVIRONMENT_LABELS: Record<string, string> = {

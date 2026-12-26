@@ -35,7 +35,7 @@ status and the settings it reports.
 
 | Value | Store |
 | --- | --- |
-| `LOCAL` | AES-256-GCM encrypted files in `CERTPING_LOCAL_SECRET_DIR`, keyed by `CERTPING_LOCAL_SECRET_KEY`. Used by the agent bundled with a single-server install. |
+| `LOCAL` | AES-256-GCM encrypted files in `CERTPING_LOCAL_SECRET_DIR`, keyed by `CERTPING_LOCAL_SECRET_KEY`. Used by the agent bundled with a single-server install. With `CERTPING_SEPARATE_AGENT_KEYS=true` the agent's own keys go to `CERTPING_AGENT_KEY_STORE_DIR`, keyed by `CERTPING_AGENT_KEY_STORE_KEY`, which the server has neither of. |
 | `AZURE_KV` | Your Azure Key Vault (`CLIENT_KV_URI`, `AZURE_KV_AUTH_MODE`). |
 | `AWS_SECRETS_MANAGER` | Your AWS Secrets Manager (`AWS_REGION`, `AWS_SM_AUTH_MODE`). |
 | `GCP_SECRET_MANAGER` | Your Google Secret Manager (`GCP_PROJECT_ID`, `GCP_SM_AUTH_MODE`). |

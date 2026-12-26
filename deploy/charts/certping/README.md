@@ -40,6 +40,9 @@ To test a chart from your checkout, use `./deploy/charts/certping`.
 because its keys must never change. It holds the database and Valkey
 passwords, the password pepper, the JWT signing key, the agent gateway and
 secret-store keys, and the first admin's password. The server reads every key.
+It also creates `certping-agent-keys` (`<secret-name>-agent-keys`), which only
+the option [Keep keys away from the server](#keep-keys-away-from-the-server)
+uses.
 
 Sign in as `admin`. The first password is never logged; read it from the
 Secret:
@@ -68,6 +71,7 @@ Common optional values:
 | `notifier.mail.starttls`, `notifier.mail.smtpAuth` | `true`, `true` | `MAIL_STARTTLS` and `MAIL_SMTP_AUTH`. Set both `false` for a relay without TLS or sign-in. |
 | `sso.oidc.*` | empty | One OpenID Connect provider. Put the client secret in the Secret as `CERTPING_OIDC_CLIENT_SECRET`. See [docs/self-hosting.md](../../../docs/self-hosting.md#single-sign-on-openid-connect). |
 | `bundledAgent.enabled` | `true` | The agent beside the server, with the `LOCAL` secret store on a ReadWriteOnce volume. Turn it off when every agent runs elsewhere. While it is on, `server.replicas` must stay at 1 (the chart refuses more). |
+| `bundledAgent.separateKeyStore.enabled`, `bundledAgent.separateKeyStore.existingSecret` | `false`, `certping-agent-keys` | [Keep keys away from the server](#keep-keys-away-from-the-server). |
 | `bundledAgent.acme.directoryUrl`, `bundledAgent.acme.accountEmail` | Let's Encrypt production, empty | The bundled agent's ACME CA and account contact. |
 | `bundledAgent.acme.eab.keyId` | empty | External account binding for a CA that requires it (ZeroSSL, Google Trust Services, SSL.com). Add the HMAC key to the Secret as `ACME_EAB_HMAC_KEY`. |
 | `extraCaCerts.configMap` or `extraCaCerts.secret`, `extraCaCerts.key` | empty, `ca.crt` | A PEM file of extra CA certificates trusted by the server, notifier and bundled agent. |
@@ -75,6 +79,35 @@ Common optional values:
 | `bootstrapAgentOrganization` | empty | Organization slug of the bundled agent; empty means the first one. |
 
 `values.yaml` documents every value.
+
+## Keep keys away from the server
+
+By default the server container mounts the bundled agent's key volume and has
+its encryption key, so it can read the private keys. This gives the agent
+container a volume (`<release>-agent-keys`) and a key of its own, which the
+server container does not get:
+
+```bash
+helm upgrade certping . -n certping -f your-values.yaml \
+  --set bundledAgent.separateKeyStore.enabled=true
+```
+
+The key comes from the Secret `certping-agent-keys`, which `create-secret.sh`
+makes. If you installed with an older version, create it once:
+
+```bash
+kubectl -n certping create secret generic certping-agent-keys \
+  --from-literal=CERTPING_AGENT_KEY_STORE_KEY="$(openssl rand -base64 32)"
+```
+
+Never put that key in the `certping` Secret: the server reads all of it. Back
+the new Secret up; without it the keys cannot be read.
+
+Read [what changes](../../../docs/architecture.md#keep-the-bundled-agents-keys-away-from-the-server)
+first. In short: certificates can no longer be downloaded from CertPing, keys
+you already have are moved at the agent's next start, it cannot be turned off
+again, and it does not protect against a cluster administrator or someone who
+controls the server.
 
 ## PostgreSQL
 
@@ -130,7 +163,8 @@ providers, cloud APIs and SMTP servers that cannot be listed in advance.
 ## Upgrade
 
 1. Read the release notes for every version between yours and the target.
-2. Back up the database, the Secret and the bundled agent's secrets volume.
+2. Back up the database, the Secret and the bundled agent's secrets volume
+   (with separate keys, also its `-agent-keys` volume and Secret).
 3. `helm upgrade certping . -n certping -f your-values.yaml --set image.tag=<version>`
 
 The server runs database migrations at startup. They are forward-only, so the

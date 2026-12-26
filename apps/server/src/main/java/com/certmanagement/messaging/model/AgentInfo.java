@@ -31,6 +31,7 @@ public class AgentInfo {
     private String os;
     private String javaVersion;
     private String secretStore;
+    private Boolean separateKeyStore;
     private Integer maxConcurrentJobs;
     private Boolean proxyConfigured;
     private Boolean bundled;

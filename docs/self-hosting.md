@@ -48,7 +48,8 @@ agent connect to the server over HTTPS. The diagram is in [architecture.md](arch
   and the bundled agent, the server host can read every key the bundled agent holds. For
   certificates whose keys must not be readable there, run a separate agent in the target network
   with its own cloud secret manager, and do not use export or the bundled agent for those
-  certificates. [Key custody and trust](architecture.md#key-custody-and-trust) has the details.
+  certificates. To only stop the server process from reading keys, give the bundled agent
+  [a key store of its own](architecture.md#keep-the-bundled-agents-keys-away-from-the-server). [Key custody and trust](architecture.md#key-custody-and-trust) has the details.
 
 ## First start
 
@@ -132,12 +133,15 @@ can be used to recover other secrets:
 - `.env` (Compose) and the `certping` Secret (Helm) hold the database password, the JWT
   signing key, the password pepper that protects password hashes, the mail and reset-token
   secrets, the internal and agent tokens and `CERTPING_LOCAL_SECRET_KEY`, which decrypts every
-  credential and private key in the local secret store.
+  credential and private key in the local secret store. `CERTPING_AGENT_KEY_STORE_KEY` does the same
+  for the bundled agent's [separate key store](architecture.md#keep-the-bundled-agents-keys-away-from-the-server); in Helm it is in a
+  Secret of its own, `certping-agent-keys`.
 - Database backups contain password hashes, agent token hashes, credential references and
   the audit log. Together with the pepper and the local secret key from `.env`, a backup
   reconstructs the whole installation, keys included.
 - The secrets volume (`agent-secrets` in Compose, the `*-agent-secrets` PVC in Helm) holds
-  the encrypted private keys and credentials of the bundled agent.
+  the encrypted private keys and credentials of the bundled agent. With separate agent keys, the
+  private keys are in `agent-keys` (`*-agent-keys` in Helm).
 
 So:
 

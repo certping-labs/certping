@@ -45,6 +45,8 @@ if [[ "${1:-}" == "--upgrade" ]]; then
   add_key ACME_ACCOUNT_EMAIL ""
   add_key ACME_EAB_KEY_ID ""
   add_key ACME_EAB_HMAC_KEY ""
+  add_key CERTPING_SEPARATE_AGENT_KEYS false
+  add_key CERTPING_AGENT_KEY_STORE_KEY "$(rand 32)"
   if [[ ${#added[@]} -eq 0 ]]; then
     echo "$out already has every key this release needs; nothing changed."
   else
@@ -114,6 +116,13 @@ CERTPING_BOOTSTRAP_AGENT_ORG=''
 
 # Encrypts the private keys and credentials the server and the bundled agent share on disk.
 CERTPING_LOCAL_SECRET_KEY='$(rand 32)'
+
+# 'true' keeps the bundled agent's private keys in a volume of their own, encrypted with the key
+# below, where the server cannot read them. Certificate download then stops working. Existing keys
+# are moved at the agent's next start, and it cannot be turned off again
+# (docs/architecture.md#keep-the-bundled-agents-keys-away-from-the-server).
+CERTPING_SEPARATE_AGENT_KEYS='false'
+CERTPING_AGENT_KEY_STORE_KEY='$(rand 32)'
 
 # Let's Encrypt (or any ACME CA). The address gets the CA's expiry and policy notices.
 ACME_ACCOUNT_EMAIL=''

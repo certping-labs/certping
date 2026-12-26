@@ -77,6 +77,9 @@ jobs:
               - apps/notifier/**
             helm:
               - deploy/charts/**
+              # make helm-lint also checks who gets the agent's keys, in the chart and in Compose.
+              - deploy/compose/**
+              - .github/scripts/agent-key-separation.py
             # Inputs of the third-party notices besides the apps themselves.
             notices:
               - licenses/**

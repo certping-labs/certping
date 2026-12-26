@@ -198,10 +198,15 @@ are known and are good starting places for a researcher:
   organization can receive every job of that organization, including
   credential handles, and can post results for it. Use one organization per
   trust zone ([docs/architecture.md#key-custody-and-trust](docs/architecture.md#trust-model-of-agent-tokens)).
-- In the all-in-one and Compose installs, and in Helm with the bundled agent,
-  the server and the bundled agent share one local key store and its key, so
-  the server host can read the private keys
+- By default, in the all-in-one and Compose installs, and in Helm with the
+  bundled agent, the server and the bundled agent share one local key store and
+  its key, so the server can read the private keys
   ([docs/architecture.md#key-custody-and-trust](docs/architecture.md#when-the-server-can-read-a-key)).
+  An option gives the agent a store the server process cannot read. It does not
+  protect against root on the host or a cluster administrator, and a server
+  under an attacker's control can still order the agent to deploy a certificate
+  with its key to a target the attacker chose
+  ([how it works and its limits](docs/architecture.md#keep-the-bundled-agents-keys-away-from-the-server)).
 - First-run setup has no setup token. With no bootstrap admin configured,
   whoever reaches the setup screen first becomes the admin
   ([docs/architecture.md#key-custody-and-trust](docs/architecture.md#first-run-setup)).

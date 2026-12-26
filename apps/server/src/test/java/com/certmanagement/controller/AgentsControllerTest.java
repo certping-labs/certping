@@ -53,7 +53,7 @@ class AgentsControllerTest {
     private static AgentView agent(String id, boolean revoked) {
         return new AgentView(id, "edge", "cpa_abcdef", "2026-10-01T00:00Z", null, revoked,
                 revoked ? "OFFLINE" : "ONLINE", "2026-10-31T11:59Z", "0.2.0", "edge-1", "Linux aarch64", "25.0.1",
-                "LOCAL", 8, false, true, null, null,
+                "LOCAL", false, 8, false, true, null, null,
                 new AgentView.Capabilities(List.of("AZURE_KEYVAULT"), List.of(), List.of("CLOUDFLARE")));
     }
 

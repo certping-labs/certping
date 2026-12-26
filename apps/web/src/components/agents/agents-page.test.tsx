@@ -206,6 +206,65 @@ describe("AgentsPage", () => {
     );
   });
 
+  it.each([
+    [true, "Separate from the server", /server cannot read this agent's/],
+    [false, "Shared with the server", /server can read this agent's/],
+  ])(
+    "says who can read a local store's keys (separate: %s)",
+    async (separateKeyStore, label, meaning) => {
+      serveAgents([
+        { ...baseAgent, secretStore: "LOCAL", bundled: true, separateKeyStore },
+      ]);
+      const user = userEvent.setup();
+
+      renderPage();
+
+      const row = await screen.findByTestId("agent-row-11");
+      expect(within(row).getByText(label)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "datacenter-east" }));
+      const panel = await screen.findByRole("dialog");
+      expect(within(panel).getByText(label)).toBeInTheDocument();
+      expect(within(panel).getByText(meaning)).toBeInTheDocument();
+      expect(panel).not.toHaveTextContent("/var/lib");
+    },
+  );
+
+  it("says nothing about a server for the keys of an agent that is not bundled", async () => {
+    serveAgents([
+      {
+        ...baseAgent,
+        secretStore: "LOCAL",
+        bundled: false,
+        separateKeyStore: false,
+      },
+    ]);
+    const user = userEvent.setup();
+
+    renderPage();
+
+    const row = await screen.findByTestId("agent-row-11");
+    expect(within(row).getByText("Local encrypted files")).toBeInTheDocument();
+    expect(within(row).queryByText(/the server$/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "datacenter-east" }));
+    const panel = await screen.findByRole("dialog");
+    expect(within(panel).queryByText("Private keys")).not.toBeInTheDocument();
+  });
+
+  it("does not guess for an agent that does not say", async () => {
+    serveAgents([{ ...baseAgent, secretStore: "LOCAL", bundled: true }]);
+    const user = userEvent.setup();
+
+    renderPage();
+
+    const row = await screen.findByTestId("agent-row-11");
+    expect(within(row).queryByText(/the server$/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "datacenter-east" }));
+    const panel = await screen.findByRole("dialog");
+    expect(
+      within(panel).getByText("Private keys").nextSibling,
+    ).toHaveTextContent("Not reported");
+  });
+
   it("shows the details with the environment variable for each setting and no secret", async () => {
     serveAgents([
       {

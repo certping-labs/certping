@@ -37,6 +37,11 @@ public class AgentSecretStoreProperties {
         private String key;
         /** Prefix on secret names; ownership checks key off it. */
         private String ownPrefix = "certping-";
+        /**
+         * The bundled agent keeps its private keys in a store of its own (the agent's {@code separate-keys}).
+         * The directory above then holds only what this server writes, so no certificate can be exported.
+         */
+        private boolean agentKeysSeparate;
     }
 
     /** True only when the provider is set AND its selected driver's minimum config is present. */

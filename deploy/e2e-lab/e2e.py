@@ -310,6 +310,17 @@ def agents_page(token):
     return agent
 
 
+@step("Agent keeps its keys apart: the Agents page says so and the server refuses a download")
+def keys_apart(token, xref):
+    agent = next(a for a in http("GET", "/api/v1/agents", token)["agents"] if a.get("bundled"))
+    if agent.get("separateKeyStore") is not True:
+        raise RuntimeError(f"the bundled agent does not report a separate key store: {agent}")
+    for fmt in ("PRIVATE_KEY_PEM", "FULLCHAIN_PEM"):
+        refused = http("POST", f"/api/v1/certs/{xref}/export", token, {"format": fmt}, ok=(409,))
+        if refused.get("reason") != "KEPT_BY_AGENT":
+            raise RuntimeError(f"download of {fmt} was not refused as expected: {refused}")
+
+
 @step("Kubernetes discovery finds the deployed certificate and marks it managed")
 def discover(token, k8s_xref, serial):
     http("POST", "/api/v1/discovery/trigger", token,
@@ -449,6 +460,8 @@ def main():
     xref, serial = issue(token, dns_xref, k8s_xref)
     certificate_authorities(token)
     agents_page(token)
+    if os.environ.get("CERTPING_SEPARATE_AGENT_KEYS") == "true":
+        keys_apart(token, xref)
     discover(token, k8s_xref, serial)
     renewed = renew(token, xref, serial)
     subjects = email()

@@ -70,6 +70,16 @@ class LocalAgentSecretDriverTest {
     }
 
     @Test
+    void saysWhenTheAgentsKeysAreSeparate() {
+        assertThat(driver().agentKeysAreSeparate()).isFalse();
+        AgentSecretStoreProperties properties = new AgentSecretStoreProperties();
+        properties.getLocal().setDirectory(dir.toString());
+        properties.getLocal().setKey(KEY);
+        properties.getLocal().setAgentKeysSeparate(true);
+        assertThat(new LocalAgentSecretDriver(properties).agentKeysAreSeparate()).isTrue();
+    }
+
+    @Test
     void anUnsetKeyIsReportedClearly() {
         AgentSecretStoreProperties properties = new AgentSecretStoreProperties();
         properties.setProvider(AgentSecretStoreProvider.LOCAL);

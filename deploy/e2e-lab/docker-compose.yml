@@ -81,6 +81,8 @@ services:
       MAIL_PORT: "1025"
       MAIL_STARTTLS: "false"
       MAIL_SMTP_AUTH: "false"
+      # true: run the lab with the agent's keys where the server cannot read them.
+      CERTPING_SEPARATE_AGENT_KEYS: ${CERTPING_SEPARATE_AGENT_KEYS:-false}
       # Run the daily jobs every minute so the lab sees them work.
       CERTPING_JOBS_TRIGGER_RENEWALS_CRON: "0 * * * * *"
       CERTPING_JOBS_TRIGGER_EXPIRY_ALERTS_CRON: "30 * * * * *"

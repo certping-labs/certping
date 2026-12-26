@@ -242,7 +242,7 @@ class AgentDirectoryServiceTest {
         assertThat(node.propertyNames()).containsExactly("agents");
         assertThat(node.get("agents").get(0).propertyNames()).containsExactlyInAnyOrder(
                 "agentId", "name", "tokenPrefix", "tokenCreatedAt", "tokenExpiresAt", "revoked", "status",
-                "lastSeenAt", "version", "hostname", "os", "javaVersion", "secretStore", "maxConcurrentJobs",
+                "lastSeenAt", "version", "hostname", "os", "javaVersion", "secretStore", "separateKeyStore", "maxConcurrentJobs",
                 "proxyConfigured", "bundled", "acme", "globalsignConfigured", "capabilities");
         assertThat(node.get("agents").get(0).get("capabilities").propertyNames())
                 .containsExactlyInAnyOrder("deploymentTargets", "discoveryTargets", "dnsProviders");

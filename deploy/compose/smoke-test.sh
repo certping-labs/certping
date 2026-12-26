@@ -8,6 +8,10 @@
 #   ./smoke-test.sh            # against CERTPING_URL from .env
 #   CERTPING_URL=http://localhost:8088 SMOKE_PSQL="docker exec certping gosu postgres psql -d certping" \
 #     SMOKE_ADMIN_FILE=/tmp/aio-admin ./smoke-test.sh      # against the all-in-one container
+#
+# With CERTPING_SEPARATE_AGENT_KEYS=true it also tries to reach the agent's key store as the server.
+# For the all-in-one container add CERTPING_SEPARATE_AGENT_KEYS=true and
+#   SMOKE_SERVER_SH="docker exec certping gosu certping sh -c" SMOKE_AGENT_SH="docker exec certping gosu certping-agent sh -c"
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -118,6 +122,30 @@ curl -fsS -X DELETE "${auth[@]}" "$url/api/v1/agent-tokens/$token_id?organizatio
 code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $agent_token" "$url/api/v1/agent-gateway/whoami")"
 [[ "$code" == "401" ]] || fail "a revoked token still works (HTTP $code)"
 echo "revoked token refused"
+
+separate="${CERTPING_SEPARATE_AGENT_KEYS:-$([[ ! -f .env ]] || sed -nE "s/^CERTPING_SEPARATE_AGENT_KEYS='?(true|false)'?$/\1/p" .env)}"
+if [[ "$separate" == "true" ]]; then
+  step "the server cannot reach the agent's private keys"
+  server_sh="${SMOKE_SERVER_SH:-docker compose exec -T server sh -c}"
+  agent_sh="${SMOKE_AGENT_SH:-docker compose exec -T agent sh -c}"
+  keys=/var/lib/certping/agent-keys
+  # Prints yes when the caller can read the store's encryption key from any process or file. Never the key.
+  # The files are named because the services cannot list /run/certping.
+  find_key='{ cat /proc/[0-9]*/environ 2>/dev/null | tr "\0" "\n"; cat /run/certping/server.env /run/certping/agent.env /var/lib/certping/config.env 2>/dev/null; } \
+    | grep -Eq "^CERTPING_AGENT_KEY_STORE_KEY=.?[A-Za-z0-9+/]{20}" && echo yes || echo no'
+  # The agent can do both, so a "no" from the server means something.
+  $agent_sh "test -r $keys/key-store-ready.secret" || fail "the agent has no separate key store"
+  [[ "$($agent_sh "$find_key")" == yes ]] || fail "the agent does not have the key of its store"
+  [[ "$($server_sh "$find_key")" == no ]] || fail "the server can read the key of the agent's store"
+  $server_sh "! ls $keys >/dev/null 2>&1 && ! cat $keys/key-store-ready.secret >/dev/null 2>&1" \
+    || fail "the server can read the agent's store"
+  $server_sh "test ! -e $keys || test ! -w /var/lib/certping" || fail "the server can replace the agent's store"
+  # Only what the server writes itself may be left in the store both can read.
+  left="$($server_sh "ls /var/lib/certping/secrets" | grep '\.secret$' \
+    | grep -vE '^certping-(certping-org|integration-)[0-9]+-' || true)"
+  [[ -z "$left" ]] || fail "secrets of the agent are in the store the server can read: $left"
+  echo "no access to the agent's store or its key; nothing of the agent's in the shared store"
+fi
 
 step "web app"
 curl -fsS -o /dev/null -w 'web HTTP %{http_code}\n' "$url/login"

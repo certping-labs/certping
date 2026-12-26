@@ -99,6 +99,15 @@ bundledAgent:
   secretsVolume:
     size: 1Gi
     storageClassName: ""
+  # true keeps the agent's private keys in a volume of their own (<release>-agent-keys, same size and
+  # class as secretsVolume), encrypted with a key from a Secret of its own. The server container gets
+  # neither, and certificate download stops working. Existing keys are moved at the agent's next
+  # start, and it cannot be turned off again. README.md, "Keep keys away from the server".
+  separateKeyStore:
+    enabled: false
+    # Secret with CERTPING_AGENT_KEY_STORE_KEY (create-secret.sh makes it). Never put that key in
+    # the Secret named by the top-level existingSecret: the server reads all of it.
+    existingSecret: certping-agent-keys
   # No pod in this chart calls the Kubernetes API, so no service account token is mounted.
   # Set true only if the bundled agent must discover or deploy certificates in this cluster; the
   # server pod (which the agent shares) then mounts the token of the namespace's default service

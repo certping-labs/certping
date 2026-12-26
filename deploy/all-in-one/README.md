@@ -44,20 +44,37 @@ see these; the web app and Caddy start from an empty environment and get only wh
 | `MAIL_STARTTLS`, `MAIL_SMTP_AUTH` | Both `true` by default. Set to `false` for an internal relay without TLS or sign-in. |
 | `ACME_DIRECTORY_URL`, `ACME_ACCOUNT_EMAIL` | The ACME CA the bundled agent uses (Let's Encrypt by default). |
 | `ACME_EAB_KEY_ID`, `ACME_EAB_HMAC_KEY` | External account binding, for a CA that requires it (ZeroSSL, Google Trust Services, SSL.com). |
+| `CERTPING_SEPARATE_AGENT_KEYS` | `true` keeps the bundled agent's private keys where the server cannot read them ([below](#keep-keys-away-from-the-server)). Off by default. |
 | `CERTPING_EXTRA_CA_CERTS` | Path (inside the container) to a PEM file of extra CA certificates to trust, for a private ACME CA or a TLS-inspecting proxy. Mount the file read-only. |
 | `BOOTSTRAP_SUPER_ADMIN_USERNAME`, `_EMAIL`, `_PASSWORD` | Your own first admin instead of the generated one (set before the first start). |
 | `CERTPING_TELEMETRY_ENABLED` | Opt-in usage report ([docs/self-hosting.md#privacy-and-telemetry](../../docs/self-hosting.md#privacy-and-telemetry)); off by default. |
 | `CERTPING_SERVER_HEAP`, `CERTPING_AGENT_HEAP`, `CERTPING_NOTIFIER_HEAP` | JVM heap sizes (1200m, 512m, 384m). |
 
+## Keep keys away from the server
+
+By default the server and the bundled agent run as one user and share one key store, so the server
+can read the private keys. Start the container with `-e CERTPING_SEPARATE_AGENT_KEYS=true` to run the
+agent as its own user, `certping-agent`, with its keys in `agent-keys/`, encrypted with a key of its
+own that the entrypoint generates in `config.env`. The server's user can read neither.
+
+For a container you already have, back up the volume, then remove the container and run it again
+with the same command plus that setting. Keep the setting on every later `docker run`.
+
+Read [what changes](../../docs/architecture.md#keep-the-bundled-agents-keys-away-from-the-server)
+first. In short: certificates can no longer be downloaded from CertPing, keys you already have are
+moved at the agent's next start, it cannot be turned off again, and it does not protect against
+someone who controls the host or the server.
+
 ## What is on the volume
 
 `/var/lib/certping` holds `postgres/` (the database), `secrets/` (the agent's encrypted private
-keys and credentials), `caddy/` (TLS certificates for the site), `valkey/`, and `config.env`: the
+keys and credentials; with separate keys only the credentials, and the private keys are in
+`agent-keys/`), `caddy/` (TLS certificates for the site), `valkey/`, and `config.env`: the
 database password, the password pepper, the JWT signing key, the local secret key, the agent
 token, the Valkey password (`REDIS_PASSWORD`) and the first administrator's initial password,
 all generated on the first start. `config.env` is readable by root only; at each start the entrypoint copies to
 `/run/certping/<service>.env` just the values each service needs (0600, owned by that service's
-account: `certping` for the server and agent, `certping-notifier`, `certping-web`,
+account: `certping` for the server and agent, `certping-agent` for the agent with separate keys, `certping-notifier`, `certping-web`,
 `certping-caddy`), so the web app and Caddy hold no secrets. The database cannot be used without
 `config.env`, and the reverse, so back them up together. The simplest complete backup is the whole volume, taken while the
 container is stopped. The archive holds every secret in `config.env`, so store it encrypted:

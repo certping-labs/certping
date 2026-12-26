@@ -38,6 +38,10 @@ Then, in this folder:
 ./run.sh --down   # stop and remove everything
 ```
 
+`CERTPING_SEPARATE_AGENT_KEYS=true ./run.sh` runs the same checks with the bundled agent's keys
+kept where the server cannot read them, plus one that the server refuses a certificate download
+([Keep the bundled agent's keys away from the server](../../docs/architecture.md#keep-the-bundled-agents-keys-away-from-the-server)).
+
 Then open http://localhost:8090 (password in `.work/admin-password`) and http://localhost:8025 for the mail.
 
 ## What is in it
