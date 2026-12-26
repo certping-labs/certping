@@ -159,7 +159,8 @@ class SignInAuditFlowTest {
         private final AdminUserService users = new AdminUserService(userRepository, mock(OrganizationRepository.class),
                 mock(RoleRepository.class), passwordEncoder, jwtTokenProvider, refreshTokenService,
                 mock(PermissionGrantPolicy.class), authAudit, loginAttempts,
-                mock(PlatformTransactionManager.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.AccessAuditRecorder.class), org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class));
+                mock(PlatformTransactionManager.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.AccessAuditRecorder.class), org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class),
+                org.mockito.Mockito.mock(com.certmanagement.service.FirstRunSetupTokenService.class));
         private final UnifiedAuthService unified = new UnifiedAuthService(userRepository, users, authAudit);
 
         private void login(String username, String password) {

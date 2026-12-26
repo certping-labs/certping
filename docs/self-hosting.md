@@ -63,9 +63,15 @@ password per installation. The password is never written to the logs. To read it
 The server creates that account at its first start with a forced password change, so the first
 sign-in asks you for a new password. With the `BOOTSTRAP_SUPER_ADMIN_*` values empty or absent,
 the web app instead sends the first visitor to a setup screen to create the admin by hand.
-That screen has no setup token in 0.1.0-beta.1: whoever reaches it first becomes the admin. If you
-install without the bootstrap values, keep the URL unreachable from untrusted networks until you
-have finished setup ([First-run setup](architecture.md#first-run-setup)).
+That screen asks for a one-time setup token:
+
+- all-in-one: `docker exec certping certping-admin`;
+- Compose: `docker compose logs server | grep 'Setup token'`;
+- Helm: `kubectl logs deploy/certping-server | grep 'Setup token'` (use your release's name).
+
+The token stops working once the admin exists. Release 0.1.0-beta.1 has no setup token: with that
+release, keep the URL unreachable from untrusted networks until you have finished setup
+([First-run setup](architecture.md#first-run-setup)).
 
 The first admin is also put in an organization at once, so every page is there at the first
 sign-in: when none exists the server creates one (`CERTPING_ORGANIZATION_NAME`, default "My

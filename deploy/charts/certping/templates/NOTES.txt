@@ -5,7 +5,7 @@ from the Secret:
   kubectl -n {{ .Release.Namespace }} get secret {{ .Values.existingSecret }} \
     -o jsonpath='{.data.BOOTSTRAP_SUPER_ADMIN_PASSWORD}' | base64 -d; echo
 You choose a new password at the first sign-in. (A Secret without the BOOTSTRAP_SUPER_ADMIN_*
-keys makes the web app ask the first visitor to create the admin instead.)
+keys makes the web app show a setup screen instead; it asks for the setup token in the server log.)
 {{- if .Values.bundledAgent.enabled }}
 
 The bundled agent runs beside the server and connects once the first organization exists.

@@ -45,7 +45,7 @@ import static org.mockito.Mockito.when;
         "app.bootstrap-super-admin.display-name=Boot Admin"
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({AdminUserService.class, PasswordPolicy.class, LoginAttemptService.class, JacksonAutoConfiguration.class,
+@Import({AdminUserService.class, FirstRunSetupTokenService.class, PasswordPolicy.class, LoginAttemptService.class, JacksonAutoConfiguration.class,
         com.certmanagement.service.audit.AccessAuditRecorder.class, com.certmanagement.audit.AuditRecorder.class,
         com.certmanagement.audit.AuditEventStore.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)

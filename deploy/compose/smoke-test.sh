@@ -43,12 +43,17 @@ if grep -q '"setupRequired":true' <<<"$info"; then
   step "first-run setup: create the Platform Super Admin"
   # Random, plus one of each class the password policy asks for (a random token can miss one).
   admin_password="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')Aa1!"
+  setup_token="$($psql_cmd -tAc 'SELECT token FROM first_run_setup_token')"
+  [[ -n "$setup_token" ]] || fail "the server wrote no setup token"
+  curl -sS -X POST "$url/api/auth/setup" -H 'Content-Type: application/json' \
+    -d '{"username":"intruder","email":"intruder@smoke.example","password":"Correct-Horse-Battery-9","setupToken":"wrong"}' \
+    -o /dev/null -w '%{http_code}' | grep -q 403 || fail "setup accepted a wrong setup token"
   curl -fsS -X POST "$url/api/auth/setup" -H 'Content-Type: application/json' \
-    -d "{\"username\":\"$admin_username\",\"email\":\"$admin_username@smoke.example\",\"password\":\"$admin_password\",\"displayName\":\"Smoke test admin\"}" \
+    -d "{\"username\":\"$admin_username\",\"email\":\"$admin_username@smoke.example\",\"password\":\"$admin_password\",\"displayName\":\"Smoke test admin\",\"setupToken\":\"$setup_token\"}" \
     | json 'd["message"]'
   (umask 077; printf 'username=%s\npassword=%s\n' "$admin_username" "$admin_password" > "$admin_file")
   curl -sS -X POST "$url/api/auth/setup" -H 'Content-Type: application/json' \
-    -d '{"username":"second","email":"second@smoke.example","password":"Correct-Horse-Battery-9"}' \
+    -d '{"username":"second","email":"second@smoke.example","password":"Correct-Horse-Battery-9","setupToken":"used"}' \
     -o /dev/null -w '%{http_code}' | grep -q 409 || fail "setup did not close after the first admin"
   echo "setup closed after the first admin"
 fi

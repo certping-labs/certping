@@ -63,7 +63,8 @@ class AdminUserServiceTest {
                 mock(com.certmanagement.service.audit.AccessAuditRecorder.class);
         AdminUserService service = new AdminUserService(
                 userRepository, organizationRepository, roleRepository, passwordEncoder, jwtTokenProvider, refreshTokenService, grantPolicy, org.mockito.Mockito.mock(AuthAuditRecorder.class), mock(LoginAttemptService.class),
-                mock(PlatformTransactionManager.class), accessAudit, org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class));
+                mock(PlatformTransactionManager.class), accessAudit, org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class),
+                org.mockito.Mockito.mock(com.certmanagement.service.FirstRunSetupTokenService.class));
         ReflectionTestUtils.setField(service, "bootstrapSuperAdminUsername", "super_admin");
         ReflectionTestUtils.setField(service, "bootstrapSuperAdminEmail", "super_admin@certping.local");
         ReflectionTestUtils.setField(service, "bootstrapSuperAdminPassword", "SuperAdmin@12345");
@@ -100,7 +101,8 @@ class AdminUserServiceTest {
     void createUserFromRequest_organizationAdminCanAssignOrganizationAdmin() {
         AdminUserService service = new AdminUserService(
                 userRepository, organizationRepository, roleRepository, passwordEncoder, jwtTokenProvider, refreshTokenService, grantPolicy, org.mockito.Mockito.mock(AuthAuditRecorder.class), mock(LoginAttemptService.class),
-                mock(PlatformTransactionManager.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.AccessAuditRecorder.class), org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class));
+                mock(PlatformTransactionManager.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.AccessAuditRecorder.class), org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class),
+                org.mockito.Mockito.mock(com.certmanagement.service.FirstRunSetupTokenService.class));
 
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(
@@ -129,7 +131,8 @@ class AdminUserServiceTest {
     void createUserFromRequest_generatesUsernameWhenOmitted() {
         AdminUserService service = new AdminUserService(
                 userRepository, organizationRepository, roleRepository, passwordEncoder, jwtTokenProvider, refreshTokenService, grantPolicy, org.mockito.Mockito.mock(AuthAuditRecorder.class), mock(LoginAttemptService.class),
-                mock(PlatformTransactionManager.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.AccessAuditRecorder.class), org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class));
+                mock(PlatformTransactionManager.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.AccessAuditRecorder.class), org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class),
+                org.mockito.Mockito.mock(com.certmanagement.service.FirstRunSetupTokenService.class));
 
         CreateUserRequest request = CreateUserRequest.builder()
                 .password("Password@12345")
@@ -150,7 +153,8 @@ class AdminUserServiceTest {
     void createUserFromRequest_generatesUniqueUsernameSuffixWhenBaseExists() {
         AdminUserService service = new AdminUserService(
                 userRepository, organizationRepository, roleRepository, passwordEncoder, jwtTokenProvider, refreshTokenService, grantPolicy, org.mockito.Mockito.mock(AuthAuditRecorder.class), mock(LoginAttemptService.class),
-                mock(PlatformTransactionManager.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.AccessAuditRecorder.class), org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class));
+                mock(PlatformTransactionManager.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.AccessAuditRecorder.class), org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class),
+                org.mockito.Mockito.mock(com.certmanagement.service.FirstRunSetupTokenService.class));
 
         CreateUserRequest request = CreateUserRequest.builder()
                 .password("Password@12345")
@@ -171,7 +175,8 @@ class AdminUserServiceTest {
     void targetsSuperAdminRole_trueWhenSuperAdminRoleAssigned() {
         AdminUserService service = new AdminUserService(
                 userRepository, organizationRepository, roleRepository, passwordEncoder, jwtTokenProvider, refreshTokenService, grantPolicy, org.mockito.Mockito.mock(AuthAuditRecorder.class), mock(LoginAttemptService.class),
-                mock(PlatformTransactionManager.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.AccessAuditRecorder.class), org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class));
+                mock(PlatformTransactionManager.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.AccessAuditRecorder.class), org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class),
+                org.mockito.Mockito.mock(com.certmanagement.service.FirstRunSetupTokenService.class));
 
         CreateUserRequest request = CreateUserRequest.builder()
                 .email("new-super@example.com")
@@ -187,7 +192,8 @@ class AdminUserServiceTest {
     void targetsSuperAdminRole_falseForNonSuperAdminRoles() {
         AdminUserService service = new AdminUserService(
                 userRepository, organizationRepository, roleRepository, passwordEncoder, jwtTokenProvider, refreshTokenService, grantPolicy, org.mockito.Mockito.mock(AuthAuditRecorder.class), mock(LoginAttemptService.class),
-                mock(PlatformTransactionManager.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.AccessAuditRecorder.class), org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class));
+                mock(PlatformTransactionManager.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.AccessAuditRecorder.class), org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class),
+                org.mockito.Mockito.mock(com.certmanagement.service.FirstRunSetupTokenService.class));
 
         CreateUserRequest request = CreateUserRequest.builder()
                 .email("new-admin@example.com")
@@ -203,7 +209,8 @@ class AdminUserServiceTest {
     void targetsSuperAdminRole_falseWhenNoRolesRequested() {
         AdminUserService service = new AdminUserService(
                 userRepository, organizationRepository, roleRepository, passwordEncoder, jwtTokenProvider, refreshTokenService, grantPolicy, org.mockito.Mockito.mock(AuthAuditRecorder.class), mock(LoginAttemptService.class),
-                mock(PlatformTransactionManager.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.AccessAuditRecorder.class), org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class));
+                mock(PlatformTransactionManager.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.AccessAuditRecorder.class), org.mockito.Mockito.mock(com.certmanagement.service.PasswordPolicy.class),
+                org.mockito.Mockito.mock(com.certmanagement.service.FirstRunSetupTokenService.class));
 
         CreateUserRequest request = CreateUserRequest.builder()
                 .email("no-roles@example.com")

@@ -37,7 +37,7 @@ volume, Compose in `deploy/compose/.env`, Helm in the `certping` Secret.
 | `REDIS_PASSWORD` | Valkey password | Yes, on the server and Valkey together. |
 | `CERTPING_INTERNAL_TOKEN` | Token between the server and the notifier: the notifier on the agent gateway and on internal gRPC, the server on the notifier's HTTP API | Yes, on the server and notifier together. |
 | `CERTPING_BOOTSTRAP_AGENT_TOKEN` | Token of the bundled agent (`cpa_...`) | Yes, on the server and bundled agent together. |
-| `BOOTSTRAP_SUPER_ADMIN_USERNAME`, `_EMAIL`, `_PASSWORD`, `_DISPLAY_NAME` | First Platform Super Admin, created at the first start with a forced password change | Read only at the first start. Leave all empty to use the setup screen in the web app instead. |
+| `BOOTSTRAP_SUPER_ADMIN_USERNAME`, `_EMAIL`, `_PASSWORD`, `_DISPLAY_NAME` | First Platform Super Admin, created at the first start with a forced password change | Read only at the first start. Leave all empty to use the setup screen in the web app instead, which asks for the setup token from the server log. |
 
 Back these up separately from the database, and protect them like private keys.
 
