@@ -384,8 +384,9 @@ whose keys should never have been readable by the server; a renewal makes a new 
 It cannot be turned off again. An agent started without the option, after it was on, refuses to
 start, because it could not find its keys. The keys stay where they are: turn the option on again.
 Keep `CERTPING_AGENT_KEY_STORE_KEY` as safe as `CERTPING_LOCAL_SECRET_KEY`: without it the keys cannot be
-read. Do not go back to a release without this option; restore a backup from before the change
-instead.
+read. Do not go back to a release without this option. The only way back is a backup from before the
+change, restored [into emptied key stores](operations.md#go-back-to-a-backup-from-before-separate-agent-keys);
+everything issued since then is lost.
 
 What it does not protect against:
 

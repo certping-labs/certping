@@ -193,8 +193,9 @@ downloads, image references and corresponding source bundles.
 - **PQC readiness is a planning tool.** It classifies the certificates you have and checks the TLS
   of your managed domains and the hosts you add (TLS versions, the X25519MLKEM768 and SecP ML-KEM
   hybrid key exchanges, the certificate chain); it does not issue post-quantum certificates.
-- **The bundled agent shares storage with the server,** so the server host can read the keys it
-  holds. Run a separate agent to keep keys away from the server
+- **By default the bundled agent shares storage with the server,** so the server can read the keys it
+  holds. [Give it a key store of its own](docs/architecture.md#keep-the-bundled-agents-keys-away-from-the-server)
+  to keep the server process out, or run a separate agent to keep keys off the server host
   ([key custody](docs/architecture.md#key-custody-and-trust)).
 
 More in [SECURITY.md](SECURITY.md#known-limitations).

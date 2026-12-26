@@ -12,9 +12,11 @@ Every install kit runs one bundled agent next to the server. This page is about 
 
 Run another agent when a target is out of the bundled agent's reach: a cluster, a VPC, a data
 center or a customer site behind a firewall. Run one also when private keys must stay in another
-network, because the agent there keeps them in that network's own secret manager. The bundled
-agent shares its key store with the server, so the server host can read its keys; a separate agent
-with a cloud secret manager does not ([Key custody and trust](architecture.md#key-custody-and-trust)).
+network, because the agent there keeps them in that network's own secret manager. By default
+the bundled agent shares its key store with the server, so the server can read its keys. It can have
+[a key store of its own](architecture.md#keep-the-bundled-agents-keys-away-from-the-server), which the
+server process cannot read but the host still can. A separate agent with a cloud secret manager keeps
+its keys off the server host ([Key custody and trust](architecture.md#key-custody-and-trust)).
 
 Throughput is a weaker reason. One agent handles 8 jobs at a time by default, and in the lab load
 test that was enough to issue or renew 1,000 certificates in 3 to 4 minutes on one all-in-one
