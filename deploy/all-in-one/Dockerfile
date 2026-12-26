@@ -57,15 +57,18 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*; \
     ln -s /usr/lib/postgresql/18 /usr/lib/postgresql/current; \
     # One account per service, so none can read another's environment file or data. The server
-    # and the bundled agent share one, as they share the encrypted secrets directory. postgres
-    # and valkey keep the accounts their packages create.
-    for svc in certping:185 certping-notifier:186 certping-web:187 certping-caddy:188; do \
+    # and the bundled agent share one, as they share the encrypted secrets directory; with
+    # CERTPING_SEPARATE_AGENT_KEYS=true the agent runs as certping-agent, whose membership of the
+    # certping group opens only that directory. postgres and valkey keep the accounts their
+    # packages create.
+    for svc in certping:185 certping-notifier:186 certping-web:187 certping-caddy:188 certping-agent:189; do \
         name="${svc%%:*}"; id="${svc##*:}"; \
         groupadd --system --gid "$id" "$name"; \
         useradd --system --uid "$id" --gid "$id" --home /nonexistent --no-create-home \
             --shell /usr/sbin/nologin "$name"; \
     done; \
     usermod --home /var/lib/certping certping; \
+    usermod --append --groups certping certping-agent; \
     mkdir -p /opt/certping /var/lib/certping /var/log/certping; \
     chown certping:certping /var/lib/certping /var/log/certping
 

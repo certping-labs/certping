@@ -92,7 +92,7 @@ chosen with `AGENT_SECRET_STORE_PROVIDER`:
 | Azure Key Vault | `AZURE_KV` | `CLIENT_KV_URI` | `AZURE_KV_AUTH_MODE`: `WORKLOAD_IDENTITY`, `CLIENT_SECRET`, `CLIENT_CERTIFICATE`, `DEFAULT` (the Azure SDK's default chain) |
 | AWS Secrets Manager | `AWS_SECRETS_MANAGER` | `AWS_REGION` | `AWS_SM_AUTH_MODE`: `DEFAULT` (the AWS SDK's default chain), `WEB_IDENTITY_TOKEN`, `INSTANCE_PROFILE`, `PROFILE`, `STATIC` |
 | Google Secret Manager | `GCP_SECRET_MANAGER` | `GCP_PROJECT_ID` | `GCP_SM_AUTH_MODE`: `ADC` (application default credentials), `WORKLOAD_IDENTITY_FEDERATION`, `SA_JSON` |
-| Local files | `LOCAL` | `CERTPING_LOCAL_SECRET_DIR`, `CERTPING_LOCAL_SECRET_KEY` | For the bundled agent, which shares the directory and key with the server. The `certping-agent` chart refuses it. |
+| Local files | `LOCAL` | `CERTPING_LOCAL_SECRET_DIR`, `CERTPING_LOCAL_SECRET_KEY` | For the bundled agent, which shares the directory and key with the server unless you [keep its keys separate](architecture.md#keep-the-bundled-agents-keys-away-from-the-server). The `certping-agent` chart refuses it. |
 
 The agent creates, reads, updates and deletes secrets in the store, so its identity needs read
 and write access to secrets there: for example Key Vault Secrets Officer on the vault, or

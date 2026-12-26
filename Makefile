@@ -87,6 +87,7 @@ helm-lint: ## Lint the Helm charts
 	helm lint deploy/charts/certping-agent --set serverUrl=https://certping.example.com
 	helm template certping deploy/charts/certping --set url=https://certping.example.com >/dev/null
 	helm template certping-agent deploy/charts/certping-agent --set serverUrl=https://certping.example.com >/dev/null
+	python3 .github/scripts/agent-key-separation.py
 
 # ── Git hooks ────────────────────────────────────────────────────────────────
 

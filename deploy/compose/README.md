@@ -33,9 +33,9 @@ of the network split, the notifier's HTTP API (except `/actuator/health`) and th
 port require `CERTPING_INTERNAL_TOKEN`, which `setup.sh` generates in `.env`. Details are in
 [docs/architecture.md](../../docs/architecture.md#compose-networks).
 
-The server and the bundled agent share the `agent-secrets` volume and `CERTPING_LOCAL_SECRET_KEY`,
-so the server can read the private keys the bundled agent holds. See
-[docs/architecture.md#key-custody-and-trust](../../docs/architecture.md#key-custody-and-trust) for the layout that avoids this.
+By default the server and the bundled agent share the `agent-secrets` volume and
+`CERTPING_LOCAL_SECRET_KEY`, so the server can read the private keys the bundled agent holds.
+[Keep keys away from the server](#keep-keys-away-from-the-server) changes that.
 
 ## Install a release
 
@@ -118,10 +118,32 @@ connection. Private keys stay in that network's secret manager (`AZURE_KV`, `AWS
 `GCP_SECRET_MANAGER`). The `LOCAL` store is only for the bundled agent, which shares a volume with
 the server.
 
+## Keep keys away from the server
+
+Set this in `.env` to keep the bundled agent's private keys in the `agent-keys` volume, encrypted
+with `CERTPING_AGENT_KEY_STORE_KEY`. The server container gets neither:
+
+```
+CERTPING_SEPARATE_AGENT_KEYS='true'
+```
+
+`setup.sh` generated the key. For an `.env` from an older `setup.sh`, run `./setup.sh --upgrade`
+first; it adds both settings. Then:
+
+```bash
+docker compose up -d
+./smoke-test.sh     # also checks that the server cannot reach the keys
+```
+
+Read [what changes](../../docs/architecture.md#keep-the-bundled-agents-keys-away-from-the-server)
+first. In short: certificates can no longer be downloaded from CertPing, keys you already have are
+moved at the agent's next start, it cannot be turned off again, and it does not protect against
+someone who controls the host or the server. Back up `.env` and the volumes before you turn it on.
+
 ## Operations
 
-Back up the `postgres-data` and `agent-secrets` volumes and the `.env` file. The keys in `.env`
-decrypt the secrets volume and the password hashes. Without them a backup cannot be restored, and
+Back up the `postgres-data`, `agent-secrets` and `agent-keys` volumes and the `.env` file. The keys in `.env`
+decrypt the secrets volumes and the password hashes. Without them a backup cannot be restored, and
 with them it holds every secret, so store it encrypted. The backup and restore commands are in
 [docs/operations.md](../../docs/operations.md#back-up-and-restore-the-compose-kit).
 
@@ -156,6 +178,7 @@ The logs are in `docker compose logs -f server agent`. To revoke an agent, open 
 | `CERTPING_URL` | from setup.sh | Public URL that people and remote agents use. |
 | `CERTPING_HTTP_PORT`, `CERTPING_HTTPS_PORT` | `80`, `443` | Host ports Caddy publishes. On a laptop where 80 is taken, set `CERTPING_HTTP_PORT='8088'` and `CERTPING_URL='http://localhost:8088'`. |
 | `CERTPING_BOOTSTRAP_AGENT_ORG` | empty | Organization slug the bundled agent belongs to; empty means the first one. |
+| `CERTPING_SEPARATE_AGENT_KEYS` | `false` | `true` keeps the bundled agent's private keys where the server cannot read them ([above](#keep-keys-away-from-the-server)). |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `EMAIL_FROM` | empty | SMTP for notifications. |
 | `MAIL_STARTTLS`, `MAIL_SMTP_AUTH` | `true` | Set both to `false` for a relay without TLS or sign-in. |
 | `ACME_DIRECTORY_URL`, `ACME_ACCOUNT_EMAIL` | Let's Encrypt production, empty | The bundled agent's ACME CA and account contact. |

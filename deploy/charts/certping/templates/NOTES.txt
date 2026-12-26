@@ -16,6 +16,11 @@ organization, and use Add agent on its Agents card. Then install the certping-ag
 run the docker command shown) with that token.
 
 Back up the database and the "{{ .Values.existingSecret }}" Secret: its keys decrypt stored secrets.
+{{- if and .Values.bundledAgent.enabled .Values.bundledAgent.separateKeyStore.enabled }}
+Also back up the "{{ .Values.bundledAgent.separateKeyStore.existingSecret }}" Secret and the {{ include "certping.fullname" . }}-agent-keys
+volume: they hold the bundled agent's private keys, which the server cannot read. This cannot be
+turned off again.
+{{- end }}
 {{- if .Values.redis.enabled }}
 
 The bundled Valkey (Redis compatible) requires the REDIS_PASSWORD key of that Secret. A Secret
