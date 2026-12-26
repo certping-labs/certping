@@ -42,6 +42,7 @@ import static com.certmanagement.service.scheduler.JobTier.PLATFORM_OBLIGATION;
  *   <tr><td>trigger-iot-fleet-health-check</td><td>FEATURE_WORK</td><td>-</td><td>IOT_DEVICE_MANAGEMENT</td></tr>
  *   <tr><td>endpoint-tls-daily-recheck</td><td>FEATURE_WORK</td><td>-</td><td>PQC_READINESS</td></tr>
  *   <tr><td>crypto-policy-evaluation</td><td>FEATURE_WORK</td><td>-</td><td>PQC_READINESS</td></tr>
+ *   <tr><td>deployment-verification</td><td>FEATURE_WORK</td><td>-</td><td>CERTIFICATE_DEPLOYMENT</td></tr>
  *   <tr><td>expiry-cleanup</td><td>PLATFORM_OBLIGATION</td><td>EXPIRED_CERT_SOFT_DELETE</td><td>-</td></tr>
  *   <tr><td>soft-delete-purge</td><td>PLATFORM_OBLIGATION</td><td>SOFT_DELETE_PURGE</td><td>-</td></tr>
  *   <tr><td>queue-alert</td><td>PLATFORM_OBLIGATION</td><td>QUEUE_DEPTH_ALERTS</td><td>-</td></tr>
@@ -96,6 +97,8 @@ public enum JobPolicy {
             null, Set.of(FeatureFlags.PQC_READINESS)),
     CRYPTO_POLICY_EVALUATION("crypto-policy-evaluation", FEATURE_WORK,
             null, Set.of(FeatureFlags.PQC_READINESS)),
+    DEPLOYMENT_VERIFICATION("deployment-verification", FEATURE_WORK,
+            null, Set.of(FeatureFlags.CERTIFICATE_DEPLOYMENT)),
 
     EXPIRY_CLEANUP("expiry-cleanup", PLATFORM_OBLIGATION, FeatureFlags.EXPIRED_CERT_SOFT_DELETE, Set.of()),
     SOFT_DELETE_PURGE("soft-delete-purge", PLATFORM_OBLIGATION, FeatureFlags.SOFT_DELETE_PURGE, Set.of()),

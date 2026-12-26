@@ -24,13 +24,21 @@ public class EndpointTlsProbeCommand {
 
     private String organizationId;
     private String orgType;
-    /** {@code etp_} + 24 hex. */
+    /** {@code etp_} or {@code dvp_} (a deployment check) + 24 hex. */
     private String requestId;
     private String correlationId;
     /** ISO-8601 UTC. */
     private String requestedAt;
+    /** True asks only for the certificate served; an agent that does not know it runs the full probe. */
+    private Boolean certificateOnly;
     private List<Probe> probes;
 
-    public record Probe(String endpointXref, String host, int port) {
+    /** @param serverName the name to ask for (SNI) when it is not the host; read only with {@code certificateOnly} */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Probe(String endpointXref, String host, int port, String serverName) {
+
+        public Probe(String endpointXref, String host, int port) {
+            this(endpointXref, host, port, null);
+        }
     }
 }

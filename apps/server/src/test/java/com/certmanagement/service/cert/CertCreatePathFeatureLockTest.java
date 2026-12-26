@@ -124,7 +124,7 @@ class CertCreatePathFeatureLockTest {
         return new CertPersistenceService(certificates, mock(CertificateEventRepository.class), schedules,
                 mock(DeploymentRepository.class), credConfigs, mock(CertManualIssuanceStateRepository.class),
                 JsonMapper.builderWithJackson2Defaults().build(), mock(OrgTypeResolver.class),
-                mock(ApplicationEventPublisher.class), featureLocks, org.mockito.Mockito.mock(com.certmanagement.service.audit.CertificateAuditRecorder.class));
+                mock(ApplicationEventPublisher.class), featureLocks, org.mockito.Mockito.mock(com.certmanagement.service.deployment.CertDeploymentConfigService.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.CertificateAuditRecorder.class));
     }
 
     private CertConversionService conversion() {

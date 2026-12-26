@@ -23,6 +23,7 @@ import {
   useSearchParams,
 } from "next/navigation";
 
+import { DeploymentVerificationBadge } from "@/components/cert-manager/deployment-verification-badge";
 import { DeployNewCertDialog } from "@/components/cert-manager/deploy-new-cert-dialog";
 import { CertificateInventoryProgress } from "@/components/cert-manager/certificate-inventory-progress";
 import { CredentialReferenceTrigger } from "@/components/cert-manager/credential-reference-trigger";
@@ -232,6 +233,16 @@ export default function UserDomainCertificateDeploymentsPage() {
               {formatDeploymentStatusLabel(row.original.status)}
             </Badge>
           </div>
+        ),
+      },
+      {
+        id: "verification",
+        header: "Endpoint check",
+        size: 240,
+        cell: ({ row }) => (
+          <DeploymentVerificationBadge
+            status={row.original.verification?.status}
+          />
         ),
       },
       {

@@ -294,6 +294,8 @@ public class CertIssuanceService {
                         entry.getConfig().getUseDefault(),
                         entry.getConfig().getNsSecretMap(),
                         domain + ":" + credXref);
+                certDeploymentConfigService.saveVerification(
+                        organizationId, userDomainCertId, deployCred, entry.getVerification());
                 continue;
             }
 
@@ -305,6 +307,8 @@ public class CertIssuanceService {
                         deployCred,
                         entry.getTargets());
             }
+            certDeploymentConfigService.saveVerification(
+                    organizationId, userDomainCertId, deployCred, entry.getVerification());
         }
     }
 
@@ -416,7 +420,12 @@ public class CertIssuanceService {
         CredentialReferenceEntity deployCred =
                 resolveActiveCredential(organizationId, request.getDeploymentCredentialXref());
         validateDeployCredential(deployCred, request);
+        if (request.getVerification() != null) {
+            request.getVerification().normalized(); // refused before anything is saved
+        }
         String configJsonOverride = resolveManualDeploymentConfig(organizationId, cert, deployCred, request);
+        certDeploymentConfigService.saveVerification(
+                organizationId, cert.getUserDomainCertId(), deployCred, request.getVerification());
 
         String requestId     = MdcIds.requestId();
         String correlationId = MdcIds.correlationId();  // from frontend via MDC; null on scheduler

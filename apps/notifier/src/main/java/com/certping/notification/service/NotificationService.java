@@ -357,6 +357,9 @@ public class NotificationService {
         if (RenewedNotDeployedEmail.handles(event.getNotificationAction())) {
             return RenewedNotDeployedEmail.subject(event);
         }
+        if (DeploymentNotServedEmail.handles(event.getNotificationAction())) {
+            return DeploymentNotServedEmail.subject(event);
+        }
         if (CertPingDnsKeyExpiringEmail.handles(event.getNotificationAction())) {
             return CertPingDnsKeyExpiringEmail.subject(event);
         }
@@ -439,6 +442,9 @@ public class NotificationService {
         }
         if (RenewedNotDeployedEmail.handles(event.getNotificationAction())) {
             RenewedNotDeployedEmail.prepareModel(event, model);
+        }
+        if (DeploymentNotServedEmail.handles(event.getNotificationAction())) {
+            DeploymentNotServedEmail.prepareModel(event, model);
         }
         if (CertPingDnsKeyExpiringEmail.handles(event.getNotificationAction())) {
             CertPingDnsKeyExpiringEmail.prepareModel(event, model);

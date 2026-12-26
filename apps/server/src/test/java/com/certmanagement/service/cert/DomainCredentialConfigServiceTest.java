@@ -273,6 +273,28 @@ class DomainCredentialConfigServiceTest {
             .hasMessageContaining("Use the legacy 'config' field");
         }
 
+        @Test
+        void addDeploymentTarget_alreadyPresent_takesAVerificationWithoutTargets() {
+        stubUdcLookup();
+        DomainCredentialConfigEntity config = buildConfig();
+        when(configRepository.findByUserDomainCertId(UDC_ID)).thenReturn(Optional.of(config));
+        when(configRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        CredentialReferenceEntity credential = buildCredential("DEPLOYMENT", "AZURE_AFD");
+        when(credentialService.getByXref(ORGANIZATION_ID, DEPLOY_XREF)).thenReturn(credential);
+        AddDeploymentTargetRequest request = addTargetRequest(DEPLOY_XREF);
+        request.setVerification(new com.certmanagement.dto.credconfig.DeploymentVerificationConfig(List.of(), null));
+
+        assertThatThrownBy(() -> service.addDeploymentTarget(ORGANIZATION_ID, DOMAIN, request))
+            .isInstanceOf(BadRequestException.class)
+            .hasMessageContaining("requires a 'targets' object");
+
+        config.setDeploymentTargets(new ArrayList<>(List.of(DEPLOY_XREF)));
+        service.addDeploymentTarget(ORGANIZATION_ID, DOMAIN, request);
+
+        verify(certDeploymentConfigService)
+            .saveVerification(ORGANIZATION_ID, UDC_ID, credential, request.getVerification());
+        }
+
         // ================================================================== //
         //  editDeploymentTarget()
         // ================================================================== //
@@ -311,6 +333,25 @@ class DomainCredentialConfigServiceTest {
         assertThatThrownBy(() -> service.editDeploymentTarget(ORGANIZATION_ID, DOMAIN, DEPLOY_XREF, request))
             .isInstanceOf(BadRequestException.class)
             .hasMessageContaining("useDefault is invalid for edit");
+        }
+
+        @Test
+        void editDeploymentTarget_verificationMayBeSentOnItsOwn() {
+        stubUdcLookup();
+        DomainCredentialConfigEntity config = buildConfig();
+        config.setDeploymentTargets(new ArrayList<>(List.of(DEPLOY_XREF)));
+        when(configRepository.findByUserDomainCertId(UDC_ID)).thenReturn(Optional.of(config));
+        var credential = buildCredential("DEPLOYMENT", "KUBERNETES_SECRETS");
+        when(credentialService.getByXref(ORGANIZATION_ID, DEPLOY_XREF)).thenReturn(credential);
+        var verification = new com.certmanagement.dto.credconfig.DeploymentVerificationConfig(List.of(), null);
+        EditDeploymentTargetRequest request = new EditDeploymentTargetRequest();
+        request.setVerification(verification);
+
+        service.editDeploymentTarget(ORGANIZATION_ID, DOMAIN, DEPLOY_XREF, request);
+
+        org.mockito.Mockito.verify(certDeploymentConfigService)
+                .saveVerification(ORGANIZATION_ID, config.getUserDomainCertId(), credential, verification);
+        org.mockito.Mockito.verifyNoMoreInteractions(certDeploymentConfigService);
         }
 
         @Test

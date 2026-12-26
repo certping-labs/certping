@@ -84,6 +84,25 @@ class EndpointTlsProbeProcessorTest {
     }
 
     @Test
+    void aCertificateOnlyJobAsksForTheNamedServerAndSkipsTheOtherChecks() {
+        when(prober.budgets()).thenReturn(EndpointTlsProber.Budgets.DEFAULT);
+        when(prober.probeCertificate("ept_0", "host0.corp", 8443, "app.corp")).thenReturn(
+                EndpointTlsProbeResult.builder().endpointXref("ept_0").host("host0.corp").port(8443)
+                        .serverName("app.corp").outcome(EndpointTlsProbeResult.Outcome.UNREACHABLE).build());
+        EndpointTlsProbeMessage message = job(1);
+        message.setCertificateOnly(true);
+        message.getProbes().getFirst().setServerName("app.corp");
+
+        new EndpointTlsProbeProcessor(sender, prober).process(message, context);
+
+        ArgumentCaptor<EndpointTlsProbeResponse> sent = ArgumentCaptor.forClass(EndpointTlsProbeResponse.class);
+        verify(sender).sendEndpointTlsProbeResponse(sent.capture());
+        assertThat(sent.getValue().getResults()).singleElement()
+                .extracting(EndpointTlsProbeResult::getServerName).isEqualTo("app.corp");
+        verify(prober, never()).probe(anyString(), anyString(), anyInt());
+    }
+
+    @Test
     void anEmptyJobSendsAnEmptyResponse() {
         EndpointTlsProbeMessage message = job(0);
         message.setProbes(null);

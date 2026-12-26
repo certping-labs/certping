@@ -32,6 +32,8 @@ public class EndpointTlsProbeResponse {
         private String endpointXref;
         private String host;
         private Integer port;
+        /** The SNI name the agent used, when the job named one; null from agents that do not know it. */
+        private String serverName;
         private String checkedAt;
         private String outcome;
         private String tlsVersion;

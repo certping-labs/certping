@@ -66,7 +66,7 @@ public class EndpointTlsProbeProcessor {
         log.info("Processing ENDPOINT_TLS_PROBE: organizationId={}, probes={}", message.getOrganizationId(), probes.size());
         long started = System.nanoTime();
 
-        List<EndpointTlsProbeResult> results = probeAll(probes);
+        List<EndpointTlsProbeResult> results = probeAll(probes, message.isCertificateOnly());
         sender.sendEndpointTlsProbeResponse(EndpointTlsProbeResponse.builder()
                 .organizationId(message.getOrganizationId())
                 .requestId(message.getRequestId())
@@ -81,7 +81,7 @@ public class EndpointTlsProbeProcessor {
                 TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
     }
 
-    private List<EndpointTlsProbeResult> probeAll(List<EndpointTlsProbeMessage.Probe> probes) {
+    private List<EndpointTlsProbeResult> probeAll(List<EndpointTlsProbeMessage.Probe> probes, boolean certificateOnly) {
         if (probes.isEmpty()) {
             return List.of();
         }
@@ -91,7 +91,9 @@ public class EndpointTlsProbeProcessor {
             List<Future<EndpointTlsProbeResult>> running = new ArrayList<>(probes.size());
             for (EndpointTlsProbeMessage.Probe probe : probes) {
                 Callable<EndpointTlsProbeResult> task =
-                        () -> prober.probe(probe.getEndpointXref(), probe.getHost(), portOf(probe));
+                        () -> certificateOnly
+                                ? prober.probeCertificate(probe.getEndpointXref(), probe.getHost(), portOf(probe), probe.getServerName())
+                                : prober.probe(probe.getEndpointXref(), probe.getHost(), portOf(probe));
                 running.add(pool.submit(MdcContextPropagator.wrap(task)));
             }
             int rounds = (probes.size() + threads - 1) / threads;

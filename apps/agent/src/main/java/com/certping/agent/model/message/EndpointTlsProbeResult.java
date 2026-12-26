@@ -3,6 +3,7 @@
 
 package com.certping.agent.model.message;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Builder;
 import lombok.Value;
 
@@ -20,6 +21,9 @@ public class EndpointTlsProbeResult {
     String endpointXref;
     String host;
     int port;
+    /** The SNI name asked for, when the job named one: tells the server this agent used it. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    String serverName;
     String checkedAt;
     Outcome outcome;
     /** {@code TLS 1.3} or {@code TLS 1.2}. */

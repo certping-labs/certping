@@ -72,6 +72,10 @@ public class SchedulerJobs {
     @Scheduled(cron = "${certping.jobs.crypto-policy-evaluation.cron:0 45 * * * *}", zone = "UTC")
     public void cryptoPolicyEvaluation() { safeRun("crypto-policy-evaluation"); }
 
+    @RegisteredJob("deployment-verification")
+    @Scheduled(cron = "${certping.jobs.deployment-verification.cron:*/15 * * * * *}", zone = "UTC")
+    public void deploymentVerification() { safeRun("deployment-verification"); }
+
     @RegisteredJob("expiry-cleanup")
     @Scheduled(cron = "${certping.jobs.expiry-cleanup.cron}", zone = "UTC")
     public void expiryCleanup() { safeRun("expiry-cleanup"); }

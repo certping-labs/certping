@@ -153,13 +153,17 @@ public class DomainCredentialConfigService {
             }
             certDeploymentConfigService.upsertGenericTargets(
                     organizationId, config.getUserDomainCertId(), cred, request.getTargets());
-        } else if (TARGETS_REQUIRED_PROVIDERS.contains(cred.getProvider())) {
+        } else if (TARGETS_REQUIRED_PROVIDERS.contains(cred.getProvider())
+                && (added || request.getVerification() == null)) {
             throw new BadRequestException(
                     cred.getProvider() + " requires a 'targets' object when adding a deployment target. "
                     + "Provide the required fields (e.g. listenerArns, domainNames, listenerNames) in the request.");
         }
+        certDeploymentConfigService.saveVerification(
+                organizationId, config.getUserDomainCertId(), cred, request.getVerification());
         // Adding a target already there with a plan replaces its plan; without one it changes nothing.
-        boolean withPlan = request.getConfig() != null || request.getTargets() != null;
+        boolean withPlan = request.getConfig() != null || request.getTargets() != null
+                || request.getVerification() != null;
         if (added) {
             credentialAudit.deploymentTargetAdded(cred, domain, withPlan);
         } else if (withPlan) {
@@ -199,7 +203,11 @@ public class DomainCredentialConfigService {
 
         boolean isK8s = "KUBERNETES_SECRETS".equals(cred.getProvider());
 
-        if (isK8s) {
+        boolean onlyVerification = request.getVerification() != null
+                && request.getConfig() == null && request.getTargets() == null;
+        if (onlyVerification) {
+            log.debug("Only the verification of the target changes: domain={}, credXref={}", domain, credXref);
+        } else if (isK8s) {
             if (request.getConfig() == null || Boolean.TRUE.equals(request.getConfig().getUseDefault())) {
                 throw new BadRequestException(
                         "Editing a KUBERNETES_SECRETS target requires config.nsSecretMap (useDefault is invalid for edit)");
@@ -217,6 +225,9 @@ public class DomainCredentialConfigService {
                     organizationId, config.getUserDomainCertId(), cred, request.getTargets());
         }
 
+        certDeploymentConfigService.saveVerification(
+                organizationId, config.getUserDomainCertId(), cred, request.getVerification());
+
         credentialAudit.deploymentTargetUpdated(cred, domain);
         log.info("Deployment target edited: domain={}, credXref={}", domain, credXref);
         return config;
@@ -233,6 +244,7 @@ public class DomainCredentialConfigService {
         if (targets.remove(credXref)) {
             config.setDeploymentTargets(targets);
             configRepository.save(config);
+            certDeploymentConfigService.targetsReplaced(config.getUserDomainCertId(), List.of(credXref), targets);
             // One lookup, only when a target was removed: the row names the credential, which may since be deleted.
             credentialAudit.deploymentTargetRemoved(organizationId, credXref,
                     credentialRepository.findByCredentialXrefAndOrganizationId(credXref, organizationId).orElse(null),

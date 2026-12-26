@@ -226,6 +226,7 @@ needs:
 | Cloud and target APIs: AWS, Azure, Google, Kubernetes API servers (often 6443), Akamai, F5 | varies | Deployment and discovery. |
 | Your secret store's endpoint | 443 | Keys and credentials. |
 | Hosts on the PQC readiness **Endpoints** tab | 443, or the port added | Endpoint TLS checks ([Endpoint TLS checks](architecture.md#endpoint-tls-checks)). A host the agent cannot reach shows as **Unreachable**. |
+| Endpoints named on a deployment target | 443, or the port set | The check after a deployment ([Check the endpoint](integrations.md#check-the-endpoint-after-a-deployment)). |
 
 `HTTPS_PROXY` (or `https_proxy`) is honoured for the connection to the CertPing server. Calls to
 CAs, DNS providers and cloud APIs do not read that variable. Proxy support for those depends on

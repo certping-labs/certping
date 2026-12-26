@@ -3,6 +3,7 @@
 
 package com.certmanagement.service.deployment;
 
+import com.certmanagement.dto.credconfig.DeploymentVerificationConfig;
 import com.certmanagement.entity.CertDeploymentConfigEntity;
 import com.certmanagement.entity.CredentialReferenceEntity;
 import com.certmanagement.exception.BadRequestException;
@@ -405,5 +406,38 @@ class CertDeploymentConfigServiceTest {
         } catch (Exception e) {
             throw new IllegalStateException("Invalid test JSON", e);
         }
+    }
+
+    @Test
+    void saveVerification_keepsTheConfigAndEmptyEndpointsTurnItOff() {
+        CredentialReferenceEntity credential = CredentialReferenceEntity.builder()
+                .id(DEPLOYMENT_CREDENTIAL_ID).credentialXref("cred-1").provider("KUBERNETES_SECRETS").build();
+        CertDeploymentConfigEntity stored = CertDeploymentConfigEntity.builder().configJson("{\"nsMaps\":[]}").build();
+        when(repository.findByOrganizationIdAndUserDomainCertIdAndDeploymentCredentialIdAndIsDeletedFalse(
+                ORG_ID, UDC_ID, DEPLOYMENT_CREDENTIAL_ID)).thenReturn(Optional.of(stored));
+
+        service.saveVerification(ORG_ID, UDC_ID, credential, new DeploymentVerificationConfig(
+                java.util.List.of(new DeploymentVerificationConfig.Endpoint("www.example.com", null, null)), 5));
+        assertThat(stored.getVerificationJson())
+                .isEqualTo("{\"endpoints\":[{\"host\":\"www.example.com\",\"port\":443}],\"retryMinutes\":5}");
+        service.saveVerification(ORG_ID, UDC_ID, credential, null);
+        assertThat(stored.getVerificationJson()).isNotNull();
+        service.saveVerification(ORG_ID, UDC_ID, credential, new DeploymentVerificationConfig(java.util.List.of(), null));
+
+        assertThat(stored.getVerificationJson()).isNull();
+        assertThat(stored.getConfigJson()).isEqualTo("{\"nsMaps\":[]}");
+    }
+
+    @Test
+    void saveVerification_needsTheKubernetesSecretsFirst() {
+        CredentialReferenceEntity credential = CredentialReferenceEntity.builder()
+                .id(DEPLOYMENT_CREDENTIAL_ID).credentialXref("cred-1").provider("KUBERNETES_SECRETS").build();
+        when(repository.findByOrganizationIdAndUserDomainCertIdAndDeploymentCredentialIdAndIsDeletedFalse(
+                ORG_ID, UDC_ID, DEPLOYMENT_CREDENTIAL_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.saveVerification(ORG_ID, UDC_ID, credential, new DeploymentVerificationConfig(
+                java.util.List.of(new DeploymentVerificationConfig.Endpoint("www.example.com", null, null)), 5)))
+                .isInstanceOf(BadRequestException.class);
+        verify(repository, never()).save(any(CertDeploymentConfigEntity.class));
     }
 }

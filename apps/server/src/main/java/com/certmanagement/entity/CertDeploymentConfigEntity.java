@@ -44,6 +44,11 @@ public class CertDeploymentConfigEntity {
     @Builder.Default
     private String configJson = "{}";
 
+    /** A {@code DeploymentVerificationConfig}, or null when the check after a deployment is off. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "verification", columnDefinition = "jsonb")
+    private String verificationJson;
+
     @Column(name = "is_deleted", nullable = false)
     @Builder.Default
     private Boolean isDeleted = false;

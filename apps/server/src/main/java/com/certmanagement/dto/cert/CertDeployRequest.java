@@ -4,6 +4,7 @@
 package com.certmanagement.dto.cert;
 
 import com.certmanagement.messaging.model.TargetType;
+import com.certmanagement.dto.credconfig.DeploymentVerificationConfig;
 import tools.jackson.databind.JsonNode;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -50,4 +51,10 @@ public class CertDeployRequest {
      * Persisted as the targets side of cert_deployment_config.configJson before deploying.
      */
     private JsonNode targets;
+
+    /**
+     * The endpoints to check after each deployment to this target. Omitted leaves the setting as it is; an empty
+     * {@code endpoints} list turns the check off.
+     */
+    private DeploymentVerificationConfig verification;
 }

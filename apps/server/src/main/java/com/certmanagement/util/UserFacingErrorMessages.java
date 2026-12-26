@@ -223,6 +223,27 @@ public final class UserFacingErrorMessages {
             case "DEPLOY_KEY_ENCRYPTED":
                 return "The private key for this certificate is passphrase-protected, which this deployment "
                         + "target doesn't accept. Re-issue without a passphrase, then deploy again.";
+            case "VERIFY_OTHER_CERTIFICATE":
+                return "The endpoint still serves a different certificate. Check that it uses the updated target "
+                        + "and has reloaded it.";
+            case "VERIFY_UNREACHABLE":
+                return "The agent could not connect to the endpoint. Check the address, the port and the firewall "
+                        + "between them.";
+            case "VERIFY_NO_ADDRESS":
+                return "The endpoint's name did not resolve from the agent. Check the name and the agent's DNS.";
+            case "VERIFY_TLS_FAILED":
+                return "The endpoint answered, but no secure (TLS) connection could be made. Check that this port "
+                        + "serves TLS.";
+            case "VERIFY_ADDRESS_NOT_ALLOWED":
+                return "The agent does not connect to this address. Use the address clients use to reach the endpoint.";
+            case "VERIFY_AGENT_UNSUPPORTED":
+                return "The agent is too old for this check. Update it; the check runs again after the next deployment.";
+            case "VERIFY_NOT_RUN":
+                return "No agent ran the check in time. Make sure an agent is running; the check runs again after the "
+                        + "next deployment.";
+            case "VERIFY_FINGERPRINT_UNKNOWN":
+                return "This certificate's fingerprint is not recorded, so there was nothing to compare. The check "
+                        + "runs again after the next deployment.";
             case "DEPLOY_CLOUDFRONT_DEFAULT_CERT":
                 return "This CloudFront distribution uses the default CloudFront certificate. Add your domain "
                         + "as an alternate domain name on the distribution before deploying a certificate to it.";

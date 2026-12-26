@@ -101,6 +101,19 @@ public class DrainRunner {
             log.info("[DrainRunner] {} already running on this pod — skipping duplicate invocation", jobName);
             return 0;
         }
+        try {
+            if (job.nothingToDo()) {
+                log.debug("[DrainRunner] {} has nothing to do", jobName);
+                recordContinuation(jobName, StopReason.DRAINED);
+                return 0;
+            }
+            return drain(job, jobName);
+        } finally {
+            currentlyRunning.remove(jobName);
+        }
+    }
+
+    private int drain(DrainableCron job, String jobName) {
         String correlationId = "corr-cron-" + jobName + "-" + UUID.randomUUID();
         String parentMdcCorrelationId = MDC.get("correlationId");
         MDC.put("correlationId", correlationId);
@@ -139,7 +152,6 @@ public class DrainRunner {
             } catch (Exception e) {
                 log.error("[DrainRunner] cron_runs decrement failed for {}: {}", jobName, e.getMessage(), e);
             }
-            currentlyRunning.remove(jobName);
             if (parentMdcCorrelationId != null) {
                 MDC.put("correlationId", parentMdcCorrelationId);
             } else {

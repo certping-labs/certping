@@ -563,9 +563,13 @@ them. This is the part that a renewal-only tool leaves to you: CertPing treats "
 attempt and its result. The list of targets is in
 [integrations.md](integrations.md#deployment-targets).
 
-A successful deployment means the target accepted the certificate. CertPing does not yet check
-that the endpoint serves it afterwards: a pod that reads its certificate only at start keeps
-serving the old one until it restarts. Checking the served certificate is on the roadmap.
+A successful deployment means the target accepted the certificate. A pod that reads its certificate
+only at start still serves the old one until it restarts, so a target can name endpoints that an
+agent checks after each deployment
+([integrations.md](integrations.md#check-the-endpoint-after-a-deployment)). The result is a record
+of its own (`deployment_verification`) and never changes the deployment's. A server job sends the
+agent one short check at a time and schedules the next, so no agent waits for an endpoint, a
+restart loses nothing, and only the answer to the last check sent counts.
 
 ### Discovery
 
@@ -627,7 +631,7 @@ is in [The job queue](#the-job-queue).
 Expiry alerts are sent once per threshold a certificate crosses (30, 14, 7, 3 and 1 days by
 default), checked daily at 08:00 UTC. Sending one alert per threshold, rather than one a day,
 keeps a certificate that is stuck from filling an inbox. Failed issuance, renewal and deployment
-send a notice too.
+send a notice too, and so does an endpoint check that did not pass, once per deployment.
 
 Email goes to the Organization Admins through your SMTP server, sent by the notifier. Slack,
 Microsoft Teams, PagerDuty and ServiceNow are called by the server and configured under

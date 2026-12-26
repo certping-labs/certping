@@ -68,7 +68,7 @@ class CertPersistenceServiceTest {
                                 certManualIssuanceStateRepository,
                                 objectMapper,
                                 orgTypeResolver,
-                                eventPublisher, org.mockito.Mockito.mock(CertificateFeatureLocks.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.CertificateAuditRecorder.class));
+                                eventPublisher, org.mockito.Mockito.mock(CertificateFeatureLocks.class), org.mockito.Mockito.mock(com.certmanagement.service.deployment.CertDeploymentConfigService.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.CertificateAuditRecorder.class));
         }
 
     private CertificateEntity buildCert(String status) {
