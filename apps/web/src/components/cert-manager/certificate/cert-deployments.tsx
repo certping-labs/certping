@@ -169,6 +169,7 @@ export function CertDeployments({
       {
         id: "verification",
         header: "Endpoint check",
+        size: 240,
         cell: ({ row }) => (
           <DeploymentVerificationBadge
             status={row.original.verification?.status}
