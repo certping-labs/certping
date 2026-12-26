@@ -6,7 +6,7 @@
 
 Drives the same API the web app uses, and checks every result where it really lands:
 sign-in, password change, DNS and Kubernetes credentials, issuance through a real ACME DNS-01
-challenge, deployment into Kubernetes, discovery of that certificate, renewal and redeployment,
+challenge, deployment into Kubernetes, discovery of that certificate and of what TLS endpoints serve, renewal and redeployment,
 the check that an endpoint serves the new certificate, and email. Exits non-zero on the first failure. Run it through run.sh.
 """
 import base64
@@ -383,6 +383,60 @@ def served_serial(port):
     return serial_of_pem(out) if "BEGIN CERTIFICATE" in out else None
 
 
+@step("TLS endpoint discovery finds what nginx and an SMTP server with STARTTLS serve")
+def discover_endpoints(token, serial):
+    scope = {"targets": ["k3s", "mailpit"], "tlsPorts": [RELOADING_PORT], "smtpPorts": [1025], "activeScanApproved": True}
+
+    def save(expected=(200, 201), **changes):
+        return http("POST", "/api/v1/credentials/discovery", token, {
+            "provider": "TLS_ENDPOINTS", "description": "Lab endpoints", "configJson": {**scope, **changes}}, ok=expected)
+
+    save((400,), activeScanApproved=False)
+    save((400,), targets=["10.0.0.0/16"])
+    save((400,), targets=["169.254.169.254"])
+
+    xref = save()["credentialXref"]
+    http("POST", "/api/v1/discovery/trigger", token, {"targetType": "TLS_ENDPOINTS", "credentialXref": xref})
+
+    def scanned():
+        configs = http("GET", "/api/v1/discovery/trigger", token)
+        configs = configs if isinstance(configs, list) else configs.get("items", [])
+        return next((c for c in configs if c.get("credentialXref") == xref
+                     and c.get("status") not in ("READY", "STARTED", "IN_PROGRESS")), None)
+
+    scan = wait_for("the endpoint scan to finish", scanned, timeout=180)
+    # Every target is tried on every port, so the two pairs nobody listens on are reported.
+    unread = sorted(s.get("scopeId") for s in scan.get("failedScopes") or [])
+    if scan["status"] != "PARTIAL" or unread != ["k3s:1025", f"mailpit:{RELOADING_PORT}"]:
+        raise RuntimeError(f"unexpected scan result: {scan}")
+
+    rows = {r["resourceId"]: r for r in http("GET", "/api/v1/discovery/certs?size=100", token)["content"]
+            if r["targetType"] == "TLS_ENDPOINTS"}
+    nginx, smtp = f"tls://k3s:{RELOADING_PORT}", "tls://mailpit:1025"
+    if sorted(rows) != [nginx, smtp]:
+        raise RuntimeError(f"unexpected endpoints in the inventory: {sorted(rows)}")
+    if norm_serial(rows[nginx]["serialNumber"]) != serial or rows[nginx]["managed"] is not True:
+        raise RuntimeError(f"nginx serves CertPing's certificate, but the inventory says: {rows[nginx]}")
+    if rows[smtp]["domain"] != "mailpit" or rows[smtp]["managed"] is not False or not rows[smtp]["notAfter"]:
+        raise RuntimeError(f"unexpected certificate of the SMTP server: {rows[smtp]}")
+    for resource, protocol in ((nginx, "TLS"), (smtp, "SMTP_STARTTLS")):
+        served = http("GET", f"/api/v1/discovery/certs/{rows[resource]['id']}", token)["providerData"]
+        print(f"    {resource}: {served['tlsVersion']}, {served['keyExchangeGroup']}, {served['chainTrust']}", flush=True)
+        if served["protocol"] != protocol or served["tlsVersion"] != "TLS 1.3" or not served["keyExchangeGroup"] \
+                or not served["chain"]:
+            raise RuntimeError(f"unexpected endpoint details: {served}")
+
+    report = http("GET", "/api/v1/pqc-readiness/certificates?size=100", token)["content"]
+    if not any(c.get("commonName") == "mailpit" and c.get("hndlRisk") in ("LOW", "HIGH") for c in report):
+        raise RuntimeError(f"the SMTP server's certificate is not rated in the PQC report: {report}")
+    cbom = http("GET", "/api/v1/cbom", token)["components"]
+    protocols = [c["name"] for c in cbom if c["cryptoProperties"]["assetType"] == "protocol"]
+    if not {f"TLS k3s:{RELOADING_PORT}", "TLS mailpit:1025"} <= set(protocols):
+        raise RuntimeError(f"the CBOM misses an endpoint: {protocols}")
+    if not any("mailpit" in json.dumps(c) for c in cbom if c["cryptoProperties"]["assetType"] == "certificate"):
+        raise RuntimeError("the CBOM misses the SMTP server's certificate")
+
+
 def check_endpoint(token, k8s_xref, *ports, minutes=5):
     http("PUT", f"/api/v1/certs/domains/{DOMAIN}/credential-config/deployment-targets/{k8s_xref}", token, {
         "verification": {"endpoints": [{"host": "k3s", "port": p, "serverName": DOMAIN} for p in ports],
@@ -557,6 +611,7 @@ def main():
     agents_page(token)
     discover(token, k8s_xref, serial)
     serve_secret(token, k8s_xref, serial)
+    discover_endpoints(token, serial)
     renewed = renew(token, xref, serial)
     endpoint_verified(token, renewed)
     endpoint_not_switched(token, k8s_xref, serial)

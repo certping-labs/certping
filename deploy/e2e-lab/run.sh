@@ -30,6 +30,10 @@ if [[ "${1:-}" != "--keep" ]]; then
   rm -rf .work
 fi
 mkdir -p .work
+if [[ ! -f .work/mailpit.crt ]]; then
+  openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=mailpit" -addext "subjectAltName=DNS:mailpit" \
+    -keyout .work/mailpit.key -out .work/mailpit.crt 2>/dev/null
+fi
 
 echo "Starting DNS, test CA and mailbox"
 docker compose up -d dnsapi coredns pebble mailpit

@@ -62,6 +62,13 @@ services:
   mailpit:
     image: axllent/mailpit:v1.21
     ports: ["8025:8025"]
+    environment:
+      # A certificate CertPing did not issue, served after SMTP STARTTLS, for TLS endpoint discovery.
+      MP_SMTP_TLS_CERT: /lab/mailpit.crt
+      MP_SMTP_TLS_KEY: /lab/mailpit.key
+    volumes:
+      - ./.work/mailpit.crt:/lab/mailpit.crt:ro
+      - ./.work/mailpit.key:/lab/mailpit.key:ro
     networks:
       lab:
         ipv4_address: 172.30.0.25

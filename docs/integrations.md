@@ -12,7 +12,7 @@ The **Status** column in the tables below means:
 | Experimental | Behind feature flags. Its interfaces may change. |
 
 In short: ACME DNS-01 (with the CertPing DNS provider and the Pebble test CA), Kubernetes TLS
-secrets, Kubernetes discovery and email are tested end to end. Let's Encrypt with Cloudflare DNS,
+secrets, Kubernetes discovery, TLS endpoint discovery and email are tested end to end. Let's Encrypt with Cloudflare DNS,
 the AWS, Azure and GCP deployment targets, and SCEP enrollment from Intune with step-ca are tested
 live. Everything else that connects to an outside service is beta.
 
@@ -188,10 +188,10 @@ Discovery is read-only. It is started from **Certificate Discovery** in the side
 | AWS Certificate Manager, one account | ACM in the region set on the discovery configuration | The agent's AWS identity with `acm:ListCertificates`, `acm:DescribeCertificate`, `acm:GetCertificate`, `account:ListRegions` | Beta (mocks) |
 | AWS Organization | ACM in every account and region of an organization, through a hub role and a member role | CloudFormation templates in [deploy/discovery/aws](../deploy/discovery/aws/README.md) | Beta (mocks) |
 | Azure Key Vault | Certificates in one vault | Service principal or workload identity, with `tenantId` and the vault URI | Beta (mocks) |
+| TLS endpoints | The certificate each host and port serves, over TLS or after STARTTLS (SMTP, IMAP) | None: a list of hosts or ranges and ports ([TLS endpoint discovery](#tls-endpoint-discovery)) | End to end against nginx and Mailpit; IMAP with a test server only |
 
-These four are the only discovery sources. Discovery reads certificate stores; it does not
-connect to endpoints to add the certificate they serve to the inventory. The PQC readiness
-[endpoint TLS checks](architecture.md#endpoint-tls-checks) connect to hosts, but only to rate their TLS.
+These five are the only discovery sources. The first four read certificate stores. TLS endpoint
+discovery connects to the endpoints you list, and only those.
 Discovery of Azure Application Gateway, Azure Front Door, Azure tenant-wide and Google Cloud is
 not supported, and the server refuses such a request. These services are still deployment targets
 above.
@@ -954,6 +954,88 @@ The resource is installed in a version this agent does not read; the result is m
 
 The end-to-end lab ([deploy/e2e-lab](../deploy/e2e-lab/README.md)) runs discovery against k3s
 on every run.
+
+## TLS endpoint discovery
+
+Finds certificates that no store shows, by connecting to servers and recording what they serve:
+the certificate chain, its expiry, the TLS version, the cipher suite and the key exchange group.
+The certificates go into the inventory, the PQC readiness report and the CBOM.
+
+This is active scanning. The agent opens a connection to every address and port you list, which
+their owners can see, log or block. **Only scan systems you are allowed to scan.**
+
+### Set it up
+
+1. Open **Certificate Discovery** and select **Scan TLS endpoints**.
+2. List host names, IP addresses or CIDR ranges, and the ports: TLS ports start with TLS (443),
+   SMTP and IMAP ports switch to it with STARTTLS (25 or 587, and 143). Ports 465 and 993 start with
+   TLS, so they are TLS ports.
+3. Confirm that you are allowed to scan them. Without that, the server and the agent both refuse.
+
+Every target is tried on every port. To use other ports for other hosts, save another scan. Run a
+saved scan again with **Trigger scan** or from **Manage scan configs**.
+
+The API takes the same configuration as a `TLS_ENDPOINTS` discovery credential
+(`POST /api/v1/credentials/discovery`), which holds no secret:
+
+```json
+{
+  "targets": ["www.example.com", "10.0.1.0/28"],
+  "tlsPorts": [443],
+  "smtpPorts": [25],
+  "imapPorts": [143],
+  "activeScanApproved": true
+}
+```
+
+### Permissions
+
+The same as the other sources: `credential:create` to save what to scan, `certificate:deploy` to
+start a scan, `certificate:read` to see the results. A scan belongs to one organization and runs on
+its agents. Saving it and each scan are in the audit log.
+
+Because a result says whether a port answered, a member with both of the first two permissions can
+learn which ports the agent reaches. Give `credential:create` only to people who may know that.
+
+### Network
+
+The agent needs a route to every target on the ports you list, and DNS for host names. Nothing
+connects back to it. It connects directly, not through `HTTPS_PROXY`.
+
+| Limit | Value |
+| --- | --- |
+| Addresses times ports in one scan (a host name counts as one address) | 1,024, checked when you save, when a scan starts and by the agent |
+| Connections open at once | 16 |
+| New connections | One every 50 ms, 20 a second |
+| Time for one endpoint | 8 seconds in all; at most 5 for DNS and 5 for the handshake |
+| Served chain | 8 certificates, within 128 KB read from the endpoint |
+
+The agent makes one handshake per endpoint, sends the host name as SNI (none for an IP address),
+signs in to nothing and sends no mail or requests.
+
+**Addresses that are never scanned:** loopback, link-local, unspecified (`0.0.0.0/8`), multicast,
+cloud metadata addresses, the NAT64 forms of these, and the agent's own addresses. They lead back to
+the agent or to the identity its cloud gives it, not to a server of yours. The server refuses them
+in the list; the agent checks again after DNS, and connects to the very address it checked, so a
+name cannot lead it there. Private ranges such as `10.0.0.0/8` are allowed, since internal servers
+are what the scan is for.
+
+### What the results mean
+
+- Each endpoint is one row, `tls://<host>:<port>`. When it serves another certificate at the next
+  scan, that row changes.
+- A host or address you named that cannot be read makes the scan `PARTIAL`, and its row stays as it was.
+  An address inside a range that does not answer is skipped, and if it had a row, that becomes `MISSING`.
+- **Managed** needs the serial number and the SHA-256 fingerprint to match a certificate CertPing
+  issued, because a server can serve any serial number.
+- The chain is stored as served and is not trusted. **Chain trust** says how the agent's trust store
+  judged it.
+- The key exchange group is the one this handshake agreed, after offering X25519MLKEM768 first. A
+  classical group rates the certificate's harvest-now-decrypt-later risk `HIGH`
+  ([PQC readiness](architecture.md#pqc-readiness)). When a completed endpoint check covers the same
+  host and port, the check counts instead.
+
+The [end-to-end lab](../deploy/e2e-lab/README.md) scans an nginx and an SMTP server on every run.
 
 ## Machine identity (experimental)
 
