@@ -33,6 +33,9 @@ final class SeparateAgentKeys {
     /** What the server names credentials (AgentSecretWriter) and integration secrets (IntegrationService). */
     private static final Pattern SERVER_SECRET = Pattern.compile("(certping-org|integration-)\\d+-.*");
 
+    private static final String RESTORE_HINT = "empty both CERTPING_LOCAL_SECRET_DIR and CERTPING_AGENT_KEY_STORE_DIR "
+            + "before you extract it (docs/operations.md)";
+
     private SeparateAgentKeys() {
     }
 
@@ -70,7 +73,8 @@ final class SeparateAgentKeys {
             if (own.read(READY).isPresent()) {
                 if (!toMove.isEmpty()) {
                     log.warn("{} secret(s) with an agent name are in the store shared with the server, for example "
-                            + "from a restored backup. They are not used; the server can read them", toMove.size());
+                            + "from a restored backup. They are not used; the server can read them. To go back to a "
+                            + "backup from before the separate store, " + RESTORE_HINT, toMove.size());
                 }
                 return own;
             }
@@ -82,9 +86,22 @@ final class SeparateAgentKeys {
                 }
                 Files.writeString(marker, "The bundled agent keeps its private keys in its own store. "
                         + "Do not delete this file.\n");
+            } else if (toMove.isEmpty() && own.names().isEmpty()) {
+                // Not refused: a start interrupted before the first key, and a recovery without the lost keys, look the same.
+                log.error("The separate key store is empty, but this agent was set up to keep its private keys there. "
+                        + "If it held keys, its volume was lost or is not mounted: stop the agent and put back "
+                        + "CERTPING_AGENT_KEY_STORE_DIR from a backup. Certificates whose keys are missing "
+                        + "cannot be deployed until they are renewed");
             }
             for (String name : toMove) {
-                if (!own.read(name).equals(shared.read(name))) {
+                Optional<String> moved = own.read(name);
+                if (moved.isEmpty()) {
+                    throw new IllegalStateException("Secret '" + name + "' is missing from the separate key store; the "
+                            + "shared store may hold the only copy, which was left there. Put back "
+                            + "CERTPING_AGENT_KEY_STORE_DIR from the same backup. If the backup is from before the "
+                            + "separate store, " + RESTORE_HINT);
+                }
+                if (!moved.equals(shared.read(name))) {
                     throw new IllegalStateException("Secret '" + name + "' is in both the shared and the separate key "
                             + "store with different contents. Neither was deleted. Move the shared copy out of "
                             + "CERTPING_LOCAL_SECRET_DIR, then start the agent again");
