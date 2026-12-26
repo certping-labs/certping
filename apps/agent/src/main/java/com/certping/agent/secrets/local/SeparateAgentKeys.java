@@ -33,8 +33,8 @@ final class SeparateAgentKeys {
     /** What the server names credentials (AgentSecretWriter) and integration secrets (IntegrationService). */
     private static final Pattern SERVER_SECRET = Pattern.compile("(certping-org|integration-)\\d+-.*");
 
-    private static final String RESTORE_HINT = "empty both CERTPING_LOCAL_SECRET_DIR and CERTPING_AGENT_KEY_STORE_DIR "
-            + "before you extract it (docs/operations.md)";
+    private static final String RESTORE_HINT = "first back up both CERTPING_LOCAL_SECRET_DIR and CERTPING_AGENT_KEY_STORE_DIR "
+            + "as they are now, then empty both and extract it (docs/operations.md has the commands)";
 
     private SeparateAgentKeys() {
     }
@@ -76,6 +76,9 @@ final class SeparateAgentKeys {
                             + "from a restored backup. They are not used; the server can read them. To go back to a "
                             + "backup from before the separate store, " + RESTORE_HINT, toMove.size());
                 }
+                if (!Files.exists(marker)) {
+                    writeMarker(marker);
+                }
                 return own;
             }
             if (!Files.exists(marker)) {
@@ -84,8 +87,7 @@ final class SeparateAgentKeys {
                 for (String name : toMove) {
                     copy(name, shared, own);
                 }
-                Files.writeString(marker, "The bundled agent keeps its private keys in its own store. "
-                        + "Do not delete this file.\n");
+                writeMarker(marker);
             } else if (toMove.isEmpty() && own.names().isEmpty()) {
                 // Not refused: a start interrupted before the first key, and a recovery without the lost keys, look the same.
                 log.error("The separate key store is empty, but this agent was set up to keep its private keys there. "
@@ -116,6 +118,10 @@ final class SeparateAgentKeys {
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot set up the agent's separate key store", e);
         }
+    }
+
+    private static void writeMarker(Path marker) throws IOException {
+        Files.writeString(marker, "The bundled agent keeps its private keys in its own store. Do not delete this file.\n");
     }
 
     private static void copy(String name, LocalSecretFiles from, LocalSecretFiles to) throws IOException {

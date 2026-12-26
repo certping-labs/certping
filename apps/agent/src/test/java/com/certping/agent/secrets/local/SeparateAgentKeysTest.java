@@ -205,6 +205,25 @@ class SeparateAgentKeysTest {
     }
 
     @Test
+    void aMarkerLostFromTheSharedDirectoryIsWrittenBack() throws Exception {
+        String cert = separate().create("cert-1", "bundle");
+        Files.delete(sharedDir.resolve("agent-keys-are-separate"));
+
+        assertThat(separate().read(cert)).isEqualTo("bundle");
+        assertThatThrownBy(this::shared).hasMessageContaining("CERTPING_SEPARATE_AGENT_KEYS");
+    }
+
+    @Test
+    void theWarningAboutRestoredKeysSaysToBackUpBeforeEmptying(CapturedOutput output) throws Exception {
+        separate();
+        server().write("certping-cert-1", "old");
+
+        separate();
+
+        assertThat(output.toString()).containsSubsequence("are not used", "back up", "empty both");
+    }
+
+    @Test
     void anAgentStoreThatLostItsKeysStartsWithAnError(CapturedOutput output) throws Exception {
         separate().create("cert-1", "bundle");
         assertThat(output).doesNotContain("ERROR");
