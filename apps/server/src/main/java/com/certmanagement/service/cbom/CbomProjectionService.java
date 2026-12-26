@@ -364,7 +364,7 @@ public class CbomProjectionService {
             properties.setNistQuantumSecurityLevel(signature.nistCategory());
             component.setCryptoProperties(algorithm(properties, null));
             return component;
-        }), cert.signatureAlgorithmOid());
+        }), QuantumClassifier.signatureOid(cert));
     }
 
     /**

@@ -47,6 +47,7 @@ class RemediationPlannerTest {
         "HYBRID_COMPOSITE, NONE,                LOW,     PLAN_PURE_PQC,        LOW,      ,           ",
         "PQC_DRAFT,        NONE,                LOW,     MIGRATE_SIGNATURE,    LOW,      ,           ",
         "UNKNOWN,          NONE,                UNKNOWN, COLLECT_METADATA,     MEDIUM,   ,           ",
+        "UNKNOWN,          UNKNOWN_SIGNATURE,   UNKNOWN, COLLECT_METADATA,     MEDIUM,   ,           ",
     })
     void planFollowsTheStatusAndWhatTheKeyIsUsedFor(QuantumStatus status, Finding finding, HndlRisk hndl,
                                                     ActionKind kind, Priority priority, String deadline,
@@ -67,6 +68,15 @@ class RemediationPlannerTest {
         assertThat(advice).startsWith("Key-exchange fix.").contains("no endpoint check has completed")
                 .contains("Add the host on the Endpoints tab").contains("plan it as exposed")
                 .doesNotContain("stays safe");
+    }
+
+    @Test
+    void aPostQuantumKeyUnderAnUnknownSignatureIsNotToldItsDataIsMissing() {
+        String advice = planner.plan(classification(QuantumStatus.UNKNOWN, Finding.UNKNOWN_SIGNATURE),
+                assessed(HndlRisk.LOW)).advice();
+
+        assertThat(advice).startsWith("The key is post-quantum").contains("Check what the CA signs with")
+                .doesNotContain("Algorithm data not available");
     }
 
     @Test

@@ -34,6 +34,8 @@ public record Classification(QuantumStatus status, Finding finding, Integer depr
         /** The issuer signed with MD5 or SHA-1. */
         WEAK_HASH,
         /** The key is post-quantum but the issuer signed with a quantum-vulnerable algorithm. */
-        CLASSICAL_SIGNATURE
+        CLASSICAL_SIGNATURE,
+        /** The key is post-quantum but the issuer's signature is not recorded or not recognised. */
+        UNKNOWN_SIGNATURE
     }
 }

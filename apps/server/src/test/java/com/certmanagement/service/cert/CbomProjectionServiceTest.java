@@ -200,6 +200,16 @@ class CbomProjectionServiceTest {
     }
 
     @Test
+    void aSignatureNamedByItsOidKeepsThatOid() throws IOException {
+        CbomCertificateRow cert = managedRow("cert-1", "2.16.840.1.101.3.4.3.20", "RSA", 2048);
+        when(cert.getSignatureAlgorithmOid()).thenReturn(null);
+        managed = List.of(cert);
+
+        assertThat(component(parse(write()), "algorithm/signature/SLH-DSA-SHA2-128s").getCryptoProperties().getOid())
+                .isEqualTo("2.16.840.1.101.3.4.3.20");
+    }
+
+    @Test
     void rsaPssSignaturesWithDifferentDigestsAreDifferentAlgorithms() throws IOException {
         CbomCertificateRow sha256 = managedRow("cert-1", "RSASSA-PSS", "RSA", 2048);
         when(sha256.getSignatureHash()).thenReturn("SHA-256");

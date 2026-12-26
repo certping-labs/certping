@@ -52,7 +52,7 @@ public final class QuantumClassifier {
         if (keyVerdict.status() == QuantumStatus.UNKNOWN) {
             result = signature != null && signature.status() == QuantumStatus.DISALLOWED_NOW ? signature : keyVerdict;
         } else if (signature == null && !key.quantumVulnerable()) {
-            result = new Verdict(QuantumStatus.UNKNOWN, Finding.NONE, null);
+            result = new Verdict(QuantumStatus.UNKNOWN, Finding.UNKNOWN_SIGNATURE, null);
         } else if (signature == null || severity(signature.status()) <= severity(keyVerdict.status())) {
             result = keyVerdict;
         } else if (!key.quantumVulnerable() && signature.status() == deprecatedStatus()) {
@@ -88,6 +88,12 @@ public final class QuantumClassifier {
         AlgorithmInfo info = AlgorithmCatalog.byOid(cert.signatureAlgorithmOid());
         if (!info.known()) info = AlgorithmCatalog.byName(cert.signatureAlgorithm());
         return info.known() ? info : AlgorithmCatalog.byOid(cert.signatureAlgorithm());
+    }
+
+    /** The signature's stored OID, or its name when that is an OID the catalog knows. */
+    public static String signatureOid(CertificateAlgorithms cert) {
+        if (cert.signatureAlgorithmOid() != null) return cert.signatureAlgorithmOid();
+        return AlgorithmCatalog.byOid(cert.signatureAlgorithm()).known() ? cert.signatureAlgorithm() : null;
     }
 
     private Verdict keyVerdict(AlgorithmInfo key) {

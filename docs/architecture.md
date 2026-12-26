@@ -734,7 +734,7 @@ depends on the HNDL risk above:
 | `REPLACE_NOW` | `DISALLOWED_NOW` | Critical |
 | `MIGRATE_KEY_EXCHANGE` (key-exchange fix: move key establishment to ML-KEM, for example the X25519MLKEM768 TLS group) | A classical certificate whose HNDL risk is `HIGH`, or `UNKNOWN` because no endpoint check covers its hosts (treated as exposed until checked) | High |
 | `MIGRATE_SIGNATURE` (certificate signature fix: reissue with ML-DSA or SLH-DSA once your CA and clients support it) | A classical certificate whose hosts all negotiate a hybrid, an IoT device certificate, a classical issuer signature on a post-quantum key, or FN-DSA | Medium when deprecated after 2030, low for a 2035-only deadline or FN-DSA |
-| `COLLECT_METADATA` | `UNKNOWN`: no algorithm recorded | Medium |
+| `COLLECT_METADATA` | `UNKNOWN`: the key's or the signature's algorithm is not recorded or not recognised | Medium |
 | `PLAN_PURE_PQC` | `HYBRID_COMPOSITE` | Low |
 | `NONE` | `PQC_COMPLIANT` | None |
 

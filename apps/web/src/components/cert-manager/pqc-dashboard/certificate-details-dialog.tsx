@@ -24,7 +24,7 @@ const ACTION_LABELS: Record<PqcActionKind, string> = {
   MIGRATE_KEY_EXCHANGE: "Key-exchange fix",
   MIGRATE_SIGNATURE: "Certificate signature fix",
   PLAN_PURE_PQC: "Plan pure PQC",
-  COLLECT_METADATA: "Collect key metadata",
+  COLLECT_METADATA: "Identify the algorithm",
 };
 
 const PRIORITY_LABELS: Record<PqcActionPriority, string> = {
