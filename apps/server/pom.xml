@@ -58,8 +58,8 @@
 
     <properties>
         <java.version>25</java.version>
-        <!-- CVE-2026-118028; remove once Spring Boot manages 11.0.29 or later -->
-        <tomcat.version>11.0.29</tomcat.version>
+        <!-- CVE-2026-118028 and the fixes in 11.0.30; remove once Spring Boot manages 11.0.30 or later -->
+        <tomcat.version>11.0.30</tomcat.version>
         <lombok.version>1.18.48</lombok.version>
         <jjwt.version>0.13.0</jjwt.version>
         <azure-security-keyvault-secrets.version>4.13.1</azure-security-keyvault-secrets.version>

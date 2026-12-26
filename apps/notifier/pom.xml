@@ -58,8 +58,8 @@
 
     <properties>
         <java.version>25</java.version>
-        <!-- CVE-2026-118028; remove once Spring Boot manages 11.0.29 or later -->
-        <tomcat.version>11.0.29</tomcat.version>
+        <!-- CVE-2026-118028 and the fixes in 11.0.30; remove once Spring Boot manages 11.0.30 or later -->
+        <tomcat.version>11.0.30</tomcat.version>
         <azure.core.version>1.61.0</azure.core.version>
         <azure.communication.email.version>1.2.1</azure.communication.email.version>
         <lombok.version>1.18.48</lombok.version>
