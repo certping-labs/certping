@@ -118,7 +118,12 @@ docker exec certping gosu postgres pg_dump -Fc -d certping > certping.dump
 docker exec certping tar czf - -C /var/lib/certping config.env secrets > certping-secrets.tgz
 ```
 
-With `CERTPING_SEPARATE_AGENT_KEYS=true`, write `config.env secrets agent-keys` in the last command.
+With `CERTPING_SEPARATE_AGENT_KEYS=true`, use this as the last command, so that the agent's keys are in the
+archive:
+
+```sh
+docker exec certping tar czf - -C /var/lib/certping config.env secrets agent-keys > certping-secrets.tgz
+```
 
 ### Restore a database dump into the all-in-one
 
@@ -153,7 +158,8 @@ With separate agent keys, restore `agent-keys` too. If the backup is from before
 follow [these steps](#go-back-to-a-backup-from-before-separate-agent-keys) instead.
 
 ```sh
-docker exec -i certping tar xzf - -C /var/lib/certping agent-keys < certping-secrets.tgz
+tar tzf certping-secrets.tgz agent-keys > /dev/null &&
+  docker exec -i certping tar xzf - -C /var/lib/certping agent-keys < certping-secrets.tgz
 docker exec certping chown -R certping-agent:certping-agent /var/lib/certping/agent-keys
 ```
 
@@ -185,7 +191,8 @@ GRANT USAGE ON SCHEMA public TO PUBLIC;
 SQL
 docker compose exec -T postgres pg_restore -U certping -d certping < certping.dump
 docker run --rm -i -v certping_agent-secrets:/data busybox tar xzf - -C /data < agent-secrets.tgz
-docker run --rm -i -v certping_agent-keys:/data busybox tar xzf - -C /data < agent-keys.tgz
+tar tzf agent-keys.tgz > /dev/null &&
+  docker run --rm -i -v certping_agent-keys:/data busybox tar xzf - -C /data < agent-keys.tgz
 docker compose start server notifier agent
 ```
 
@@ -197,12 +204,43 @@ full offline backup instead, run `docker compose stop` and archive the `certping
 
 A backup from before you set `CERTPING_SEPARATE_AGENT_KEYS=true` holds the agent's keys in `secrets`. Extracted
 over the current files it does not work: the agent finds that its keys were moved, and does not use the
-restored ones. Empty both key stores first. Certificates issued or renewed since that backup are lost, so
-first back up the current state under other file names, and check that `tar tzf` lists the old archive.
+restored ones. Both key stores have to be emptied first, so **every certificate issued or renewed since that
+backup loses its key**. CertPing is down until the last step.
 
-All-in-one, with `certping.dump` and `certping-secrets.tgz` from the old backup:
+For each kit there are two blocks. The first stops CertPing and backs up its current state, `agent-keys`
+included, into a new directory `before-going-back`. The second checks all the archives, empties both key
+stores and restores the old backup. Paste each block as a whole: the parentheses make it stop at the first
+command that fails, and your shell stays open.
+
+- If the first block stops, delete `before-going-back` and run that block again.
+- If the second block stops before `Restored`, fix the cause and run it again from its first command.
+- Once CertPing is back in use, do not run the second block again: it deletes the keys issued since.
+
+#### All-in-one
+
+Run both in the directory with `certping.dump` and `certping-secrets.tgz` from the old backup:
 
 ```sh
+(
+set -e
+umask 077
+mkdir before-going-back
+docker exec certping supervisorctl stop server agent notifier
+docker exec certping gosu postgres pg_dump -Fc -d certping > before-going-back/certping.dump
+docker exec certping tar czf - -C /var/lib/certping config.env secrets agent-keys > before-going-back/certping-secrets.tgz
+echo "Backed up"
+)
+```
+
+```sh
+(
+set -e
+tar tzf before-going-back/certping-secrets.tgz secrets agent-keys > /dev/null
+docker exec -i certping pg_restore -f /dev/null < before-going-back/certping.dump
+tar tzf certping-secrets.tgz secrets > /dev/null
+test "$(tar tzf certping-secrets.tgz | grep -c agent-keys-are-separate)" = 0 ||
+  { echo "This archive is from after the switch and does not hold the agent keys"; false; }
+docker exec -i certping pg_restore -f /dev/null < certping.dump
 docker exec certping supervisorctl stop server agent notifier
 docker exec certping find /var/lib/certping/secrets /var/lib/certping/agent-keys -mindepth 1 -delete
 docker exec -i certping tar xzf - -C /var/lib/certping secrets < certping-secrets.tgz
@@ -215,14 +253,45 @@ SQL
 docker exec -i certping gosu postgres pg_restore -d certping < certping.dump
 docker stop certping
 docker rm certping
+echo "Restored"
+)
 ```
 
-Do not start the programs in the old container: its agent would move the restored keys again. Start a new
-container on the same volume with your usual `docker run` options, without `CERTPING_SEPARATE_AGENT_KEYS`.
+Then start a new container on the same volume with your usual `docker run` options, without
+`CERTPING_SEPARATE_AGENT_KEYS`. Do not start the programs in the old container: its agent would move the
+restored keys again.
 
-Compose, with `certping.dump` and `agent-secrets.tgz` from the old backup:
+#### Compose
+
+Run both in the root of the repository, with `certping.dump` and `agent-secrets.tgz` from the old backup in
+`deploy/compose`:
 
 ```sh
+(
+set -e
+umask 077
+cd deploy/compose
+mkdir before-going-back
+docker compose stop server notifier agent
+docker compose exec -T postgres pg_dump -U certping -Fc certping > before-going-back/certping.dump
+docker run --rm -v certping_agent-secrets:/data busybox tar czf - -C /data . > before-going-back/agent-secrets.tgz
+docker run --rm -v certping_agent-keys:/data busybox tar czf - -C /data . > before-going-back/agent-keys.tgz
+cp .env before-going-back/env.backup
+echo "Backed up"
+)
+```
+
+```sh
+(
+set -e
+cd deploy/compose
+tar tzf before-going-back/agent-secrets.tgz > /dev/null
+tar tzf before-going-back/agent-keys.tgz > /dev/null
+docker compose exec -T postgres pg_restore -f /dev/null < before-going-back/certping.dump
+tar tzf agent-secrets.tgz > /dev/null
+test "$(tar tzf agent-secrets.tgz | grep -c agent-keys-are-separate)" = 0 ||
+  { echo "This archive is from after the switch and does not hold the agent keys"; false; }
+docker compose exec -T postgres pg_restore -f /dev/null < certping.dump
 docker compose stop server notifier agent
 docker run --rm -v certping_agent-secrets:/data busybox find /data -mindepth 1 -delete
 docker run --rm -v certping_agent-keys:/data busybox find /data -mindepth 1 -delete
@@ -233,12 +302,42 @@ CREATE SCHEMA public AUTHORIZATION certping;
 GRANT USAGE ON SCHEMA public TO PUBLIC;
 SQL
 docker compose exec -T postgres pg_restore -U certping -d certping < certping.dump
+echo "Restored"
+)
 ```
 
-Set `CERTPING_SEPARATE_AGENT_KEYS='false'` in `.env` before you run `docker compose up -d`.
+Then set `CERTPING_SEPARATE_AGENT_KEYS='false'` in `deploy/compose/.env` and run `docker compose up -d` there.
 
 On either kit you can also leave the option on: the agent then moves the restored keys at its next start.
-In Helm, restore the snapshot of the `-agent-secrets` volume and give the agent an empty `-agent-keys` volume.
+
+#### Helm
+
+The commands depend on your storage class and database, and this has not been tested. Keep this order, and
+do not delete a volume before the steps above it are done:
+
+1. Check that the old snapshot of the `-agent-secrets` volume is ready to use and that the old database dump
+   can be read (`pg_restore -f /dev/null certping.dump`).
+2. Scale the server deployment to 0. Then back up the current state: the database, snapshots of both the
+   `-agent-secrets` and the `-agent-keys` volume, and the `certping` and `certping-agent-keys` Secrets. Wait
+   until both snapshots are ready to use.
+3. Replace the `-agent-secrets` volume with one made from the old snapshot, and the `-agent-keys` volume with
+   an empty one. Restore the database.
+4. Run `helm upgrade` with `bundledAgent.separateKeyStore.enabled=false`, or leave it on to move the keys again.
+
+### If the agent's separate key store was lost
+
+When the agent starts with an empty key store that should hold its keys, it logs the error
+`The separate key store is empty` and starts. It logs this only once. On later starts, look for these signs:
+
+- Deployments of certificates that were issued before fail, and the agent logs `LOCAL_SECRET_NOT_FOUND`.
+- The key store holds `key-store-ready.secret` and few or no `certping-cert-*` files. To list the names:
+
+```sh
+docker exec certping ls /var/lib/certping/agent-keys                     # all-in-one
+docker compose exec agent ls /var/lib/certping/agent-keys                # Compose
+```
+
+Restore the store from a backup, or renew the certificates; a renewal makes a new key.
 
 ### Back up a Helm install
 
