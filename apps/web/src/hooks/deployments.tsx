@@ -51,24 +51,33 @@ export const DEPLOYMENTS_QUERY_KEY = ["deployments"] as const;
 export const DEPLOYMENT_SUMMARY_QUERY_KEY = ["deployment-summary"] as const;
 const CERTIFICATE_DEPLOYMENT_FEATURE_KEY = "CERTIFICATE_DEPLOYMENT";
 const DEPLOYMENT_POLL_INTERVAL = 5_000;
+// An endpoint check can stay pending for a day and is itself repeated every 30 seconds at most.
+const ENDPOINT_CHECK_POLL_INTERVAL = 30_000;
 const IN_PROGRESS_DEPLOYMENT_STATUSES = new Set([
   "PENDING",
   "IN_PROGRESS",
   "DEPLOYING",
 ]);
 
-const isDeploymentInProgress = (
-  deployment:
-    Pick<DeploymentRecord, "status" | "verification"> | null | undefined,
-): boolean =>
-  deployment?.verification?.status === "PENDING" ||
-  IN_PROGRESS_DEPLOYMENT_STATUSES.has(
-    (deployment?.status || "").trim().toUpperCase(),
-  );
-
-const hasInProgressDeployments = (
-  result: DeploymentQueryResult | undefined,
-): boolean => result?.items.some(isDeploymentInProgress) ?? false;
+/** How soon to look again at these deployments; false when none of them can still change. */
+const getDeploymentPollInterval = (
+  deployments: Array<Pick<DeploymentRecord, "status" | "verification">>,
+): number | false => {
+  if (
+    deployments.some((deployment) =>
+      IN_PROGRESS_DEPLOYMENT_STATUSES.has(
+        (deployment.status || "").trim().toUpperCase(),
+      ),
+    )
+  ) {
+    return DEPLOYMENT_POLL_INTERVAL;
+  }
+  return deployments.some(
+    (deployment) => deployment.verification?.status === "PENDING",
+  )
+    ? ENDPOINT_CHECK_POLL_INTERVAL
+    : false;
+};
 
 const hasPendingDeploymentSummaries = (
   summaries: UserDomainCertificateDeploymentSummaryPage | undefined,
@@ -99,12 +108,14 @@ export function useDeployments(filters?: DeploymentQueryFilters) {
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<DeploymentQueryResult> =>
       queryDeployments(filters),
-    refetchInterval: (query) =>
-      getConditionalRefetchInterval(
+    refetchInterval: (query) => {
+      const interval = getDeploymentPollInterval(query.state.data?.items ?? []);
+      return getConditionalRefetchInterval(
         query,
-        DEPLOYMENT_POLL_INTERVAL,
-        hasInProgressDeployments,
-      ),
+        interval || DEPLOYMENT_POLL_INTERVAL,
+        () => interval !== false,
+      );
+    },
   });
 }
 
@@ -140,9 +151,9 @@ export function useAllDeployments(
       return nextPage < (lastPage.totalPages ?? 1) ? nextPage : undefined;
     },
     refetchInterval: ({ state }) =>
-      state.data?.pages.some((page) => page.items.some(isDeploymentInProgress))
-        ? DEPLOYMENT_POLL_INTERVAL
-        : false,
+      getDeploymentPollInterval(
+        state.data?.pages.flatMap((page) => page.items) ?? [],
+      ),
   });
   const {
     fetchNextPage,
@@ -333,12 +344,16 @@ export function useDeploymentByRequestId(requestId: string) {
     refetchOnMount: "always",
     queryFn: async (): Promise<DeploymentRecord | null> =>
       getDeploymentByRequestId(requestId),
-    refetchInterval: (query) =>
-      getConditionalRefetchInterval(
+    refetchInterval: (query) => {
+      const interval = getDeploymentPollInterval(
+        query.state.data ? [query.state.data] : [],
+      );
+      return getConditionalRefetchInterval(
         query,
-        DEPLOYMENT_POLL_INTERVAL,
-        isDeploymentInProgress,
-      ),
+        interval || DEPLOYMENT_POLL_INTERVAL,
+        () => interval !== false,
+      );
+    },
   });
 }
 

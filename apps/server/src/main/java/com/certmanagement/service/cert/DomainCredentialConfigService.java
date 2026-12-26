@@ -244,6 +244,7 @@ public class DomainCredentialConfigService {
         if (targets.remove(credXref)) {
             config.setDeploymentTargets(targets);
             configRepository.save(config);
+            certDeploymentConfigService.targetsReplaced(config.getUserDomainCertId(), List.of(credXref), targets);
             // One lookup, only when a target was removed: the row names the credential, which may since be deleted.
             credentialAudit.deploymentTargetRemoved(organizationId, credXref,
                     credentialRepository.findByCredentialXrefAndOrganizationId(credXref, organizationId).orElse(null),

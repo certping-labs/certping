@@ -3,6 +3,7 @@
 
 import React, { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { AxiosError, type AxiosResponse } from "axios";
 
 import { DeploymentVerificationCard } from "@/components/cert-manager/deployment-verification-card";
 import {
@@ -80,6 +81,39 @@ describe("DeploymentVerificationEditor", () => {
     expect(screen.getByLabelText("Host")).toHaveValue("10.0.0.5");
     expect(screen.getByLabelText("Keep checking for")).toHaveValue("5");
     expect(changed).not.toHaveBeenCalled();
+  });
+
+  const failedWith = (status: number) => ({
+    isLoading: false,
+    error: new AxiosError("failed", undefined, undefined, undefined, {
+      status,
+    } as AxiosResponse),
+  });
+
+  it.each([403, 500])(
+    "cannot be changed when the saved setting fails to load with %i",
+    (status) => {
+      mockSaved.mockReturnValue(failedWith(status));
+      render(<Editor certificateXref="cert-1" />);
+
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /could not be loaded/,
+      );
+      expect(
+        screen.getByLabelText("Check the endpoint after each deployment"),
+      ).toBeDisabled();
+    },
+  );
+
+  it("is off, and can be turned on, when the target has no saved config", () => {
+    mockSaved.mockReturnValue(failedWith(404));
+    render(<Editor certificateXref="cert-1" />);
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(
+      screen.getByLabelText("Check the endpoint after each deployment"),
+    );
+    expect(screen.getByLabelText("Host")).toBeInTheDocument();
   });
 });
 

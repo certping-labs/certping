@@ -127,7 +127,8 @@ of these requests:
 
 - `POST /api/v1/certs/issue`, in an entry of `deploymentTargetConfigs`
 - `POST /api/v1/certs/{certXref}/deploy`
-- `POST` or `PUT` on `/api/v1/certs/domains/{domain}/credential-config/deployment-targets`
+- `POST /api/v1/certs/domains/{domain}/credential-config/deployment-targets`
+- `PUT /api/v1/certs/domains/{domain}/credential-config/deployment-targets/{credentialXref}`
 
 ```json
 {
@@ -143,7 +144,7 @@ of these requests:
 
 | Field | Default | Limits |
 | --- | --- | --- |
-| `endpoints` | none | Up to 10. An empty list turns the check off; leaving `verification` out keeps the setting |
+| `endpoints` | none | Up to 10. An empty list turns the check off; leaving `verification` out keeps the setting. Removing the target from the certificate removes the setting |
 | `host` | required | A host name or IP address |
 | `port` | `443` | 1 to 65535. The port must speak TLS from the start; STARTTLS is not supported |
 | `serverName` | the host | The name to ask for (SNI), when it is not the host |

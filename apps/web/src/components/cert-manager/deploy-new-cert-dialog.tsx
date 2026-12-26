@@ -1523,6 +1523,7 @@ export function DeployNewCertDialog({
                   key={selectionKey}
                   saved={credentialConfigQuery.data?.verification}
                   isLoading={credentialConfigQuery.isLoading}
+                  loadError={credentialConfigQuery.error}
                   draft={verificationDrafts[selectionKey]}
                   onChange={(draft) =>
                     setVerificationDrafts((previous) => ({

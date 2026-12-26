@@ -163,6 +163,18 @@ class DeploymentVerificationPostgresTest {
     }
 
     @Test
+    void theJobHasNothingToDoUntilACheckIsDue() {
+        assertThat(cron.nothingToDo()).isTrue();
+
+        service.start(deployed(NEW), org);
+        assertThat(cron.nothingToDo()).isFalse();
+        run();
+
+        assertThat(cron.nothingToDo()).isTrue();
+        verify(agentPublisher).publishEndpointTlsProbe(any(), any());
+    }
+
+    @Test
     void anEndpointServingTheDeployedCertificateIsVerified() {
         String deployment = deployed(NEW);
         service.start(deployment, org);

@@ -26,6 +26,7 @@ import com.certmanagement.repository.CertificateEventRepository;
 import com.certmanagement.repository.DomainCredentialConfigRepository;
 import com.certmanagement.repository.UserDomainCertRepository;
 import com.certmanagement.security.GatewayRequestContext;
+import com.certmanagement.service.deployment.CertDeploymentConfigService;
 import com.certmanagement.service.IssuanceKeyTypeResolver;
 import com.certmanagement.service.OrgTypeResolver;
 import com.certmanagement.service.audit.CertificateAuditRecorder;
@@ -88,6 +89,7 @@ public class CertManualIssuanceService {
     /** Writes the request's audit row in this transaction: a publish failure rolls it back with the rest. */
     private final CertificateAuditRecorder certificateAudit;
     private final IssuanceKeyTypeResolver issuanceKeyTypeResolver;
+    private final CertDeploymentConfigService certDeploymentConfigService;
 
     // ------------------------------------------------------------------ //
     //  Step 1 — Initiate
@@ -386,6 +388,10 @@ public class CertManualIssuanceService {
         private void upsertEmptyCredentialConfig(Long userDomainCertId) {
                 domainCredConfigRepository.findByUserDomainCertId(userDomainCertId)
                                 .ifPresentOrElse(existing -> {
+                                        if (existing.getDeploymentTargets() != null) {
+                                                certDeploymentConfigService.targetsReplaced(userDomainCertId,
+                                                                existing.getDeploymentTargets(), List.of());
+                                        }
                                         existing.setDnsConfig(new LinkedHashMap<>());
                                         existing.setDeploymentTargets(new ArrayList<>());
                                         domainCredConfigRepository.save(existing);

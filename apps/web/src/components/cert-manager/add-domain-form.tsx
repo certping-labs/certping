@@ -66,6 +66,7 @@ import type { CredentialRecord } from "@/types/ssl";
 import type { DeploymentTargetConfigInput } from "@/types/cert-manager";
 import { DeploymentVerificationEditor } from "@/components/cert-manager/deployment-verification-editor";
 import {
+  toVerificationDraft,
   withVerifications,
   type VerificationDrafts,
 } from "@/lib/cert-manager/deployment-verification";
@@ -1056,7 +1057,13 @@ export function CertificateRequestForm({
           deploymentTargetConfigs,
           "deploymentCredentialXref",
           values.deploymentTargets,
-          verificationDrafts,
+          // The form cannot show a check saved by an earlier certificate, so off is sent as off.
+          Object.fromEntries(
+            values.deploymentTargets.map((xref) => [
+              xref,
+              verificationDrafts[xref] ?? toVerificationDraft(null),
+            ]),
+          ),
         );
       } catch (error) {
         form.setError("deploymentTargets", {

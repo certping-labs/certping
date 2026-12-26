@@ -3,7 +3,7 @@
 
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 import { CertificateManagementDialog } from "@/components/cert-manager/certificate-management-dialog";
 import type { CredentialRecord, SSLCertificateListItem } from "@/types/ssl";
@@ -60,7 +60,21 @@ jest.mock("@/components/cert-manager/credential-reference-select", () => ({
       ) : null}
     </div>
   ),
-  CredentialReferenceMultiSelect: () => <div data-testid="deployment-picker" />,
+  CredentialReferenceMultiSelect: ({
+    onValueChange,
+  }: {
+    onValueChange: (values: string[]) => void;
+  }) => (
+    <button type="button" onClick={() => onValueChange(["cred-kv"])}>
+      Pick a deployment target
+    </button>
+  ),
+}));
+
+const mockSavedConfig = jest.fn();
+jest.mock("@/hooks/deployments", () => ({
+  useDeploymentCredentialConfig: (...args: unknown[]) =>
+    mockSavedConfig(...args),
 }));
 
 const credential = (
@@ -103,6 +117,7 @@ describe("CertificateManagementDialog", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockFlags.mockReturnValue(true);
+    mockSavedConfig.mockReturnValue({ isLoading: false });
     mockRouteAvailable.mockReturnValue(true);
     mockCredentials.mockReturnValue([
       credential("cred-cp", "CERTPING", "example.com"),
@@ -191,5 +206,22 @@ describe("CertificateManagementDialog", () => {
         "This feature isn't available. To request access, ask your CertPing administrator.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("shows the endpoint check that is saved for a target being added", () => {
+    mockSavedConfig.mockReturnValue({
+      isLoading: false,
+      data: { verification: { endpoints: [{ host: "www.example.com" }] } },
+    });
+
+    renderDialog({ ...manualCertificate, dnsConfigXref: "cred-cf" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pick a deployment target" }),
+    );
+
+    expect(mockSavedConfig).toHaveBeenCalledWith("cert-1", "cred-kv");
+    expect(
+      screen.getByLabelText("Check the endpoint after each deployment"),
+    ).toBeChecked();
   });
 });

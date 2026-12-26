@@ -106,6 +106,7 @@ public class CertConversionService {
         List<String> targetsBefore = new ArrayList<>();
         DomainCredentialConfigEntity config = upsertCredentialConfig(cert.getUserDomainCertId(), dnsConfig,
                 deploymentTargets, targetsBefore);
+        certDeploymentConfigService.targetsReplaced(cert.getUserDomainCertId(), targetsBefore, deploymentTargets);
         certificateAudit.deploymentTargetsReplaced(organizationId, primaryDomain, targetsBefore, deploymentTargets);
 
         // Apply inline per-target configs (e.g. Azure KV certificateName, K8s nsSecretMap)

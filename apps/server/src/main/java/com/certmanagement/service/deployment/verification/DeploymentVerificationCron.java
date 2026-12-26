@@ -31,6 +31,19 @@ public class DeploymentVerificationCron implements DrainableCron {
 
     private Deque<DeploymentVerificationStore.Due> pending;
 
+    /** Most installations check nothing, and this job runs every 15 seconds. */
+    @Override
+    public boolean nothingToDo() {
+        if (pending == null) {
+            pending = new ArrayDeque<>(store.due(OffsetDateTime.now(clock)));
+        }
+        if (pending.isEmpty()) {
+            pending = null;
+            return true;
+        }
+        return false;
+    }
+
     @Override
     public boolean tryProcessOneEligible() {
         if (pending == null) {

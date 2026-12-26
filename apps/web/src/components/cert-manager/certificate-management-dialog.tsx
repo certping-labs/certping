@@ -2044,11 +2044,7 @@ export function CertificateManagementDialog({
                           )?.description || credentialXref
                         : undefined
                     }
-                    certificateXref={
-                      currentDeploymentCredentialXrefs.includes(credentialXref)
-                        ? certificate.certificateXref
-                        : undefined
-                    }
+                    certificateXref={certificate.certificateXref}
                     credentialXref={credentialXref}
                     draft={verificationDrafts[credentialXref]}
                     onChange={(draft) =>

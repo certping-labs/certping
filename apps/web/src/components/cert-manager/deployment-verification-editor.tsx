@@ -18,6 +18,7 @@ import {
   toVerificationDraft,
   type VerificationDraft,
 } from "@/lib/cert-manager/deployment-verification";
+import { isNotFoundError } from "@/lib/http-errors";
 import type { DeploymentVerificationInput } from "@/types/cert-manager";
 
 interface DeploymentVerificationEditorProps {
@@ -26,6 +27,8 @@ interface DeploymentVerificationEditorProps {
   /** The saved setting, shown until the user changes it. */
   saved?: DeploymentVerificationInput | null;
   isLoading?: boolean;
+  /** Why the saved setting could not be loaded; "not found" means that none is saved yet. */
+  loadError?: unknown;
   /** The user's changes; undefined while there are none. */
   draft: VerificationDraft | undefined;
   onChange: (draft: VerificationDraft) => void;
@@ -35,10 +38,13 @@ export function DeploymentVerificationEditor({
   targetLabel,
   saved,
   isLoading = false,
+  loadError,
   draft,
   onChange,
 }: DeploymentVerificationEditorProps) {
   const id = useId();
+  const loadFailed =
+    !draft && Boolean(loadError) && !isNotFoundError(loadError);
   const value = draft ?? toVerificationDraft(saved);
   const setEndpoint = (
     index: number,
@@ -57,7 +63,7 @@ export function DeploymentVerificationEditor({
         <Checkbox
           id={`${id}-enabled`}
           checked={value.enabled}
-          disabled={isLoading}
+          disabled={isLoading || loadFailed}
           onCheckedChange={(checked) =>
             onChange({ ...value, enabled: checked === true })
           }
@@ -71,10 +77,16 @@ export function DeploymentVerificationEditor({
             Your agent connects to the endpoint and confirms that it serves the
             new certificate. You are told if it does not.
           </p>
+          {loadFailed ? (
+            <p className="text-xs text-destructive" role="alert">
+              The saved setting could not be loaded, so it cannot be changed
+              here now. It stays as it is.
+            </p>
+          ) : null}
         </div>
       </div>
 
-      {value.enabled ? (
+      {value.enabled && !loadFailed ? (
         <div className="space-y-3 pl-6">
           {value.endpoints.map((endpoint, index) => (
             <div
@@ -184,7 +196,10 @@ export function SavedDeploymentVerificationEditor({
   certificateXref,
   credentialXref,
   ...editor
-}: Omit<DeploymentVerificationEditorProps, "saved" | "isLoading"> & {
+}: Omit<
+  DeploymentVerificationEditorProps,
+  "saved" | "isLoading" | "loadError"
+> & {
   certificateXref?: string;
   credentialXref: string;
 }) {
@@ -194,6 +209,7 @@ export function SavedDeploymentVerificationEditor({
       {...editor}
       saved={config.data?.verification}
       isLoading={config.isLoading}
+      loadError={config.error}
     />
   );
 }

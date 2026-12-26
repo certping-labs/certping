@@ -74,7 +74,8 @@ class CertManualIssuanceServiceTest {
                 certificateStatusValidator,
                 orgTypeResolver,
                 org.mockito.Mockito.mock(com.certmanagement.service.audit.CertificateAuditRecorder.class),
-                issuanceKeyTypeResolver);
+                issuanceKeyTypeResolver,
+                org.mockito.Mockito.mock(com.certmanagement.service.deployment.CertDeploymentConfigService.class));
         org.mockito.Mockito.lenient().when(orgTypeResolver.resolve(any(Long.class))).thenReturn("B2B");
     }
 

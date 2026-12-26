@@ -22,6 +22,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -268,6 +270,18 @@ public class CertDeploymentConfigService {
                 .build());
         entity.setVerificationJson(verification.off() ? null : objectMapper.writeValueAsString(verification));
         repository.save(entity);
+    }
+
+    /**
+     * Turns off the check of every target that left the domain's list, so that adding the target again starts
+     * without it. The rest of its config stays, as the next deployment to it needs the provider's identifiers.
+     */
+    @Transactional
+    public void targetsReplaced(Long userDomainCertId, Collection<String> before, Collection<String> after) {
+        List<String> dropped = before.stream().filter(xref -> !after.contains(xref)).distinct().toList();
+        if (!dropped.isEmpty()) {
+            repository.clearVerification(userDomainCertId, dropped);
+        }
     }
 
     @Transactional
