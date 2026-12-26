@@ -44,7 +44,20 @@ class EndpointTlsProbeMessageJsonTest {
             assertThat(probe.getEndpointXref()).isEqualTo("ept_9a1b");
             assertThat(probe.getHost()).isEqualTo("example.com");
             assertThat(probe.getPort()).isEqualTo(8443);
+            assertThat(probe.getServerName()).isNull();
         });
+        assertThat(job.isCertificateOnly()).isFalse();
+    }
+
+    @Test
+    void aCertificateOnlyJobWithAServerNameIsRead() {
+        EndpointTlsProbeMessage job = mapper.readValue("""
+                { "requestId": "dvp_1", "certificateOnly": true,
+                  "probes": [ { "endpointXref": "0", "host": "10.0.0.5", "port": 443, "serverName": "app.corp" } ] }
+                """, EndpointTlsProbeMessage.class);
+
+        assertThat(job.isCertificateOnly()).isTrue();
+        assertThat(job.getProbes().getFirst().getServerName()).isEqualTo("app.corp");
     }
 
     @Test

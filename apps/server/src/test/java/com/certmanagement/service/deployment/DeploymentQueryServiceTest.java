@@ -50,6 +50,12 @@ class DeploymentQueryServiceTest {
     @Mock
     private CredentialReferenceService credentialReferenceService;
 
+    @Mock
+    private com.certmanagement.service.deployment.verification.DeploymentVerificationService verificationService;
+
+    @org.mockito.Spy
+    private tools.jackson.databind.ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builder().build();
+
 
     @InjectMocks
     private DeploymentQueryService deploymentQueryService;

@@ -63,6 +63,11 @@ import {
   sanitizeNamespaceSecretPairs,
   type NamespaceSecretPair,
 } from "@/lib/credential-config-schemas/kubernetes-secrets";
+import { DeploymentVerificationEditor } from "@/components/cert-manager/deployment-verification-editor";
+import {
+  toVerificationInput,
+  type VerificationDrafts,
+} from "@/lib/cert-manager/deployment-verification";
 import { KubernetesNsMapEditor } from "@/components/cert-manager/kubernetes-ns-map-editor";
 import { StringListEditor } from "@/components/common/string-list-editor";
 import {
@@ -244,6 +249,9 @@ export function DeployNewCertDialog({
   const [awsApiGwDomainNames, setAwsApiGwDomainNames] =
     useState<string[]>(EMPTY_LIST);
   const [prefillAppliedFor, setPrefillAppliedFor] = useState("");
+  const [verificationDrafts, setVerificationDrafts] =
+    useState<VerificationDrafts>({});
+  const [verificationError, setVerificationError] = useState("");
 
   const form = useForm<DeployFormValues>({
     resolver: zodResolver(deployFormSchema) as Resolver<DeployFormValues>,
@@ -793,11 +801,25 @@ export function DeployNewCertDialog({
 
   const onSubmit = form.handleSubmit(async (values) => {
     setDeployConfigError("");
+    setVerificationError("");
+
+    const verificationDraft = verificationDrafts[selectionKey];
+    let verification;
+    try {
+      verification =
+        verificationDraft && toVerificationInput(verificationDraft);
+    } catch (error) {
+      setVerificationError(
+        error instanceof Error ? error.message : String(error),
+      );
+      return;
+    }
 
     const payload = {
       certificateXref: values.certificateXref,
       deploymentCredentialXref: values.deploymentCredentialXref,
       targetType: selectedCredential?.targetType || "AZURE_KV",
+      ...(verification ? { verification } : {}),
     } as const;
 
     if (!isKubernetesCredential) {
@@ -1023,6 +1045,7 @@ export function DeployNewCertDialog({
     setK8sPairs(EMPTY_K8S_PAIRS);
     setDeployConfigError("");
     setPrefillAppliedFor("");
+    setVerificationDrafts({});
     onOpenChange(false);
   });
 
@@ -1053,7 +1076,7 @@ export function DeployNewCertDialog({
             className="flex max-h-[calc(90vh-9rem)] flex-col"
             onSubmit={onSubmit}
           >
-            <div className="space-y-4">
+            <div className="min-h-0 space-y-4 overflow-y-auto px-1">
               <FormField
                 control={form.control}
                 name="certificateXref"
@@ -1493,6 +1516,29 @@ export function DeployNewCertDialog({
                     </p>
                   ) : null}
                 </div>
+              ) : null}
+
+              {selectedCertificateXref && selectedCredentialXref ? (
+                <DeploymentVerificationEditor
+                  key={selectionKey}
+                  saved={credentialConfigQuery.data?.verification}
+                  isLoading={credentialConfigQuery.isLoading}
+                  draft={verificationDrafts[selectionKey]}
+                  onChange={(draft) =>
+                    setVerificationDrafts((previous) => ({
+                      ...previous,
+                      [selectionKey]: draft,
+                    }))
+                  }
+                />
+              ) : null}
+              {verificationError ? (
+                <p
+                  className="text-sm font-medium text-destructive"
+                  role="alert"
+                >
+                  {verificationError}
+                </p>
               ) : null}
 
               {selectedCredential?.targetType ? (

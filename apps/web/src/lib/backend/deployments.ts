@@ -12,6 +12,8 @@ import type {
   DeploymentQueryResult,
   DeploymentRecord,
   DeploymentSummary,
+  DeploymentVerification,
+  DeploymentVerificationInput,
   UserDomainCertificateDeploymentSummary,
   UserDomainCertificateDeploymentSummaryPage,
 } from "@/types/cert-manager";
@@ -41,6 +43,7 @@ interface DeploymentApiRecord {
   fingerprintSha256: string | null;
   targetResourceId: string | null;
   userMessage?: string;
+  verification?: DeploymentVerification | null;
   requestedAt: string | null;
   publishedAt: string | null;
   respondedAt: string | null;
@@ -84,6 +87,7 @@ interface DeploymentCredentialConfigApiResponse {
   deploymentCredentialId: number;
   provider: string;
   config: string | null;
+  verification?: DeploymentVerificationInput | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -94,6 +98,7 @@ interface CreateDeploymentApiRequest {
   useDefault?: boolean;
   config?: CreateDeploymentInput["config"];
   targets?: CreateDeploymentInput["targets"];
+  verification?: CreateDeploymentInput["verification"];
 }
 
 const toDeploymentRecord = (
@@ -120,6 +125,7 @@ const toDeploymentRecord = (
   fingerprintSha256: deployment.fingerprintSha256 ?? undefined,
   targetResourceId: deployment.targetResourceId ?? undefined,
   userMessage: deployment.userMessage,
+  verification: deployment.verification ?? undefined,
   requestedAt: deployment.requestedAt ?? undefined,
   publishedAt: deployment.publishedAt ?? undefined,
   respondedAt: deployment.respondedAt ?? undefined,
@@ -285,6 +291,7 @@ export const createDeployment = async (
     ...(payload.useDefault == null ? {} : { useDefault: payload.useDefault }),
     ...(payload.config ? { config: payload.config } : {}),
     ...(payload.targets ? { targets: payload.targets } : {}),
+    ...(payload.verification ? { verification: payload.verification } : {}),
   };
   const response = await apiClient.post<CertificateAsyncResponse>(
     apiRoutes.mutation.certs.deploy(payload.certificateXref),

@@ -58,8 +58,10 @@ const IN_PROGRESS_DEPLOYMENT_STATUSES = new Set([
 ]);
 
 const isDeploymentInProgress = (
-  deployment: Pick<DeploymentRecord, "status"> | null | undefined,
+  deployment:
+    Pick<DeploymentRecord, "status" | "verification"> | null | undefined,
 ): boolean =>
+  deployment?.verification?.status === "PENDING" ||
   IN_PROGRESS_DEPLOYMENT_STATUSES.has(
     (deployment?.status || "").trim().toUpperCase(),
   );

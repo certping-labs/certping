@@ -30,6 +30,7 @@ import { CustomTable } from "@/components/ui/custom-table";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ViewSwitcher } from "@/components/ui/view-switcher";
+import { DeploymentVerificationBadge } from "@/components/cert-manager/deployment-verification-badge";
 import { CredentialReferenceTrigger } from "@/components/cert-manager/credential-reference-trigger";
 import { CertificateInventoryProgress } from "@/components/cert-manager/certificate-inventory-progress";
 import { getCertificateStatusLabel } from "@/lib/cert-manager/certificate-status";
@@ -163,6 +164,15 @@ export function CertDeployments({
               {formatStatus(row.original.status)}
             </Badge>
           </div>
+        ),
+      },
+      {
+        id: "verification",
+        header: "Endpoint check",
+        cell: ({ row }) => (
+          <DeploymentVerificationBadge
+            status={row.original.verification?.status}
+          />
         ),
       },
       {

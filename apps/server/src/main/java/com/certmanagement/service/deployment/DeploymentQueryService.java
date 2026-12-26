@@ -17,11 +17,14 @@ import com.certmanagement.repository.CertificateRepository;
 import com.certmanagement.repository.DeploymentRepository;
 import com.certmanagement.service.cert.CredentialReferenceService;
 import com.certmanagement.util.UserFacingErrorMessages;
+import com.certmanagement.service.deployment.verification.DeploymentVerificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -41,6 +44,8 @@ public class DeploymentQueryService {
     private final CertificateRepository certificateRepository;
     private final CertDeploymentConfigRepository certDeploymentConfigRepository;
     private final CredentialReferenceService credentialReferenceService;
+    private final DeploymentVerificationService verificationService;
+    private final ObjectMapper objectMapper;
 
     @Transactional(readOnly = true)
     public Object query(Long organizationId, DeploymentQueryRequest filter, Pageable pageable) {
@@ -60,7 +65,8 @@ public class DeploymentQueryService {
             CertificateEntity cert = certificateRepository
                 .findByCertificateXrefAndOrganizationId(one.getCertificateXref(), organizationId)
                 .orElse(null);
-            return Map.of("mode", "single", "item", toDeploymentResponse(one, cert));
+            return Map.of("mode", "single", "item", toDeploymentResponse(one, cert,
+                    verificationService.views(List.of(one.getId())).get(one.getId())));
         }
 
         if ("summary".equals(view)) {
@@ -100,8 +106,11 @@ public class DeploymentQueryService {
                 pageable);
 
         Map<String, CertificateEntity> certByXref = loadCertificatesByXref(organizationId, page.getContent());
+        Map<Long, Map<String, Object>> verifications = verificationService.views(
+                page.getContent().stream().map(DeploymentEntity::getId).toList());
         List<Map<String, Object>> items = page.getContent().stream()
-            .map(deployment -> toDeploymentResponse(deployment, certByXref.get(deployment.getCertificateXref())))
+            .map(deployment -> toDeploymentResponse(deployment, certByXref.get(deployment.getCertificateXref()),
+                    verifications.get(deployment.getId())))
             .toList();
 
         return Map.of(
@@ -158,6 +167,8 @@ public class DeploymentQueryService {
         out.put("deploymentCredentialId", entity.getDeploymentCredentialId());
         out.put("provider", entity.getProvider());
         out.put("config", entity.getConfigJson());
+        out.put("verification", entity.getVerificationJson() == null ? null
+                : objectMapper.readTree(entity.getVerificationJson()));
         out.put("createdAt", entity.getCreatedAt());
         out.put("updatedAt", entity.getUpdatedAt());
         return out;
@@ -236,7 +247,8 @@ public class DeploymentQueryService {
                 .collect(Collectors.toMap(CertificateEntity::getCertificateXref, Function.identity()));
     }
 
-    private Map<String, Object> toDeploymentResponse(DeploymentEntity deployment, CertificateEntity cert) {
+    private Map<String, Object> toDeploymentResponse(DeploymentEntity deployment, CertificateEntity cert,
+                                                     Map<String, Object> verification) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("id", deployment.getId());
         out.put("requestId", deployment.getRequestId());
@@ -255,6 +267,7 @@ public class DeploymentQueryService {
         if (deployment.getErrorCode() != null || deployment.getErrorDetail() != null) {
             out.put("userMessage", UserFacingErrorMessages.forCode(deployment.getErrorCode()));
         }
+        out.put("verification", verification);
         out.put("requestedAt", deployment.getRequestedAt());
         out.put("publishedAt", deployment.getPublishedAt());
         out.put("respondedAt", deployment.getRespondedAt());

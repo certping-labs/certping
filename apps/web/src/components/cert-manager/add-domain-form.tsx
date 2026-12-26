@@ -63,6 +63,12 @@ import {
   normalizeSanDomains,
 } from "@/lib/cert-manager/san-domain-helpers";
 import type { CredentialRecord } from "@/types/ssl";
+import type { DeploymentTargetConfigInput } from "@/types/cert-manager";
+import { DeploymentVerificationEditor } from "@/components/cert-manager/deployment-verification-editor";
+import {
+  withVerifications,
+  type VerificationDrafts,
+} from "@/lib/cert-manager/deployment-verification";
 import { KubernetesNsMapEditor } from "@/components/cert-manager/kubernetes-ns-map-editor";
 import { MultiSelect } from "@/components/ui/multi-select";
 import {
@@ -256,6 +262,8 @@ export function CertificateRequestForm({
   const [kubernetesTargetDrafts, setKubernetesTargetDrafts] = useState<
     Record<string, KubernetesDeploymentTargetDraft>
   >({});
+  const [verificationDrafts, setVerificationDrafts] =
+    useState<VerificationDrafts>({});
   const [deploymentTargetDrafts, setDeploymentTargetDrafts] = useState<
     Record<string, DeploymentTargetDraft>
   >({});
@@ -764,7 +772,7 @@ export function CertificateRequestForm({
     const sanDomainEntries = buildSanEntries(values);
 
     if (values.mode === "automated") {
-      const deploymentTargetConfigs = [];
+      const deploymentTargetConfigs: DeploymentTargetConfigInput[] = [];
       for (const credential of selectedKubernetesDeploymentCredentials) {
         const credentialXref = credential.credentialXref || credential.alias;
         if (!credentialXref) {
@@ -1042,6 +1050,22 @@ export function CertificateRequestForm({
         return;
       }
 
+      let targetConfigs: typeof deploymentTargetConfigs;
+      try {
+        targetConfigs = withVerifications(
+          deploymentTargetConfigs,
+          "deploymentCredentialXref",
+          values.deploymentTargets,
+          verificationDrafts,
+        );
+      } catch (error) {
+        form.setError("deploymentTargets", {
+          type: "manual",
+          message: error instanceof Error ? error.message : String(error),
+        });
+        return;
+      }
+
       const result = await automatedIssueMutation.mutateAsync({
         domain: primaryDomain,
         wildcard: values.wildcard,
@@ -1057,9 +1081,7 @@ export function CertificateRequestForm({
         sanDomainEntries,
         deploymentTargets: values.deploymentTargets,
         deploymentTargetConfigs:
-          deploymentTargetConfigs.length > 0
-            ? deploymentTargetConfigs
-            : undefined,
+          targetConfigs.length > 0 ? targetConfigs : undefined,
       });
 
       router.push(
@@ -2018,6 +2040,27 @@ export function CertificateRequestForm({
                           )}
                         </div>
                       ) : null}
+                      {selectedDeploymentTargets.map((credentialXref) => (
+                        <DeploymentVerificationEditor
+                          key={credentialXref}
+                          targetLabel={
+                            selectedDeploymentTargets.length > 1
+                              ? deploymentCredentials.find(
+                                  (credential) =>
+                                    credential.credentialXref ===
+                                    credentialXref,
+                                )?.description || credentialXref
+                              : undefined
+                          }
+                          draft={verificationDrafts[credentialXref]}
+                          onChange={(draft) =>
+                            setVerificationDrafts((previous) => ({
+                              ...previous,
+                              [credentialXref]: draft,
+                            }))
+                          }
+                        />
+                      ))}
                       {!dnsCredentialsQuery.isLoading &&
                       dnsCredentials.length === 0 ? (
                         <Alert>

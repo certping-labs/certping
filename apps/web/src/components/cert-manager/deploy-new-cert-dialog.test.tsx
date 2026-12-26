@@ -488,6 +488,43 @@ describe("DeployNewCertDialog lifecycle certificate selection", () => {
     expect(mockDeployMutateAsync).not.toHaveBeenCalled();
   });
 
+  it("validates the endpoint check and sends it with the deployment", async () => {
+    const user = userEvent.setup();
+    render(
+      <DeployNewCertDialog
+        initialCertificateId="cert-629478390362668"
+        open
+        onOpenChange={mockOnOpenChange}
+      />,
+    );
+    await selectDeploymentTarget(user, /Prod vault/i);
+    await user.click(
+      screen.getByLabelText("Check the endpoint after each deployment"),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Request deployment" }),
+    );
+    expect(
+      await screen.findByText(/Enter at least one endpoint/),
+    ).toBeInTheDocument();
+    expect(mockDeployMutateAsync).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText("Host"), "app.example.org");
+    await user.click(
+      screen.getByRole("button", { name: "Request deployment" }),
+    );
+    await waitFor(() =>
+      expect(mockDeployMutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          verification: {
+            endpoints: [{ host: "app.example.org", port: 443 }],
+            retryMinutes: 10,
+          },
+        }),
+      ),
+    );
+  });
+
   it("defaults Front Door and App Gateway names and flags them when cleared", async () => {
     const user = userEvent.setup();
     mockUseCredentials.mockReturnValue({

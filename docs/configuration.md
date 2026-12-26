@@ -223,6 +223,7 @@ Cron expressions have six fields (the first is seconds) and run in UTC. The jobs
 | `CERTPING_JOBS_TRIGGER_EXPIRY_ALERTS_DAYS_BEFORE_EXPIRY` | `30` | Look-ahead of the alert job. |
 | `CERTPING_JOBS_SOFT_DELETE_PURGE_CRON` | `0 0 3 * * *` | Purges soft-deleted records. |
 | `CERTPING_JOBS_EXPIRY_CLEANUP_CRON` | `0 0 4 * * *` | Soft-deletes `EXPIRED` and `REVOKED` certificates older than 24 hours. |
+| `CERTPING_JOBS_DEPLOYMENT_VERIFICATION_CRON` | `*/15 * * * * *` | Sends the endpoint checks that are due after a deployment ([Check the endpoint](integrations.md#check-the-endpoint-after-a-deployment)). |
 | `CERTPING_JOBS_QUEUE_ALERT_CRON` | `0 */5 * * * *` | Checks queue and dead-letter depth ([operations.md](operations.md#watch-the-queue-and-the-agents)). |
 | `CERTPING_JOBS_AUDIT_PARTITIONS_CRON` | `0 17 */6 * * *` | Keeps audit table partitions three months ahead. |
 | `CERTPING_ENDPOINT_TLS_DAILY_CRON` | `0 30 3 * * *` | Refreshes the PQC readiness endpoints from the managed certificates and queues a TLS check of every endpoint ([Endpoint TLS checks](architecture.md#endpoint-tls-checks)). `CERTPING_ENDPOINT_TLS_ENABLED=false` turns the daily run off; Check now keeps working. |

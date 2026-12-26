@@ -71,7 +71,8 @@ public final class PostgresCertResponses {
                 mock(CertificateProfileResponseHandler.class), mock(IotCertificateIngestionService.class),
                 mock(IotDeviceNudgeResultService.class), mock(IotCaHealthService.class),
                 mock(IotRevocationResultService.class), mock(IotIntuneRevocationWorkflow.class), transactions, lock, resolver, deployments,
-                mock(CertificateAuditRecorder.class), mock(com.certmanagement.service.endpoint.EndpointTlsService.class));
+                mock(CertificateAuditRecorder.class), mock(com.certmanagement.service.endpoint.EndpointTlsService.class),
+                mock(com.certmanagement.service.deployment.verification.DeploymentVerificationService.class));
     }
 
     /** The agent reports the Let's Encrypt certificate {@code xref} issued for 90 days. */

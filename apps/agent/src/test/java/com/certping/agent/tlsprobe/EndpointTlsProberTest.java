@@ -190,6 +190,40 @@ class EndpointTlsProberTest {
     }
 
     @Test
+    void aCertificateProbeDialsTheHostButAsksForTheServerName() throws Exception {
+        List<String> resolved = new java.util.concurrent.CopyOnWriteArrayList<>();
+        AtomicInteger connections = new AtomicInteger();
+        EndpointTlsProber prober = new EndpointTlsProber(Clock.systemUTC(), host -> {
+            resolved.add(host);
+            return new InetAddress[] {InetAddress.getLoopbackAddress()};
+        }, (address, timeout) -> {
+            connections.incrementAndGet();
+            return EndpointTlsProber.connectSocket(address, timeout);
+        }, address -> true, () -> ChainInspector.Anchors.only(Set.of(new TrustAnchor(ca.chain()[0], null))),
+                EndpointTlsProber.Budgets.DEFAULT);
+        Identity app = TestTls.leaf(ca, "app.example");
+        try (TlsServer server = new TlsServer(app, TLS_12_13)) {
+            EndpointTlsProbeResult result = prober.probeCertificate("ept_1", "10.0.0.5", server.port(), "app.example");
+
+            assertThat(result.getOutcome()).isEqualTo(Outcome.HANDSHAKE_COMPLETED);
+            assertThat(result.getChainTrust()).isEqualTo(ChainTrust.TRUSTED);
+            assertThat(result.getHost()).isEqualTo("10.0.0.5");
+            assertThat(result.getServerName()).isEqualTo("app.example");
+            assertThat(result.getPqKeyExchange()).isNull();
+            assertThat(resolved).containsExactly("10.0.0.5");
+            assertThat(connections).hasValue(1);
+        }
+    }
+
+    @Test
+    void aCertificateProbeKeepsTheAddressRules() {
+        EndpointTlsProbeResult result = new EndpointTlsProber(Clock.systemUTC())
+                .probeCertificate("ept_1", "127.0.0.1", 443, "app.example");
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.NOT_ALLOWED);
+    }
+
+    @Test
     void aWildcardCoversOneLabel() throws Exception {
         try (TlsServer server = new TlsServer(TestTls.leaf(ca, "*.corp.example"), TLS_12_13)) {
             assertThat(trustingTheTestCa().probe("ept_1", "intranet.corp.example", server.port()).getChainTrust())

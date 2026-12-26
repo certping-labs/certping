@@ -17,7 +17,8 @@ import java.util.Set;
 /**
  * Makes the emails the server may publish more than once for one change deliver-once, so each
  * admin gets one email per notification however many pods, redeliveries or retries carry it:
- * FEATURE_PAUSED, FEATURE_RESUMED, CERT_RENEWED_NOT_DEPLOYED and CERTPING_DNS_KEY_EXPIRING.
+ * FEATURE_PAUSED, FEATURE_RESUMED, CERT_RENEWED_NOT_DEPLOYED, CERT_DEPLOYMENT_NOT_SERVED and
+ * CERTPING_DNS_KEY_EXPIRING.
  *
  * <p>A defensive fallback alongside the producer's own {@code deliverOnce} flag: the server sets it
  * on the FEATURE_* events, but not on CERT_RENEWED_NOT_DEPLOYED, and an older publisher may set it on
@@ -28,7 +29,7 @@ final class DeliverOncePolicy {
 
     private static final Set<NotificationAction> ACTIONS = EnumSet.of(NotificationAction.FEATURE_PAUSED,
             NotificationAction.FEATURE_RESUMED, NotificationAction.CERT_RENEWED_NOT_DEPLOYED,
-            NotificationAction.CERTPING_DNS_KEY_EXPIRING);
+            NotificationAction.CERT_DEPLOYMENT_NOT_SERVED, NotificationAction.CERTPING_DNS_KEY_EXPIRING);
 
     private static final String PUBLISHER_KEY_FIELD = "idempotencyKey";
     private static final String REQUEST_ID_FIELD = "requestId";

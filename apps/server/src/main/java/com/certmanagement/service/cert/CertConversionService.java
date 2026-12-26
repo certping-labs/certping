@@ -123,6 +123,8 @@ public class CertConversionService {
                     certDeploymentConfigService.upsertGenericTargets(
                             organizationId, cert.getUserDomainCertId(), deployCred, entry.getTargets());
                 }
+                certDeploymentConfigService.saveVerification(
+                        organizationId, cert.getUserDomainCertId(), deployCred, entry.getVerification());
             }
         }
 

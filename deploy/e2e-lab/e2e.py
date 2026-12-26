@@ -7,7 +7,7 @@
 Drives the same API the web app uses, and checks every result where it really lands:
 sign-in, password change, DNS and Kubernetes credentials, issuance through a real ACME DNS-01
 challenge, deployment into Kubernetes, discovery of that certificate, renewal and redeployment,
-and email. Exits non-zero on the first failure. Run it through run.sh.
+the check that an endpoint serves the new certificate, and email. Exits non-zero on the first failure. Run it through run.sh.
 """
 import base64
 import json
@@ -344,6 +344,112 @@ def renew(token, xref, old_serial):
     return new
 
 
+# Two TLS servers on the cluster node that serve the deployed Secret. nginx reads a certificate only when it
+# starts or reloads: the first one reloads, the second never does, like a pod that needs a restart.
+RELOADING_PORT, STALE_PORT = 18443, 18444
+TLS_SERVERS = "".join(f"""
+apiVersion: v1
+kind: ConfigMap
+metadata: {{name: {name}, namespace: {NAMESPACE}}}
+data:
+  default.conf: |
+    server {{ listen {port} ssl; ssl_certificate /tls/tls.crt; ssl_certificate_key /tls/tls.key; }}
+---
+apiVersion: v1
+kind: Pod
+metadata: {{name: {name}, namespace: {NAMESPACE}}}
+spec:
+  hostNetwork: true
+  containers:
+  - name: nginx
+    image: nginx:1.29-alpine
+    command: ["sh", "-c", "{command}"]
+    volumeMounts:
+    - {{name: tls, mountPath: /tls}}
+    - {{name: conf, mountPath: /etc/nginx/conf.d}}
+  volumes:
+  - {{name: tls, secret: {{secretName: {SECRET_NAME}}}}}
+  - {{name: conf, configMap: {{name: {name}}}}}
+---
+""" for name, port, command in (
+    ("tls-reloading", RELOADING_PORT, "(while sleep 5; do nginx -s reload; done) & exec nginx -g 'daemon off;'"),
+    ("tls-stale", STALE_PORT, "exec nginx -g 'daemon off;'")))
+
+
+def served_serial(port):
+    out = subprocess.run(["docker", "compose", "exec", "-T", "certping", "sh", "-c",
+                          f"openssl s_client -connect k3s:{port} -servername {DOMAIN} </dev/null 2>/dev/null"],
+                         cwd=HERE, capture_output=True, text=True).stdout
+    return serial_of_pem(out) if "BEGIN CERTIFICATE" in out else None
+
+
+def check_endpoint(token, k8s_xref, *ports, minutes=5):
+    http("PUT", f"/api/v1/certs/domains/{DOMAIN}/credential-config/deployment-targets/{k8s_xref}", token, {
+        "verification": {"endpoints": [{"host": "k3s", "port": p, "serverName": DOMAIN} for p in ports],
+                         "retryMinutes": minutes}})
+
+
+def endpoint_check(token, serial):
+    """The endpoint check of the deployment that installed the certificate with this serial number."""
+    items = http("GET", "/api/v1/deployments?size=50", token)["items"]
+    found = [d for d in items if norm_serial(d.get("serialNumber")) == serial and d.get("verification")]
+    if found and found[0]["status"] != "SUCCESS":
+        raise RuntimeError(f"the check changed the deployment's result: {found[0]}")
+    return found[0]["verification"] if found else None
+
+
+def finished_check(token, serial):
+    check = wait_for("the endpoint check to finish",
+                     lambda: (c := endpoint_check(token, serial)) and c["status"] != "PENDING" and c, timeout=480)
+    print(f"    {check['status']} after {check['attempts']} attempt(s): {check['userMessage']}", flush=True)
+    return check
+
+
+@step("TLS endpoints serve the deployed Secret, and the target checks one after each deployment")
+def serve_secret(token, k8s_xref, serial):
+    kubectl("apply", "-f", "-", stdin=TLS_SERVERS)
+    for port in (RELOADING_PORT, STALE_PORT):
+        wait_for(f"the deployed certificate on port {port}", lambda: served_serial(port) == serial)
+    check_endpoint(token, k8s_xref, RELOADING_PORT)
+
+
+@step("The endpoint serves the new certificate after the renewal, and the deployment shows it verified")
+def endpoint_verified(token, serial):
+    check = finished_check(token, serial)
+    if check["status"] != "VERIFIED" or served_serial(RELOADING_PORT) != serial:
+        raise RuntimeError(f"the endpoint was not verified: {check}")
+
+
+@step("An endpoint that keeps the old certificate is reported once, and the deployment stays successful")
+def endpoint_not_switched(token, k8s_xref, first_serial):
+    check_endpoint(token, k8s_xref, STALE_PORT, minutes=1)
+    serial = secret_serial()
+    cert_xref = next(d["certificateXref"] for d in http("GET", "/api/v1/deployments?size=50", token)["items"]
+                     if norm_serial(d.get("serialNumber")) == serial)
+    http("POST", f"/api/v1/certs/{cert_xref}/deploy", token, {
+        "deploymentCredentialXref": k8s_xref, "targetType": "KUBERNETES_SECRETS", "useDefault": False,
+        "config": [{NAMESPACE: SECRET_NAME}]})
+
+    def reported():
+        items = http("GET", "/api/v1/deployments?size=50", token)["items"]
+        return next((d for d in items if (d.get("verification") or {}).get("status") == "OTHER_CERTIFICATE"), None)
+
+    deployment = wait_for("the check to report the old certificate", reported, timeout=300)
+    print(f"    {deployment['verification']['userMessage']}", flush=True)
+    if deployment["status"] != "SUCCESS" or served_serial(STALE_PORT) != first_serial:
+        raise RuntimeError(f"unexpected deployment or served certificate: {deployment}")
+
+    def notices():
+        page = http("GET", "/api/v1/messages", base=MAILPIT)
+        return [m for m in page.get("messages", []) if "not confirmed" in m.get("Subject", "")]
+
+    wait_for("the email about the endpoint", notices, timeout=120)
+    time.sleep(45)  # three more runs of the check's job
+    if len(notices()) != 1:
+        raise RuntimeError(f"expected one email about the endpoint, got {len(notices())}")
+    check_endpoint(token, k8s_xref)
+
+
 def psql(sql):
     return compose("exec", "-T", "certping", "su", "postgres", "-c",
                    f"psql -d certping -v ON_ERROR_STOP=1 -tAc \"{sql}\"").strip()
@@ -450,7 +556,10 @@ def main():
     certificate_authorities(token)
     agents_page(token)
     discover(token, k8s_xref, serial)
+    serve_secret(token, k8s_xref, serial)
     renewed = renew(token, xref, serial)
+    endpoint_verified(token, renewed)
+    endpoint_not_switched(token, k8s_xref, serial)
     subjects = email()
     expiry_alert()
     auto_renew(xref, renewed)

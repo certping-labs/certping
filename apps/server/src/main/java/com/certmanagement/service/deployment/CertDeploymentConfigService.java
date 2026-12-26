@@ -3,6 +3,7 @@
 
 package com.certmanagement.service.deployment;
 
+import com.certmanagement.dto.credconfig.DeploymentVerificationConfig;
 import com.certmanagement.entity.CertDeploymentConfigEntity;
 import com.certmanagement.entity.CredentialReferenceEntity;
 import com.certmanagement.exception.BadRequestException;
@@ -232,6 +233,40 @@ public class CertDeploymentConfigService {
         entity.setDeploymentCredentialXref(deploymentCredential.getCredentialXref());
         entity.setProvider(deploymentCredential.getProvider());
         entity.setConfigJson(envelope.withTargets(validatedTargets).write(objectMapper));
+        repository.save(entity);
+    }
+
+    /**
+     * Stores the check to run after a deployment to this target. Null leaves it as it is; no endpoints turns it
+     * off. It applies from the next deployment.
+     */
+    @Transactional
+    public void saveVerification(
+            Long organizationId,
+            Long userDomainCertId,
+            CredentialReferenceEntity deploymentCredential,
+            DeploymentVerificationConfig requested) {
+        if (requested == null) {
+            return;
+        }
+        DeploymentVerificationConfig verification = requested.normalized();
+        Optional<CertDeploymentConfigEntity> found = repository
+                .findByOrganizationIdAndUserDomainCertIdAndDeploymentCredentialIdAndIsDeletedFalse(
+                        organizationId, userDomainCertId, deploymentCredential.getId());
+        if (found.isEmpty() && verification.off()) {
+            return;
+        }
+        if (found.isEmpty() && PROVIDER_K8S.equals(deploymentCredential.getProvider())) {
+            throw new BadRequestException("Set the Kubernetes Secrets of this target before its verification");
+        }
+        CertDeploymentConfigEntity entity = found.orElseGet(() -> CertDeploymentConfigEntity.builder()
+                .organizationId(organizationId)
+                .userDomainCertId(userDomainCertId)
+                .deploymentCredentialId(deploymentCredential.getId())
+                .deploymentCredentialXref(deploymentCredential.getCredentialXref())
+                .provider(deploymentCredential.getProvider())
+                .build());
+        entity.setVerificationJson(verification.off() ? null : objectMapper.writeValueAsString(verification));
         repository.save(entity);
     }
 

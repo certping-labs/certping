@@ -187,12 +187,26 @@ public class EndpointTlsProber {
 
     /** Never throws: not reaching the server is an outcome. */
     public EndpointTlsProbeResult probe(String endpointXref, String host, int port) {
+        return probe(endpointXref, host, port, null, false);
+    }
+
+    /**
+     * One handshake, to read the certificate served; never throws.
+     *
+     * @param sni the name to ask for when it is not the host, or null
+     */
+    public EndpointTlsProbeResult probeCertificate(String endpointXref, String host, int port, String sni) {
+        return probe(endpointXref, host, port, sni, true);
+    }
+
+    private EndpointTlsProbeResult probe(String endpointXref, String host, int port, String sni, boolean certificateOnly) {
         long hostDeadline = System.nanoTime() + budgets.host().toNanos();
         Instant checkedAt = clock.instant().truncatedTo(ChronoUnit.SECONDS);
         EndpointTlsProbeResult.EndpointTlsProbeResultBuilder result = EndpointTlsProbeResult.builder()
-                .endpointXref(endpointXref).host(host).port(port).checkedAt(checkedAt.toString());
-        String name = bareHost(host);
-        if (name == null) {
+                .endpointXref(endpointXref).host(host).port(port).serverName(sni).checkedAt(checkedAt.toString());
+        String dialed = bareHost(host);
+        String name = sni == null ? dialed : bareHost(sni);
+        if (dialed == null || name == null) {
             return failed(result, Outcome.NO_ADDRESS, "INVALID_HOST", "The host is empty");
         }
         if (port < 1 || port > 65535) {
@@ -200,7 +214,7 @@ public class EndpointTlsProber {
         }
 
         InetAddress[] addresses;
-        Future<InetAddress[]> lookup = RESOLVERS.submit(() -> resolver.resolve(name));
+        Future<InetAddress[]> lookup = RESOLVERS.submit(() -> resolver.resolve(dialed));
         try {
             addresses = lookup.get(budgets.firstHandshake().toNanos(), TimeUnit.NANOSECONDS);
         } catch (TimeoutException e) {
@@ -267,7 +281,8 @@ public class EndpointTlsProber {
                 return failed(result, Outcome.HANDSHAKE_FAILED, first.timedOut() ? "HANDSHAKE_TIMEOUT" : "HANDSHAKE_ERROR",
                         describe(first.error()));
             }
-            return refused(result, first, at, name, hostDeadline);
+            return certificateOnly ? failed(result, Outcome.HANDSHAKE_FAILED, "TLS_REFUSED", describe(first.error()))
+                    : refused(result, first, at, name, hostDeadline);
         }
 
         String sniName = serverName(name);
@@ -278,6 +293,9 @@ public class EndpointTlsProber {
                 .chainTruncated(first.chain().size() > ChainInspector.MAX_CHAIN)
                 .chainTrust(ChainInspector.judge(first.chain(), sniName == null ? name : sniName, checkedAt, trustAnchors.get()));
 
+        if (certificateOnly) {
+            return result.build();
+        }
         List<Attempt> followUps = inParallel(List.of(
                 () -> NamedGroupSupport.offers(HYBRID)
                         ? followUp(at, name, hostDeadline, TLS_13, List.of(HYBRID)) : Attempt.NOT_TESTED,
