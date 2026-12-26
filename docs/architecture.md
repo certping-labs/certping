@@ -662,7 +662,7 @@ the TLS of your hosts ([Endpoint TLS checks](#endpoint-tls-checks)).
 
 The report counts the current certificate of each domain CertPing manages (a renewal replaces the
 one it renewed, it does not add to it), every certificate discovery found that CertPing does not
-manage, once per serial number, and every IoT device certificate CertPing issued that is still in
+manage, once even when several sources or endpoints have it, and every IoT device certificate CertPing issued that is still in
 use (issued, not a CA certificate, not replaced by a renewal). Discovered certificates that are no
 longer present are left out. The certificate list shows each one with its source: `MANAGED`,
 `DISCOVERED` or `IOT`.

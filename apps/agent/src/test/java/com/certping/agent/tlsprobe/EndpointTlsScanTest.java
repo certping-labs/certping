@@ -20,7 +20,9 @@ import javax.net.ssl.SSLSocket;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
+import java.net.NoRouteToHostException;
 import java.net.Socket;
+import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
 import java.security.cert.TrustAnchor;
 import java.time.Clock;
@@ -209,7 +211,8 @@ class EndpointTlsScanTest {
         AtomicInteger connections = new AtomicInteger();
         EndpointTlsProber real = new EndpointTlsProber(Clock.systemUTC(),
                 host -> new InetAddress[] {InetAddress.getLoopbackAddress(), InetAddress.ofLiteral("169.254.169.254"),
-                        InetAddress.ofLiteral("168.63.129.16"), InetAddress.ofLiteral("fd00:ec2::23")},
+                        InetAddress.ofLiteral("168.63.129.16"), InetAddress.ofLiteral("fd00:ec2::23"),
+                        InetAddress.ofLiteral("fd20:ce::254")},
                 (address, timeout) -> {
                     connections.incrementAndGet();
                     throw new IOException("dialled " + address);
@@ -219,6 +222,21 @@ class EndpointTlsScanTest {
 
         assertThat(scan.result().getOutcome()).isEqualTo(Outcome.NOT_ALLOWED);
         assertThat(connections).hasValue(0);
+    }
+
+    /** Nothing at the address is told apart from an agent that cannot open a connection at all. */
+    @Test
+    void anUnreachableHostAndAnAgentWithoutSocketsHaveDifferentCodes() {
+        assertThat(connectFailure(new NoRouteToHostException("No route to host"))).isEqualTo("NO_ROUTE");
+        assertThat(connectFailure(new SocketException("Too many open files"))).isEqualTo("CONNECT_FAILED");
+    }
+
+    private static String connectFailure(IOException error) {
+        return new EndpointTlsProber(Clock.systemUTC(), host -> new InetAddress[] {InetAddress.ofLiteral("192.0.2.1")},
+                (address, timeout) -> {
+                    throw error;
+                }, EndpointTlsProber::dialable, () -> ChainInspector.Anchors.only(Set.of()), EndpointTlsProber.Budgets.DEFAULT)
+                .scan("one.example.test", 443, null).result().getErrorCode();
     }
 
     private static void say(Socket socket, String text) {

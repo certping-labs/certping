@@ -988,6 +988,11 @@ The API takes the same configuration as a `TLS_ENDPOINTS` discovery credential
 }
 ```
 
+**Upgrade the agents first.** An agent of an earlier release does not know this source. It refuses the
+job, the scan ends as failed with "Discovery failed. Please try again.", and the inventory stays as it
+was. The agent's log says `UNEXPECTED_ERROR`. Upgrade every agent of the organization, since any of
+them may take the job, then scan again.
+
 ### Permissions
 
 The same as the other sources: `credential:create` to save what to scan, `certificate:deploy` to
@@ -1005,10 +1010,15 @@ connects back to it. It connects directly, not through `HTTPS_PROXY`.
 | Limit | Value |
 | --- | --- |
 | Addresses times ports in one scan (a host name counts as one address) | 1,024, checked when you save, when a scan starts and by the agent |
-| Connections open at once | 16 |
-| New connections | One every 50 ms, 20 a second |
+| Scans at once on one agent | 1. Another scan waits in the queue, is tried again every 30 seconds, and fails after about 50 minutes |
+| Connections open at once on one agent | 16 |
+| New connections from one agent | One every 50 ms, 20 a second |
 | Time for one endpoint | 8 seconds in all; at most 5 for DNS and 5 for the handshake |
 | Served chain | 8 certificates, within 128 KB read from the endpoint |
+
+A scan takes one of the agent's job slots (`CERTPING_AGENT_MAX_CONCURRENT_JOBS`, 8 by default), so
+renewals and deployments keep the others. With that set to 1, they wait until the scan ends: up to
+9 minutes for a full-size scan of endpoints that do not answer.
 
 The agent makes one handshake per endpoint, sends the host name as SNI (none for an IP address),
 signs in to nothing and sends no mail or requests.
@@ -1026,8 +1036,14 @@ are what the scan is for.
   scan, that row changes.
 - A host or address you named that cannot be read makes the scan `PARTIAL`, and its row stays as it was.
   An address inside a range that does not answer is skipped, and if it had a row, that becomes `MISSING`.
+  When the agent itself cannot open a connection, for example because it is out of file handles, the
+  address counts as failed instead, so its row stays.
 - **Managed** needs the serial number and the SHA-256 fingerprint to match a certificate CertPing
-  issued, because a server can serve any serial number.
+  issued, because a server can serve any serial number. A certificate CertPing stored without a
+  fingerprint is not recognized on an endpoint.
+- A certificate that is also in a store, such as Key Vault, has a row for each place, and counts once
+  in the PQC report and the CBOM. The endpoint's row stands for it there. Without a fingerprint
+  from the store, the serial number and the expiry must match.
 - The chain is stored as served and is not trusted. **Chain trust** says how the agent's trust store
   judged it.
 - The key exchange group is the one this handshake agreed, after offering X25519MLKEM768 first. A

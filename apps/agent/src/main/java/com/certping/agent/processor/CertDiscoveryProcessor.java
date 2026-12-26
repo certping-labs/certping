@@ -10,6 +10,7 @@ import com.certping.agent.discovery.DiscoveryResult;
 import com.certping.agent.model.message.DiscoveryFailedScope;
 import com.certping.agent.exception.AgentException;
 import com.certping.agent.exception.PermanentAgentException;
+import com.certping.agent.exception.RetryableAgentException;
 import com.certping.agent.listener.AgentMessageSender;
 import com.certping.agent.model.enums.TargetType;
 import com.certping.agent.model.message.CertDiscoveryCompleteMessage;
@@ -104,6 +105,10 @@ public class CertDiscoveryProcessor {
             log.info("CERT_DISCOVERY complete: organizationId={}, targetType={}, totalCerts={}, batches={}",
                     message.getOrganizationId(), message.getTargetType(), discovered.size(), totalBatches);
 
+        } catch (RetryableAgentException e) {
+            log.info("CERT_DISCOVERY postponed: organizationId={}, targetType={}, errorCode={}",
+                    message.getOrganizationId(), message.getTargetType(), e.getErrorCode());
+            throw e;
         } catch (Exception e) {
             if (message.getTargetType() == TargetType.KUBERNETES_SECRETS) {
                 log.error("CERT_DISCOVERY failed: organizationId={}, targetType={}, exceptionType={}, errorCode={}",

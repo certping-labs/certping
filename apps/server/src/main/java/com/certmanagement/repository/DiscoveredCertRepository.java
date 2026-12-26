@@ -84,22 +84,26 @@ public interface DiscoveredCertRepository
 
     /*
      * The discovered certs PQC readiness covers: still present, not one CertPing manages (those are counted from
-     * the certificates table), and one row per serial when the same cert was found in several places. Two rows whose fingerprints
-     * differ are two certs even with one serial, which the endpoint that serves a cert is free to choose.
+     * the certificates table), and one row per cert when it was found in several places. Rows are one cert when their
+     * serial and fingerprint match. A store reports no fingerprint, and an endpoint chooses the serial it serves, so
+     * without both fingerprints the expiry must match as well. The row with a fingerprint stands for the others,
+     * because the endpoint evidence is tied to it; then the oldest.
      */
     String PQC_ELIGIBLE = """
             d.organizationId = :organizationId
               AND (d.managed IS NULL OR d.managed = false)
               AND d.inventoryStatus <> com.certmanagement.entity.DiscoveryInventoryStatus.MISSING
-              AND (d.serialNumber IS NULL OR NOT EXISTS (
+              AND NOT EXISTS (
                   SELECT 1 FROM DiscoveredCertEntity o
                   WHERE o.organizationId = d.organizationId
-                    AND o.serialNumber = d.serialNumber
-                    AND (o.fingerprintSha256 IS NULL OR d.fingerprintSha256 IS NULL
-                         OR o.fingerprintSha256 = d.fingerprintSha256)
+                    AND o.normalizedSerial = d.normalizedSerial
+                    AND (o.fingerprintSha256 = d.fingerprintSha256
+                         OR ((o.fingerprintSha256 IS NULL OR d.fingerprintSha256 IS NULL)
+                             AND o.notAfter IS NOT DISTINCT FROM d.notAfter))
                     AND (o.managed IS NULL OR o.managed = false)
                     AND o.inventoryStatus <> com.certmanagement.entity.DiscoveryInventoryStatus.MISSING
-                    AND o.id < d.id))
+                    AND ((o.fingerprintSha256 IS NOT NULL AND d.fingerprintSha256 IS NULL)
+                         OR (o.id < d.id AND (o.fingerprintSha256 IS NOT NULL OR d.fingerprintSha256 IS NULL))))
             """;
 
     @Query("SELECT " + PQC_DISCOVERED_COLUMNS + ", COUNT(d) AS count "

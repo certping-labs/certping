@@ -4,7 +4,10 @@
 package com.certping.agent.discovery.adapter.tls;
 
 import com.certping.agent.discovery.DiscoveryResult;
+import com.certping.agent.config.AgentProperties;
 import com.certping.agent.exception.PermanentAgentException;
+import com.certping.agent.exception.RetryableAgentException;
+import com.certping.agent.listener.RetryPolicy;
 import com.certping.agent.model.enums.TargetType;
 import com.certping.agent.model.message.CertDiscoveryMessage;
 import com.certping.agent.model.message.DiscoveredCertEntry;
@@ -41,12 +44,19 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 class TlsEndpointDiscoveryAdapterTest {
 
@@ -231,6 +241,71 @@ class TlsEndpointDiscoveryAdapterTest {
 
         assertThat(most.get()).isBetween(2, TlsEndpointDiscoveryAdapter.PARALLEL);
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(127 * 5));
+    }
+
+    /**
+     * The limits hold for the agent, not for each job: a second scan opens nothing while one runs. It is put back on
+     * the queue rather than kept waiting, so scans take one job slot at most.
+     */
+    @Test
+    void aSecondScanWaitsOnTheQueueUntilTheFirstIsDone() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        Set<String> scanned = ConcurrentHashMap.newKeySet();
+        TlsEndpointDiscoveryAdapter adapter = adapter((host, port, mode) -> {
+            scanned.add(host);
+            started.countDown();
+            try {
+                finish.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return failed(host, port, Outcome.UNREACHABLE, "CONNECT_TIMEOUT");
+        });
+        CertDiscoveryMessage second = message(scope("\"second.example.test\"", "\"tlsPorts\":[443]"));
+        try (ExecutorService jobs = Executors.newFixedThreadPool(2)) {
+            Future<DiscoveryResult> first = jobs.submit(() -> adapter.discoverWithFailedScopes(
+                    message(scope("\"first.example.test\"", "\"tlsPorts\":[443]"))));
+            assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+            Future<DiscoveryResult> refused = jobs.submit(() -> adapter.discoverWithFailedScopes(second));
+            try {
+                assertThatThrownBy(() -> refused.get(5, TimeUnit.SECONDS)).cause()
+                        .isInstanceOfSatisfying(RetryableAgentException.class, e -> {
+                            assertThat(e.getErrorCode()).isEqualTo("DISCOVERY_TLS_BUSY");
+                            assertThat(e.getRetryAfter()).isEqualTo(Duration.ofSeconds(30));
+                        });
+                assertThat(scanned).containsExactly("first.example.test");
+            } finally {
+                finish.countDown();
+            }
+            first.get(10, TimeUnit.SECONDS);
+        }
+
+        assertThat(adapter.discoverWithFailedScopes(second).failedScopes()).hasSize(1);
+        assertThat(scanned).containsExactlyInAnyOrder("first.example.test", "second.example.test");
+    }
+
+    /** The wait must outlast a queue of scans, yet end before the server gives the scan up after 75 minutes. */
+    @Test
+    void aWaitingScanIsRetriedForAboutFiftyMinutes() {
+        RetryPolicy policy = RetryPolicy.from(new AgentProperties.RetryProperties());
+
+        assertThat(policy.exhausted("DISCOVERY_TLS_BUSY", 99, 99)).isFalse();
+        assertThat(policy.exhausted("DISCOVERY_TLS_BUSY", 100, 100)).isTrue();
+    }
+
+    /** When the agent itself fails, nothing is known about the address, so its row must stay as it was. */
+    @Test
+    void anAgentSideErrorIsAFailedScopeForARangeMemberToo() {
+        DiscoveryResult result = adapter((host, port, mode) -> switch (host) {
+            case "192.0.2.0" -> throw new IllegalStateException("boom");
+            case "192.0.2.1" -> failed(host, port, Outcome.UNREACHABLE, "CONNECT_FAILED");
+            case "192.0.2.2" -> failed(host, port, Outcome.UNREACHABLE, "NO_ROUTE");
+            default -> failed(host, port, Outcome.UNREACHABLE, "CONNECT_TIMEOUT");
+        }).discoverWithFailedScopes(message(scope("\"192.0.2.0/30\"", "\"tlsPorts\":[443]")));
+
+        assertThat(result.failedScopes()).extracting(DiscoveryFailedScope::getScopeId, DiscoveryFailedScope::getErrorCode)
+                .containsExactly(tuple("192.0.2.0:443", "SCAN_ERROR"), tuple("192.0.2.1:443", "CONNECT_FAILED"));
     }
 
     @Test

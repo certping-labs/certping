@@ -30,6 +30,7 @@ import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
+import java.net.NoRouteToHostException;
 import java.net.Socket;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
@@ -93,7 +94,8 @@ public class EndpointTlsProber {
 
     private static final Set<InetAddress> METADATA = Set.of(
             InetAddress.ofLiteral("100.100.100.200"), InetAddress.ofLiteral("168.63.129.16"),
-            InetAddress.ofLiteral("192.0.0.192"), InetAddress.ofLiteral("fd00:ec2::254"), InetAddress.ofLiteral("fd00:ec2::23"));
+            InetAddress.ofLiteral("192.0.0.192"), InetAddress.ofLiteral("fd00:ec2::254"), InetAddress.ofLiteral("fd00:ec2::23"),
+            InetAddress.ofLiteral("fd20:ce::254"));
     private static final byte[] NAT64_PREFIX = {0, 0x64, (byte) 0xff, (byte) 0x9b, 0, 0, 0, 0, 0, 0, 0, 0};
     private static final byte[] LOCAL_NAT64_PREFIX = {0, 0x64, (byte) 0xff, (byte) 0x9b, 0, 1};
 
@@ -336,7 +338,8 @@ public class EndpointTlsProber {
         }
         if (raw == null) {
             String code = connectError instanceof SocketTimeoutException ? "CONNECT_TIMEOUT"
-                    : connectError instanceof ConnectException ? "CONNECTION_REFUSED" : "CONNECT_FAILED";
+                    : connectError instanceof ConnectException ? "CONNECTION_REFUSED"
+                    : connectError instanceof NoRouteToHostException ? "NO_ROUTE" : "CONNECT_FAILED";
             return Contact.failed(failed(result, Outcome.UNREACHABLE, code, describe(connectError)));
         }
 
