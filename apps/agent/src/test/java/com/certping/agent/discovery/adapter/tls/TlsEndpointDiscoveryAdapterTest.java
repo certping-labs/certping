@@ -30,6 +30,9 @@ import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -71,6 +74,7 @@ class TlsEndpointDiscoveryAdapterTest {
         message.setTargetType(TargetType.TLS_ENDPOINTS);
         message.setOrganizationId("org-1");
         message.setCredentialScopeJson(scope);
+        message.setRequestedAt(Instant.now().toString());
         return message;
     }
 
@@ -283,6 +287,40 @@ class TlsEndpointDiscoveryAdapterTest {
 
         assertThat(adapter.discoverWithFailedScopes(second).failedScopes()).hasSize(1);
         assertThat(scanned).containsExactlyInAnyOrder("first.example.test", "second.example.test");
+    }
+
+    /**
+     * A postponed copy outlives the hour the command had, so an agent that was away could scan targets that were
+     * since removed. A time that is missing, unreadable or an hour ahead does not show how old the command is.
+     */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "yesterday", "-PT61M", "-P1D", "PT61M"})
+    void aScanThatIsNotKnownToBeRecentOpensNoConnection(String requested) {
+        AtomicInteger connections = new AtomicInteger();
+        CertDiscoveryMessage message = message(scope("\"one.example.test\"", "\"tlsPorts\":[443]"));
+        message.setRequestedAt(requested != null && requested.contains("P")
+                ? Instant.now().plus(Duration.parse(requested)).toString() : requested);
+        TlsEndpointDiscoveryAdapter adapter = adapter((host, port, mode) -> {
+            connections.incrementAndGet();
+            return failed(host, port, Outcome.UNREACHABLE, "CONNECT_TIMEOUT");
+        });
+
+        assertThatThrownBy(() -> adapter.discoverWithFailedScopes(message))
+                .isInstanceOfSatisfying(PermanentAgentException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo("DISCOVERY_TLS_EXPIRED"));
+        assertThat(connections).hasValue(0);
+    }
+
+    /** 100 waits of 30 s with 10% jitter are 55 minutes. */
+    @ParameterizedTest
+    @ValueSource(strings = {"PT0S", "-PT58M", "PT5M"})
+    void aScanThatWaitedItsFullTimeStillRuns(String requested) {
+        CertDiscoveryMessage message = message(scope("\"one.example.test\"", "\"tlsPorts\":[443]"));
+        message.setRequestedAt(Instant.now().plus(Duration.parse(requested)).toString());
+
+        assertThat(adapter((host, port, mode) -> failed(host, port, Outcome.UNREACHABLE, "CONNECT_TIMEOUT"))
+                .discoverWithFailedScopes(message).failedScopes()).hasSize(1);
     }
 
     /** The wait must outlast a queue of scans, yet end before the server gives the scan up after 75 minutes. */

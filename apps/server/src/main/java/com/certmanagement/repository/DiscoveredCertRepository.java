@@ -85,9 +85,9 @@ public interface DiscoveredCertRepository
     /*
      * The discovered certs PQC readiness covers: still present, not one CertPing manages (those are counted from
      * the certificates table), and one row per cert when it was found in several places. Rows are one cert when their
-     * serial and fingerprint match. A store reports no fingerprint, and an endpoint chooses the serial it serves, so
-     * without both fingerprints the expiry must match as well. The row with a fingerprint stands for the others,
-     * because the endpoint evidence is tied to it; then the oldest.
+     * serial and fingerprint match. Some stores report no fingerprint, and an endpoint chooses the serial it serves,
+     * so without both fingerprints the expiry must match as well. An endpoint's row stands for the others, because it
+     * holds what the handshake showed; then a row with a fingerprint, which names one cert; then the oldest.
      */
     String PQC_ELIGIBLE = """
             d.organizationId = :organizationId
@@ -102,8 +102,11 @@ public interface DiscoveredCertRepository
                              AND o.notAfter IS NOT DISTINCT FROM d.notAfter))
                     AND (o.managed IS NULL OR o.managed = false)
                     AND o.inventoryStatus <> com.certmanagement.entity.DiscoveryInventoryStatus.MISSING
-                    AND ((o.fingerprintSha256 IS NOT NULL AND d.fingerprintSha256 IS NULL)
-                         OR (o.id < d.id AND (o.fingerprintSha256 IS NOT NULL OR d.fingerprintSha256 IS NULL))))
+                    AND (CASE WHEN o.targetType = 'TLS_ENDPOINTS' THEN 2 WHEN o.fingerprintSha256 IS NULL THEN 0 ELSE 1 END
+                           > CASE WHEN d.targetType = 'TLS_ENDPOINTS' THEN 2 WHEN d.fingerprintSha256 IS NULL THEN 0 ELSE 1 END
+                         OR (o.id < d.id
+                             AND CASE WHEN o.targetType = 'TLS_ENDPOINTS' THEN 2 WHEN o.fingerprintSha256 IS NULL THEN 0 ELSE 1 END
+                               = CASE WHEN d.targetType = 'TLS_ENDPOINTS' THEN 2 WHEN d.fingerprintSha256 IS NULL THEN 0 ELSE 1 END)))
             """;
 
     @Query("SELECT " + PQC_DISCOVERED_COLUMNS + ", COUNT(d) AS count "

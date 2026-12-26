@@ -3,6 +3,7 @@
 
 package com.certping.agent.listener;
 
+import com.certping.agent.discovery.adapter.tls.TlsEndpointDiscoveryAdapter;
 import com.certping.agent.transport.TransportMessage;
 import com.certping.agent.transport.InboundMessage;
 import com.certping.agent.transport.InboundContext;
@@ -205,7 +206,8 @@ public class ScheduledRetryService {
             Map<String, Object> props = retry.getApplicationProperties();
             props.putAll(original.getApplicationProperties());
 
-            int nextRetryCount = currentRetryCount(original) + 1;
+            // Waiting for another scan is no failure: it has only its own count, so a later error keeps its retries.
+            int nextRetryCount = currentRetryCount(original) + (TlsEndpointDiscoveryAdapter.BUSY.equals(reasonCode) ? 0 : 1);
             props.put(PROP_RETRY_COUNT, nextRetryCount);
             props.put(PROP_RETRY_COUNT_PREFIX + reasonCode, currentRetryCount(original, reasonCode) + 1);
             props.put(PROP_LAST_RETRY_REASON, reasonCode);

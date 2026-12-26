@@ -404,6 +404,38 @@ class DiscoveryServiceTest {
         assertThat(captor.getValue().getFirst().getProviderData().get("host").asString()).isEqualTo("a.example.test");
     }
 
+    /**
+     * Kubernetes agents report the fingerprint in upper case with colons. It is stored in the form endpoints use, so
+     * the PQC report can match the two; Managed still follows the serial number, as for the other stores.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void persistDiscoveryResults_kubernetesFingerprint_isStoredNormalizedAndDoesNotDecideManaged() {
+        when(discoveredCertRepository.findAllByOrganizationIdAndResourceIdIn(anyLong(), anyList())).thenReturn(List.of());
+        when(certificateRepository.streamSerialNumberAndXrefByOrganizationId(anyLong()))
+                .thenAnswer(invocation -> Stream.of(serialXref("1A2B", "cert-1", "CD:".repeat(31) + "CD")));
+        DiscoveredCertEntry whole = kubernetesEntry("k8s://a", "AB:".repeat(31) + "AB");
+        DiscoveredCertEntry broken = kubernetesEntry("k8s://b", "AB:CD");
+        CertDiscoveryResponse response = buildSuccessResponse(List.of(whole, broken));
+        response.setTargetType("KUBERNETES_SECRETS");
+
+        service.persistDiscoveryResults(response);
+
+        ArgumentCaptor<List<DiscoveredCertEntity>> captor = ArgumentCaptor.forClass(List.class);
+        verify(discoveredCertRepository).saveAll(captor.capture());
+        assertThat(captor.getValue()).extracting(DiscoveredCertEntity::getFingerprintSha256)
+                .containsExactly("ab".repeat(32), null);
+        assertThat(captor.getValue()).extracting(DiscoveredCertEntity::getManaged).containsOnly(true);
+    }
+
+    private DiscoveredCertEntry kubernetesEntry(String resourceId, String fingerprint) {
+        DiscoveredCertEntry entry = new DiscoveredCertEntry();
+        entry.setResourceId(resourceId);
+        entry.setSerialNumber("1A:2B");
+        entry.setKubernetesData(objectMapper.readTree("{\"source\":{\"fingerprintSha256\":\"" + fingerprint + "\"}}"));
+        return entry;
+    }
+
     /** Without a stored fingerprint there is nothing to prove it is the issued certificate, so it is not claimed. */
     @Test
     @SuppressWarnings("unchecked")

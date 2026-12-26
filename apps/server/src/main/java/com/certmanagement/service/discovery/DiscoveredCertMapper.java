@@ -15,6 +15,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -36,11 +37,11 @@ public class DiscoveredCertMapper {
         String normalizedSerial = DiscoveryService.normalizeSerial(entry.getSerialNumber());
         JsonNode tlsEndpoint = TARGET_TLS_ENDPOINTS.equals(targetType)
                 ? TlsEndpointDataValidator.toStored(entry.getTlsEndpointData()) : null;
-        String fingerprint = tlsEndpoint == null ? null
+        String served = tlsEndpoint == null ? null
                 : tlsEndpoint.get("chain").get(0).get("sha256Fingerprint").asString();
         SerialXref issued = managedBySerial.get(normalizedSerial);
         Boolean isManaged = normalizedSerial.isEmpty() ? null
-                : issued != null && sameCertificate(issued.getFingerprintSha256(), fingerprint);
+                : issued != null && sameCertificate(issued.getFingerprintSha256(), served);
         DiscoveredCertEntity entity = existing != null ? existing : new DiscoveredCertEntity();
         entity.setOrganizationId(organizationId);
         entity.setRequestId(requestId);
@@ -61,7 +62,7 @@ public class DiscoveredCertMapper {
         entity.setKeyUsage(entry.getKeyUsage());
         entity.setExtendedKeyUsage(entry.getExtendedKeyUsage());
         entity.setCertType(entry.getCertType());
-        entity.setFingerprintSha256(fingerprint);
+        entity.setFingerprintSha256(served != null ? served : kubernetesFingerprint(entry.getKubernetesData()));
         entity.setProviderData(TARGET_KUBERNETES_SECRETS.equals(targetType) ? entry.getKubernetesData() : tlsEndpoint);
         entity.setInventoryStatus(DiscoveryInventoryStatus.PRESENT);
         entity.setMissingSince(null);
@@ -70,13 +71,22 @@ public class DiscoveredCertMapper {
         return entity;
     }
 
+    /** The leaf's fingerprint a Kubernetes agent reports (upper-case, with colons) as lower-case hex; else null. */
+    private static String kubernetesFingerprint(JsonNode kubernetesData) {
+        if (kubernetesData == null) {
+            return null;
+        }
+        String hex = kubernetesData.path("source").path("fingerprintSha256").asString("").replace(":", "");
+        return hex.matches("[0-9A-Fa-f]{64}") ? hex.toLowerCase(Locale.ROOT) : null;
+    }
+
     /**
      * Whether a discovered certificate with an issued one's serial number is that certificate. A provider's own
-     * store reports no fingerprint and its serial number is enough; an endpoint can serve any serial number, so
+     * store is trusted for its serial number, so {@code served} is null there; an endpoint can serve any serial number, so
      * there the fingerprint must match, and a certificate stored without one is never claimed.
      */
-    private static boolean sameCertificate(String issued, String discovered) {
-        return discovered == null || (issued != null && discovered.equalsIgnoreCase(issued.replaceAll("[\\s:]", "")));
+    private static boolean sameCertificate(String issued, String served) {
+        return served == null || (issued != null && served.equalsIgnoreCase(issued.replaceAll("[\\s:]", "")));
     }
 
     /**
