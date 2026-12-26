@@ -21,6 +21,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -173,6 +174,14 @@ public class QueueAgentResponseWorker implements SmartLifecycle {
                 log.warn("Agent result rejected: reason={}, messageType={}, organizationId={}",
                         e.getReason(), messageType, verified.organizationId());
                 queue.deadLetter(channel, message.id(), message.lockToken(), e.getReason(), e.getMessage());
+                return;
+            }
+            Optional<String> refused = queue.refuseResult(Long.parseLong(verified.organizationId()), tokenId,
+                    messageType, message.body());
+            if (refused.isPresent()) {
+                log.warn("Agent result rejected: reason=JobNotGiven, messageType={}, organizationId={}, agentTokenId={}",
+                        messageType, verified.organizationId(), tokenId);
+                queue.deadLetter(channel, message.id(), message.lockToken(), "JobNotGiven", refused.get());
                 return;
             }
             log.info("Agent result received: channel={}, messageType={}, deliveryCount={}, messageId={}",

@@ -120,4 +120,20 @@ public class TransportProperties {
         }
         return inboundQueuePattern.replace("{orgId}", organizationId);
     }
+
+    /** The organization whose agents read {@code channel}; null when it is not an inbound channel. */
+    Long organizationOfInbound(String channel) {
+        int at = inboundQueuePattern.indexOf("{orgId}");
+        if (at < 0 || channel == null) {
+            return null;
+        }
+        String prefix = inboundQueuePattern.substring(0, at);
+        String suffix = inboundQueuePattern.substring(at + "{orgId}".length());
+        if (channel.length() <= prefix.length() + suffix.length()
+                || !channel.startsWith(prefix) || !channel.endsWith(suffix)) {
+            return null;
+        }
+        String id = channel.substring(prefix.length(), channel.length() - suffix.length());
+        return id.matches("[0-9]{1,18}") ? Long.valueOf(id) : null;
+    }
 }

@@ -86,6 +86,30 @@ class CertPersistenceServiceTest {
     }
 
         @Test
+        void anIssuanceNoAgentCouldDoIsNotSaved() {
+                CertPersistenceService service = newService();
+                CertificateEntity cert = buildCert("PENDING");
+                com.certmanagement.entity.DomainCredentialConfigEntity config =
+                                com.certmanagement.entity.DomainCredentialConfigEntity.builder()
+                                                .userDomainCertId(1L).dnsConfig(java.util.Map.of("example.com", "dns"))
+                                                .deploymentTargets(java.util.List.of("vault")).build();
+                com.certmanagement.entity.RenewalScheduleEntity schedule =
+                                com.certmanagement.entity.RenewalScheduleEntity.builder()
+                                                .caCredentialHandle("ca").acmeAccountHandle("acme").build();
+                com.certmanagement.service.agent.AgentGroupService groups =
+                                org.mockito.Mockito.mock(com.certmanagement.service.agent.AgentGroupService.class);
+                org.mockito.Mockito.doThrow(new com.certmanagement.exception.ConflictException("no agent"))
+                                .when(groups).requireAgent(ORGANIZATION_ID, null, java.util.List.of("dns", "vault"), "ca", "acme");
+                org.springframework.test.util.ReflectionTestUtils.setField(service, "agentGroups", groups);
+
+                org.assertj.core.api.Assertions.assertThatThrownBy(
+                                () -> service.persistIssuance(cert, config, schedule, "r", "c"))
+                                .isInstanceOf(com.certmanagement.exception.ConflictException.class);
+                verify(certificateRepository, never()).save(any());
+                verify(domainCredConfigRepository, never()).save(any());
+        }
+
+        @Test
         void softDeleteAndInsertEvent_whenUpdated_disablesScheduleAndSavesDeletedEvent() {
                 CertPersistenceService service = newService();
 

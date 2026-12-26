@@ -22,10 +22,12 @@ import com.certmanagement.repository.CertificateEventRepository;
 import com.certmanagement.repository.CertificateRepository;
 import com.certmanagement.repository.DomainCredentialConfigRepository;
 import com.certmanagement.repository.RenewalScheduleRepository;
+import com.certmanagement.service.agent.AgentGroupService;
 import com.certmanagement.service.deployment.KubernetesDeploymentConfigResolver;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,6 +59,10 @@ public class CertConversionService {
     private final CertificateFeatureLocks certificateFeatureLocks;
     /** Writes the conversion's audit row in this transaction. */
     private final com.certmanagement.service.audit.CertificateAuditRecorder certificateAudit;
+
+    /** Optional: absent in unit tests that build this service without it. */
+    @Autowired(required = false)
+    private AgentGroupService agentGroups;
 
     /** The 423 a conversion with deployment targets gets while CERTIFICATE_DEPLOYMENT is off. */
     static final String DEPLOYMENT_OFF_MESSAGE = "Automatic deployment is turned off for your organization. "
@@ -103,6 +109,12 @@ public class CertConversionService {
             sanNamesByCredential(cert, primaryDomain, dnsConfig);
         }
         List<String> deploymentTargets = buildValidatedDeploymentTargets(organizationId, request.getDeploymentTargets());
+        if (agentGroups != null) {
+            List<String> used = new ArrayList<>(dnsConfig.values());
+            used.addAll(deploymentTargets);
+            agentGroups.requireAgent(organizationId, null, used, cert.getCaCredentialHandle(),
+                    cert.getAcmeAccountHandle());
+        }
         List<String> targetsBefore = new ArrayList<>();
         DomainCredentialConfigEntity config = upsertCredentialConfig(cert.getUserDomainCertId(), dnsConfig,
                 deploymentTargets, targetsBefore);

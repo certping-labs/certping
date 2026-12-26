@@ -125,6 +125,9 @@ public class CertIssuanceService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.certmanagement.service.agent.AgentGroupService agentGroups;
+
     void setTransactionTemplate(org.springframework.transaction.support.TransactionTemplate transactionTemplate) {
         this.transactionTemplate = transactionTemplate;
     }
@@ -420,6 +423,7 @@ public class CertIssuanceService {
         CredentialReferenceEntity deployCred =
                 resolveActiveCredential(organizationId, request.getDeploymentCredentialXref());
         validateDeployCredential(deployCred, request);
+        requireAgentFor(organizationId, cert, deployCred);
         if (request.getVerification() != null) {
             request.getVerification().normalized(); // refused before anything is saved
         }
@@ -1192,6 +1196,23 @@ public class CertIssuanceService {
         if (!"KUBERNETES_SECRETS".equals(cred.getProvider()) && hasKubernetesExtras) {
             throw new BadRequestException("useDefault/config is supported only for targetType KUBERNETES_SECRETS");
         }
+    }
+
+    /** Refuses a deployment no agent could do: the job is for the certificate's own credentials and the target. */
+    private void requireAgentFor(Long organizationId, CertificateEntity cert, CredentialReferenceEntity target) {
+        if (agentGroups == null) {
+            return;
+        }
+        List<String> used = new ArrayList<>(List.of(target.getCredentialXref()));
+        domainCredConfigRepository.findByUserDomainCertId(cert.getUserDomainCertId()).ifPresent(config -> {
+            if (config.getDnsConfig() != null) {
+                used.addAll(config.getDnsConfig().values());
+            }
+            if (config.getDeploymentTargets() != null) {
+                used.addAll(config.getDeploymentTargets());
+            }
+        });
+        agentGroups.requireAgent(organizationId, null, used, cert.getCaCredentialHandle(), cert.getAcmeAccountHandle());
     }
 
     private String resolveManualDeploymentConfig(Long organizationId,

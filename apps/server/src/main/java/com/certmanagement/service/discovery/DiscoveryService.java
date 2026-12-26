@@ -36,8 +36,10 @@ import com.certmanagement.service.FeatureFlagService;
 import com.certmanagement.service.lifecycle.FeatureLifecycleLock;
 import com.certmanagement.service.OrgTypeResolver;
 import com.certmanagement.service.audit.DiscoveryAuditRecorder;
+import com.certmanagement.service.agent.AgentGroupService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -113,6 +115,10 @@ public class DiscoveryService {
     /** The member's discovery rows, written in the run's own transaction. */
     private final DiscoveryAuditRecorder         discoveryAudit;
 
+    /** Optional: absent in unit tests that build this service without it. */
+    @Autowired(required = false)
+    private AgentGroupService agentGroups;
+
     // ------------------------------------------------------------------ //
     //  Outbound trigger
     // ------------------------------------------------------------------ //
@@ -136,6 +142,9 @@ public class DiscoveryService {
             assertDiscoveryEnabled(organizationId);
             CredentialReferenceEntity credential = loadActiveDeploymentCredential(
                     organizationId, normalizedCredentialXref);
+            if (agentGroups != null) {
+                agentGroups.requireAgent(organizationId, null, List.of(normalizedCredentialXref));
+            }
             DiscoveryConfigEntity config = upsertDiscoveryConfig(
                     organizationId, normalizedTargetType, credential);
             return prepareDispatch(config, credential, DiscoveryAuditRecorder.Trigger.NEW);

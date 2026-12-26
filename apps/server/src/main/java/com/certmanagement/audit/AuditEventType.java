@@ -540,6 +540,21 @@ public enum AuditEventType {
             s -> "Revoked the agent token" + quoted(s.name()),
             s -> "Could not revoke the agent token"),
 
+    // ── Agent groups ─────────────────────────────────────────────────────
+    // Which agents may work with which credentials. Agents and credentials are named, never valued.
+    AGENT_GROUP_CREATED("agent_group.created", CUSTOMER, ACCESS_CONTROL, "CREATE", ResourceType.AGENT, null,
+            Allowed.NONE.changes("agents", "credentials"),
+            s -> "Created the agent group" + quoted(s.name()),
+            s -> "Could not create the agent group" + quoted(s.name())),
+    AGENT_GROUP_UPDATED("agent_group.updated", CUSTOMER, ACCESS_CONTROL, "UPDATE", ResourceType.AGENT, null,
+            Allowed.NONE.changes("name", "agents", "credentials"),
+            s -> "Changed the agent group" + quoted(s.name()),
+            s -> "Could not change the agent group" + quoted(s.name())),
+    AGENT_GROUP_DELETED("agent_group.deleted", CUSTOMER, ACCESS_CONTROL, "DELETE", ResourceType.AGENT, null,
+            Allowed.NONE,
+            s -> "Deleted the agent group" + quoted(s.name()),
+            s -> "Could not delete the agent group" + quoted(s.name())),
+
 
     // ── Sensitive access (the Access view) ───────────────────────────────
     // Reads of something sensitive, recorded with @AuditedRead and grouped to one row per organization, actor,

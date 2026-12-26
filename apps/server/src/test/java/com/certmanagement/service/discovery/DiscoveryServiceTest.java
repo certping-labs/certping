@@ -150,6 +150,22 @@ class DiscoveryServiceTest {
     }
 
     @Test
+    void aDiscoveryNoAgentCouldDoIsRefusedBeforeAnythingIsSaved() {
+        when(credentialReferenceRepository.findByCredentialXref(CRED_XREF))
+                .thenReturn(Optional.of(buildCredential()));
+        com.certmanagement.service.agent.AgentGroupService groups =
+                org.mockito.Mockito.mock(com.certmanagement.service.agent.AgentGroupService.class);
+        org.mockito.Mockito.doThrow(new com.certmanagement.exception.ConflictException("no agent"))
+                .when(groups).requireAgent(ORG_ID, null, List.of(CRED_XREF));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "agentGroups", groups);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.triggerDiscovery(ORG_ID, TARGET_TYPE, CRED_XREF))
+                .isInstanceOf(com.certmanagement.exception.ConflictException.class);
+        verify(discoveryConfigRepository, org.mockito.Mockito.never()).save(any());
+        verify(certAgentPublisher, org.mockito.Mockito.never()).publishDiscoveryCommand(any());
+    }
+
+    @Test
     void triggerDiscovery_usesSuppliedCorrelationIdForDiscoveryTrace() {
         GatewayRequestContext.set(1, ORG_ID.toString(), "req-frontend-123", "admin@example.com");
         GatewayRequestContext.setCorrelationId("corr-frontend-123");

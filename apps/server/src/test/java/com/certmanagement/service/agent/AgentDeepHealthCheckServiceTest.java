@@ -69,6 +69,24 @@ class AgentDeepHealthCheckServiceTest {
     }
 
     @Test
+    void theSecretsOfEachAgentGroupAreCheckedInTheirOwnJob() {
+        when(pathDerivationService.derivePaths(5L)).thenReturn(List.of("a", "b", "c"));
+        com.certmanagement.messaging.transport.PostgresMessageQueue queue =
+                org.mockito.Mockito.mock(com.certmanagement.messaging.transport.PostgresMessageQueue.class);
+        when(queue.splitByGroups(5L, List.of("a", "b", "c"))).thenReturn(List.of(List.of("a", "c"), List.of("b")));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "queue", queue);
+
+        service.trigger(5L);
+
+        org.mockito.ArgumentCaptor<com.certmanagement.messaging.model.AgentDeepHealthCheckCommand> sent =
+                org.mockito.ArgumentCaptor.forClass(com.certmanagement.messaging.model.AgentDeepHealthCheckCommand.class);
+        verify(certAgentPublisher, org.mockito.Mockito.times(2)).publishDeepHealthCheck(sent.capture());
+        assertThat(sent.getAllValues()).allSatisfy(c -> assertThat(c.getTotalChunks()).isEqualTo(2))
+                .extracting(com.certmanagement.messaging.model.AgentDeepHealthCheckCommand::getSecretHandles)
+                .containsExactly(List.of("a", "c"), List.of("b"));
+    }
+
+    @Test
     void ingestResponse_isIdempotentByMetricKey() {
         AgentDeepHealthCheckEntity entity = AgentDeepHealthCheckEntity.builder()
                 .deepCheckId("dhc-1")

@@ -11,6 +11,7 @@ import com.certmanagement.entity.AgentDeepHealthCheckEntity;
 import com.certmanagement.entity.AgentDeepHealthCheckMetricEntity;
 import com.certmanagement.enums.AgentDeepHealthCheckStatus;
 import com.certmanagement.enums.AgentDeepHealthMetricStatus;
+import com.certmanagement.messaging.transport.PostgresMessageQueue;
 import com.certmanagement.messaging.CertAgentPublisher;
 import com.certmanagement.messaging.model.AgentDeepHealthCheckCommand;
 import com.certmanagement.messaging.model.AgentDeepHealthCheckResponse;
@@ -25,6 +26,7 @@ import com.certmanagement.util.MdcIds;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -53,6 +55,10 @@ public class AgentDeepHealthCheckService {
     /** The deep-check row of the audit trail, written in the check's transaction. */
     private final MonitoringAuditRecorder monitoringAudit;
 
+    /** Optional: absent in unit tests that build this service without it. */
+    @Autowired(required = false)
+    private PostgresMessageQueue queue;
+
     @Transactional
     public AgentDeepHealthTriggerResponseDto trigger(Long organizationId) {
         String deepCheckId = "dhc-" + UUID.randomUUID();
@@ -65,7 +71,9 @@ public class AgentDeepHealthCheckService {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
 
         List<String> paths = pathDerivationService.derivePaths(organizationId);
-        List<List<String>> chunks = chunk(paths, MAX_PATHS_PER_MESSAGE);
+        // One job never asks for the secrets of different agent groups: no agent might be in all of them.
+        List<List<String>> parts = queue == null ? List.of(paths) : queue.splitByGroups(organizationId, paths);
+        List<List<String>> chunks = parts.stream().flatMap(part -> chunk(part, MAX_PATHS_PER_MESSAGE).stream()).toList();
         int totalChunks = Math.max(1, chunks.size());
         String orgType = orgTypeResolver.resolve(organizationId);
 
