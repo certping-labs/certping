@@ -52,11 +52,13 @@ Without groups nothing changes: every agent gets every job.
 
 - **Credentials of several groups.** A certificate's jobs are for all the credentials it uses:
   DNS, CA and deployment targets. When they are in several groups, only an agent that is in all of
-  them gets the jobs. A certificate, a deployment, a discovery or a group that no agent could serve
-  is refused when you save it, with the groups named. To share one DNS credential between networks,
+  them gets the jobs. Saving a certificate, a deployment or a discovery whose credentials no agent
+  can use together is refused, with the groups named, and so is changing a group so that a
+  certificate's credentials end up in several groups without a common agent. A group with
+  credentials and no agents can be saved: its jobs wait until you add an agent. To share one DNS credential between networks,
   give it a group of its own with the agents of both.
-- **Jobs no agent can take.** When a group loses its last agent, for example because its token was
-  revoked or expired, its jobs wait. The **Agents** page then says how many wait and for which
+- **Jobs no agent can take.** When a group has no agent, for example because the token of its last
+  one was revoked or expired, its jobs wait. The **Agents** page then says how many wait and for which
   groups. Add an agent to the group and they go on. An agent that is only offline does not count
   as missing.
 - **One secret store per group.** The agent that issues a certificate keeps its key in its own
@@ -65,8 +67,13 @@ Without groups nothing changes: every agent gets every job.
   put in a group has its key in the store of the agent that issued it; renew it once if the
   group's agents cannot read that store.
 - **Put a new credential in its group before you use it.** Until then any agent gets its jobs.
+- **Changing the secret path of a CA credential.** Its certificates and their renewals follow to
+  the new path and stay in the group. If another CA credential in a different group has the same
+  path, the change is refused, because CertPing cannot tell whose certificates they are. A
+  certificate whose CA path is no longer that of any credential gets its jobs done only by an agent
+  that is in the groups of all credentials of that CA.
 - **Deleting.** A group is deleted only once no credential is in it, because any agent could use
-  them then.
+  them then, and once no job is queued for a credential that was deleted while in the group.
 
 Changing groups needs the same role as managing agents, and is in the audit log as
 `agent_group.created`, `agent_group.updated` and `agent_group.deleted`, with the agents and
@@ -75,7 +82,12 @@ credentials before and after. The API is `/api/v1/agent-groups` (`GET`, `POST`, 
 **Upgrading.** Create the first group after every server replica runs the new version. A replica of
 an older version gives out no job of an organization that has groups, also after a rollback, and
 the result of a job it gave out before is not accepted once there is a group. Agents need no
-upgrade.
+upgrade. With your own `CERTPING_TRANSPORT_INBOUND_QUEUE_PATTERN` the older replica is not held
+back: it still gives any job to any agent, so there it is essential that none runs, also after a
+rollback, while the organization has a group.
+
+**Large backlogs.** An agent's poll reads past every waiting job it may not have, so the cost of an
+empty poll grows with the number of jobs waiting for other groups.
 
 ## The Agents page
 

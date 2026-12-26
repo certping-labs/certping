@@ -65,8 +65,8 @@ goes to exactly one of them. While an agent works it renews its hold on the job,
 minutes, so a slow DNS check never makes a second agent start the same job. Finished jobs are
 deleted. A job that fails 10 times is set aside as dead and kept 14 days for inspection, and
 sending the same job twice is ignored. A job for a credential in an agent group is given only to an
-agent of that group ([Trust model of agent tokens](#trust-model-of-agent-tokens)). A new job reaches a waiting agent in about half a second,
-and each agent runs 8 jobs at once by default (`CERTPING_AGENT_MAX_CONCURRENT_JOBS`).
+agent of that group ([Trust model of agent tokens](#trust-model-of-agent-tokens)). A new job
+reaches a waiting agent in about half a second, and each agent runs 8 jobs at once by default (`CERTPING_AGENT_MAX_CONCURRENT_JOBS`).
 
 Using the database the server already needs means a complete installation is one server, one
 PostgreSQL, one Valkey and any number of agents. There is no broker to install, secure, back up or
@@ -387,7 +387,10 @@ Agent groups narrow that. With the first group of an organization:
   every delivery and with the groups as they are at that moment.
 - Every job of a certificate counts all the credentials the certificate uses (DNS, CA and
   deployment targets), so an agent outside the group of a deployment target does not create the
-  key that is deployed there.
+  key that is deployed there. The credentials are read when the job is queued, and again when an
+  agent puts it back for a retry. A target added to the certificate while a job is waiting or
+  running does not count for that job: renew the certificate once if an agent outside the target's
+  group may have made its key.
 - A result is applied only if the agent that sent it was given that job, and only if the result's
   type and ids are those of the job. Any other is set aside as dead with the reason
   `JobNotGiven`. An agent can put a job back for a later retry only while it holds it, and it
