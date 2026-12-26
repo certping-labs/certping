@@ -58,6 +58,8 @@
 
     <properties>
         <java.version>25</java.version>
+        <!-- CVE-2026-118028; remove once Spring Boot manages 11.0.29 or later -->
+        <tomcat.version>11.0.29</tomcat.version>
         <!-- Azure SDK versions, pinned together so the SDK modules stay compatible -->
         <azure-keyvault-secrets.version>4.13.1</azure-keyvault-secrets.version>
         <azure-identity.version>1.19.0</azure-identity.version>

@@ -6614,13 +6614,13 @@ org.apache.logging.log4j:log4j-api 2.26.1
 org.apache.logging.log4j:log4j-to-slf4j 2.26.1
     Apache-2.0
     https://logging.apache.org/log4j/2.x/
-org.apache.tomcat.embed:tomcat-embed-core 11.0.27
+org.apache.tomcat.embed:tomcat-embed-core 11.0.29
     Apache-2.0
     https://tomcat.apache.org/
-org.apache.tomcat.embed:tomcat-embed-el 11.0.27
+org.apache.tomcat.embed:tomcat-embed-el 11.0.29
     Apache-2.0
     https://tomcat.apache.org/
-org.apache.tomcat.embed:tomcat-embed-websocket 11.0.27
+org.apache.tomcat.embed:tomcat-embed-websocket 11.0.29
     Apache-2.0
     https://tomcat.apache.org/
 org.aspectj:aspectjweaver 1.9.27
@@ -7584,13 +7584,13 @@ org.apache.logging.log4j:log4j-api 2.26.1
 org.apache.logging.log4j:log4j-to-slf4j 2.26.1
     Apache-2.0
     https://logging.apache.org/log4j/2.x/
-org.apache.tomcat.embed:tomcat-embed-core 11.0.27
+org.apache.tomcat.embed:tomcat-embed-core 11.0.29
     Apache-2.0
     https://tomcat.apache.org/
-org.apache.tomcat.embed:tomcat-embed-el 11.0.27
+org.apache.tomcat.embed:tomcat-embed-el 11.0.29
     Apache-2.0
     https://tomcat.apache.org/
-org.apache.tomcat.embed:tomcat-embed-websocket 11.0.27
+org.apache.tomcat.embed:tomcat-embed-websocket 11.0.29
     Apache-2.0
     https://tomcat.apache.org/
 org.bitbucket.b_c:jose4j 0.9.6
@@ -8162,13 +8162,13 @@ org.apache.logging.log4j:log4j-api 2.26.1
 org.apache.logging.log4j:log4j-to-slf4j 2.26.1
     Apache-2.0
     https://logging.apache.org/log4j/2.x/
-org.apache.tomcat.embed:tomcat-embed-core 11.0.27
+org.apache.tomcat.embed:tomcat-embed-core 11.0.29
     Apache-2.0
     https://tomcat.apache.org/
-org.apache.tomcat.embed:tomcat-embed-el 11.0.27
+org.apache.tomcat.embed:tomcat-embed-el 11.0.29
     Apache-2.0
     https://tomcat.apache.org/
-org.apache.tomcat.embed:tomcat-embed-websocket 11.0.27
+org.apache.tomcat.embed:tomcat-embed-websocket 11.0.29
     Apache-2.0
     https://tomcat.apache.org/
 org.aspectj:aspectjweaver 1.9.27
@@ -11142,7 +11142,7 @@ This product includes software developed at
 The Apache Software Foundation (http://www.apache.org/).
 
 ----------------------------------------------------------------------------------------------------
-From: org.apache.tomcat.embed:tomcat-embed-core 11.0.27 (META-INF/NOTICE)
+From: org.apache.tomcat.embed:tomcat-embed-core 11.0.29 (META-INF/NOTICE)
 ----------------------------------------------------------------------------------------------------
 Apache Tomcat
 Copyright 1999-2026 The Apache Software Foundation
@@ -11177,8 +11177,8 @@ may be obtained from:
 http://www.oracle.com/webfolder/technetwork/jsc/xml/ns/javaee/index.html
 
 ----------------------------------------------------------------------------------------------------
-From: org.apache.tomcat.embed:tomcat-embed-el 11.0.27 (META-INF/NOTICE)
-      org.apache.tomcat.embed:tomcat-embed-websocket 11.0.27 (META-INF/NOTICE)
+From: org.apache.tomcat.embed:tomcat-embed-el 11.0.29 (META-INF/NOTICE)
+      org.apache.tomcat.embed:tomcat-embed-websocket 11.0.29 (META-INF/NOTICE)
 ----------------------------------------------------------------------------------------------------
 Apache Tomcat
 Copyright 1999-2026 The Apache Software Foundation
@@ -17811,7 +17811,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
-From: org.apache.tomcat.embed:tomcat-embed-core 11.0.27 (META-INF/LICENSE)
+From: org.apache.tomcat.embed:tomcat-embed-core 11.0.29 (META-INF/LICENSE)
 ----------------------------------------------------------------------------------------------------
 APACHE TOMCAT SUBCOMPONENTS:
 
