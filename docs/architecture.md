@@ -64,7 +64,8 @@ with `FOR UPDATE SKIP LOCKED`, so many agents and server replicas can pull at on
 goes to exactly one of them. While an agent works it renews its hold on the job, for up to 30
 minutes, so a slow DNS check never makes a second agent start the same job. Finished jobs are
 deleted. A job that fails 10 times is set aside as dead and kept 14 days for inspection, and
-sending the same job twice is ignored. A new job reaches a waiting agent in about half a second,
+sending the same job twice is ignored. A job for a credential in an agent group is given only to an
+agent of that group ([Trust model of agent tokens](#trust-model-of-agent-tokens)). A new job reaches a waiting agent in about half a second,
 and each agent runs 8 jobs at once by default (`CERTPING_AGENT_MAX_CONCURRENT_JOBS`).
 
 Using the database the server already needs means a complete installation is one server, one
@@ -342,8 +343,10 @@ For certificates whose keys must not be readable from the server host:
    ([agents.md](agents.md#create-an-agent-token)).
 2. Give that agent its own cloud secret manager (AWS Secrets Manager, Azure Key Vault or Google
    Secret Manager), not `LOCAL`. The `certping-agent` chart refuses `LOCAL`.
-3. Put those certificates in an organization served only by that agent, so the bundled agent
-   never takes their jobs (see [agent tokens](#trust-model-of-agent-tokens) below). Set
+3. Put the certificates' DNS, CA or deployment credentials in an
+   [agent group](agents.md#agent-groups) with only that agent, before you issue them, so the
+   bundled agent never takes their jobs (see [agent tokens](#trust-model-of-agent-tokens) below).
+   Or put those certificates in an organization served only by that agent: set
    `CERTPING_BOOTSTRAP_AGENT_ORG` or `bootstrapAgentOrganization` so the bundled agent works for
    a different organization, or turn it off in Helm with `bundledAgent.enabled: false`.
 4. Do not use export for those certificates. Export is the one path through which the server
@@ -367,7 +370,8 @@ through the agent, encrypted to the requester and off by default per organizatio
 
 ### Trust model of agent tokens
 
-An agent token is trusted for its whole organization. In 0.1.0-beta.1:
+Until an organization has an [agent group](agents.md#agent-groups), an agent token is trusted for
+the whole organization:
 
 - Every agent of an organization takes jobs from one queue, and any agent may receive any job of
   that organization. Jobs carry credential handles for DNS providers, CAs and deployment
@@ -376,10 +380,39 @@ An agent token is trusted for its whole organization. In 0.1.0-beta.1:
 - So a leaked token of a lab agent gives its holder the jobs and credential handles of every
   production certificate in the same organization.
 
+Agent groups narrow that. With the first group of an organization:
+
+- A job, with the credential handles in it, is given only to an agent that is in the group of
+  every credential the job is for. The query that takes a job from the queue checks this, on
+  every delivery and with the groups as they are at that moment.
+- Every job of a certificate counts all the credentials the certificate uses (DNS, CA and
+  deployment targets), so an agent outside the group of a deployment target does not create the
+  key that is deployed there.
+- A result is applied only if the agent that sent it was given that job, and only if the result's
+  type and ids are those of the job. Any other is set aside as dead with the reason
+  `JobNotGiven`. An agent can put a job back for a later retry only while it holds it, and it
+  stays the same job.
+- A credential in no group is for any agent, and an agent in no group gets only the jobs of such
+  credentials.
+
+In every organization, with or without groups, only the token that took a job can renew, complete,
+abandon or dead-letter it.
+
+What groups do not cover:
+
+- Secret stores. A handle names a secret; the store decides who reads it. Give the agents of
+  different groups different stores.
+- What an agent saw before a credential was put in the group.
+- Jobs that are for no saved credential: checks of monitored endpoints and TLS endpoint scans go
+  to any agent of the organization.
+- What an agent reports on its own, without a job: its health, and SCEP and device source
+  messages. Any agent of the organization can send those.
+
 What to do:
 
-- Use one organization per trust zone. Do not put a lab agent and a production agent in the same
-  organization.
+- Put a lab agent and a production agent in the same organization only with the production
+  credentials in a group the lab agent is not in. One organization per trust zone separates more:
+  users, inventory and settings too.
 - Do not share one agent between organizations that should not reach each other's systems.
 - Give a token an expiry when you create it (**Expires after** on the **Agents** card, or
   `expiresInDays` from 1 to 3650 in the API). Without one it never expires. The bundled agent's
@@ -389,8 +422,7 @@ What to do:
 - Each applied result is recorded with the token that delivered it (table
   `agent_result_receipts`), so after a token leak you can tell which results it sent.
 
-Planned for a later release: per-agent identity, jobs addressed to one agent, results accepted only
-from that agent, and mTLS.
+Planned for a later release: per-agent identity and mTLS.
 
 ### Kubernetes: scope to the namespaces you need
 
@@ -489,13 +521,13 @@ organization it works for. The server keeps only a SHA-256 hash of the token. Ev
 runs a bundled agent next to the server, with a token generated at install time, and it joins the
 first organization.
 
-All agents of one organization share one queue, and any of them may take any job. There is no way
-in 0.1.0-beta.1 to send a job to a particular agent. That keeps the queue simple and lets you add an
-agent for throughput without configuring anything, but it means every agent of an organization
-needs the same reach. An agent that cannot see a cluster will still take that cluster's jobs and
-fail them. It also means an agent token is trusted for its whole organization: any agent can
-receive any job, with its credential handles, and post its result. Use one organization per trust
-zone ([Trust model of agent tokens](#trust-model-of-agent-tokens)). Details and sizing:
+All agents of one organization share one queue, and any of them may take any job unless its
+credentials are in an [agent group](agents.md#agent-groups). That lets you add an agent for
+throughput without configuring anything, but without groups every agent of an organization needs
+the same reach: an agent that cannot see a cluster will still take that cluster's jobs and fail
+them. It also means an agent token is trusted for its whole organization: any agent can receive
+any job, with its credential handles, and post its result. Use agent groups, or one organization
+per trust zone ([Trust model of agent tokens](#trust-model-of-agent-tokens)). Details and sizing:
 [agents.md](agents.md).
 
 ### Credentials
@@ -651,7 +683,9 @@ platform-wide log. By project rule, private keys and credential values are never
 nothing is dropped until that retention is confirmed.
 
 Agent tokens are part of the trail: creating one records `agent_token.created` and revoking one
-records `agent_token.revoked`. The row names the token (its id and name), never its value.
+records `agent_token.revoked`. The row names the token (its id and name), never its value. Agent
+groups are too: `agent_group.created`, `agent_group.updated` and `agent_group.deleted` name the
+group, and its agents and credentials before and after.
 
 ### PQC readiness
 

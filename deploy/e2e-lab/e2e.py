@@ -7,7 +7,7 @@
 Drives the same API the web app uses, and checks every result where it really lands:
 sign-in, password change, DNS and Kubernetes credentials, issuance through a real ACME DNS-01
 challenge, deployment into Kubernetes, discovery of that certificate and of what TLS endpoints serve, renewal and redeployment,
-the check that an endpoint serves the new certificate, and email. Exits non-zero on the first failure. Run it through run.sh.
+the check that an endpoint serves the new certificate, agent groups, and email. Exits non-zero on the first failure. Run it through run.sh.
 """
 import base64
 import json
@@ -16,6 +16,7 @@ import re
 import secrets
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -336,6 +337,92 @@ def discover(token, k8s_xref, serial):
     wait_for("the scan status to show complete (not stuck as running)", scans_finished, timeout=120)
 
 
+class OutsideAgent(threading.Thread):
+    """A second agent of the organization: its own token, polling its queue the way the agent does."""
+
+    def __init__(self, agent_token):
+        super().__init__(daemon=True)
+        self.token, self.jobs, self.polls, self.error, self.stopped = agent_token, [], 0, None, False
+
+    def run(self):
+        try:
+            while not self.stopped:
+                self.jobs += http("GET", "/api/v1/agent-gateway/messages?queue=inbound&max=5&waitSeconds=2", self.token)
+                self.polls += 1
+        except Exception as e:
+            self.error = e
+
+    def received(self, message_type):
+        if self.error:
+            raise RuntimeError(f"the second agent could not poll: {self.error}")
+        return [j for j in self.jobs if j["applicationProperties"].get("MessageType") == message_type]
+
+
+@step("Agent groups: only the agents of a credential's group get its jobs and may answer them")
+def agent_groups(token, bundled, k8s_xref):
+    created = http("POST", "/api/v1/agent-tokens", token, {"name": "outside", "serverUrl": BASE})
+    outside_id = created["token"]["id"]
+    outside = OutsideAgent(created["value"])
+
+    def assign(group, agent_ids, credentials):
+        body = {"name": "Kubernetes", "agentIds": agent_ids, "credentialXrefs": credentials}
+        path = "/api/v1/agent-groups" + (f"/{group}" if group else "")
+        return http("PUT" if group else "POST", path, token, body)["id"]
+
+    def scan(ok=(200, 201, 202)):
+        http("POST", "/api/v1/discovery/trigger", token,
+             {"targetType": "KUBERNETES_SECRETS", "credentialXref": k8s_xref}, ok=ok)
+        return psql("SELECT request_id || ' ' || status FROM discovery_scan WHERE target_type = 'KUBERNETES_SECRETS' "
+                    "ORDER BY requested_at DESC LIMIT 1").split()[0]
+
+    def scan_status(request_id):
+        return psql(f"SELECT status FROM discovery_scan WHERE request_id = '{request_id}'")
+
+    # A group without an agent: the scan is refused, not left waiting.
+    group = assign(None, [], [k8s_xref])
+    scan(ok=(409,))
+
+    # The second agent alone in the group gets the scan, and the bundled agent never does.
+    assign(group, [outside_id], [k8s_xref])
+    outside.start()
+    request_id = scan()
+    job = wait_for("the scan at the agent in the group",
+                   lambda: outside.received("CERT_DISCOVERY"), timeout=60, interval=1)[0]
+    if request_id not in job["body"]:
+        raise RuntimeError(f"the second agent got another scan: {job['body']}")
+    holder = psql(f"SELECT claimed_by_agent_token_id FROM message_queue WHERE id = {job['id']}")
+    if holder != str(outside_id):
+        raise RuntimeError(f"the scan is held by agent {holder}, not {outside_id}")
+
+    # Out of the group, it hands the job back: only the bundled agent is given it again.
+    assign(group, [bundled], [k8s_xref])
+    outside.jobs.clear()
+    http("POST", f"/api/v1/agent-gateway/messages/{job['id']}/abandon?queue=inbound", outside.token,
+         {"lockToken": job["lockToken"]})
+    wait_for("the scan from the bundled agent", lambda: scan_status(request_id) == "COMPLETE", timeout=120, interval=2)
+
+    # An answer to a job the agent was not given changes nothing.
+    request_id = scan()
+    http("POST", "/api/v1/agent-gateway/messages", outside.token, {
+        "queue": "outbound", "applicationProperties": {"MessageType": "AGENT_ERROR"},
+        "body": json.dumps({"requestId": request_id, "originalMessageType": "CERT_DISCOVERY",
+                            "errorCode": "FORGED", "errorDetail": "forged"})})
+    wait_for("the forged answer in the dead letters", lambda: psql(
+        "SELECT count(*) FROM message_queue WHERE status = 'DEAD' AND dead_reason = 'JobNotGiven' "
+        f"AND body LIKE '%{request_id}%'") == "1", timeout=60, interval=1)
+    wait_for("the scan from the bundled agent", lambda: scan_status(request_id) == "COMPLETE", timeout=120, interval=2)
+    polls = outside.polls
+    wait_for("two more polls of the second agent", lambda: outside.polls >= polls + 2, timeout=30, interval=1)
+    if outside.received("CERT_DISCOVERY"):
+        raise RuntimeError(f"the agent outside the group was given its job: {outside.jobs}")
+
+    outside.stopped = True
+    outside.join(timeout=10)
+    assign(group, [], [])
+    http("DELETE", f"/api/v1/agent-groups/{group}", token)
+    http("DELETE", f"/api/v1/agent-tokens/{outside_id}", token)
+
+
 @step("Renewal issues a new certificate and redeploys it to Kubernetes")
 def renew(token, xref, old_serial):
     http("POST", f"/api/v1/certs/{xref}/renew", token, {})
@@ -608,8 +695,9 @@ def main():
     k8s_xref = k8s_credential(token)
     xref, serial = issue(token, dns_xref, k8s_xref)
     certificate_authorities(token)
-    agents_page(token)
+    bundled = agents_page(token)
     discover(token, k8s_xref, serial)
+    agent_groups(token, bundled["agentId"], k8s_xref)
     serve_secret(token, k8s_xref, serial)
     discover_endpoints(token, serial)
     renewed = renew(token, xref, serial)

@@ -194,10 +194,12 @@ are known and are good starting places for a researcher:
   `INTERNAL_GRPC_BIND_ADDRESS`. Both still use plaintext on the internal
   network, so keep them there, and in Kubernetes keep the chart's
   NetworkPolicies on ([docs/architecture.md](docs/architecture.md#internal-grpc)).
-- An agent token is trusted for its whole organization: every agent of an
-  organization can receive every job of that organization, including
-  credential handles, and can post results for it. Use one organization per
-  trust zone ([docs/architecture.md#key-custody-and-trust](docs/architecture.md#trust-model-of-agent-tokens)).
+- Without agent groups an agent token is trusted for its whole organization:
+  every agent of an organization can receive every job of that organization,
+  including credential handles, and can post results for it. Put credentials in
+  agent groups, or use one organization per trust zone. Groups cover the jobs
+  of the credentials put in them, not a secret store that several agents can
+  read ([docs/architecture.md#key-custody-and-trust](docs/architecture.md#trust-model-of-agent-tokens)).
 - In the all-in-one and Compose installs, and in Helm with the bundled agent,
   the server and the bundled agent share one local key store and its key, so
   the server host can read the private keys
