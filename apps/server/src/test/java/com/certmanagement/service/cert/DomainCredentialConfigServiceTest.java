@@ -32,6 +32,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -194,12 +195,13 @@ class DomainCredentialConfigServiceTest {
         AddDeploymentTargetRequest request = addTargetRequest(DEPLOY_XREF);
         KubernetesDeploymentConfigRequest k8sConfig = new KubernetesDeploymentConfigRequest();
         k8sConfig.setNsSecretMap(objectMapper.readTree("[{\"dev\":\"example-dev-tls\"}]"));
+        k8sConfig.setAllowTakeover(true);
         request.setConfig(k8sConfig);
 
         service.addDeploymentTarget(ORGANIZATION_ID, DOMAIN, request);
 
         verify(certDeploymentConfigService).validateAndUpsertKubernetesConfig(
-                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), any());
+                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), any(), eq(true));
     }
 
     @Test
@@ -221,7 +223,7 @@ class DomainCredentialConfigServiceTest {
 
         verify(certDeploymentConfigService).requireReconciledConfigJson(
                 eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class));
-        verify(certDeploymentConfigService, never()).validateAndUpsertKubernetesConfig(anyLong(), anyLong(), any(), any());
+        verify(certDeploymentConfigService, never()).validateAndUpsertKubernetesConfig(anyLong(), anyLong(), any(), any(), anyBoolean());
     }
 
         @Test
@@ -325,12 +327,13 @@ class DomainCredentialConfigServiceTest {
         EditDeploymentTargetRequest request = new EditDeploymentTargetRequest();
         KubernetesDeploymentConfigRequest k8sConfig = new KubernetesDeploymentConfigRequest();
         k8sConfig.setNsSecretMap(objectMapper.readTree("[{\"dev\":\"example-dev\"}]"));
+        k8sConfig.setAllowTakeover(true);
         request.setConfig(k8sConfig);
 
         service.editDeploymentTarget(ORGANIZATION_ID, DOMAIN, DEPLOY_XREF, request);
 
         verify(certDeploymentConfigService).validateAndUpsertKubernetesConfig(
-            eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), any());
+            eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), any(), eq(true));
         }
 
         @Test

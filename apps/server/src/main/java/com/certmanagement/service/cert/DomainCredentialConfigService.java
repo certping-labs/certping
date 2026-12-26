@@ -144,7 +144,7 @@ public class DomainCredentialConfigService {
                         organizationId,
                         config.getUserDomainCertId(),
                         cred,
-                        request.getConfig().getNsSecretMap());
+                        request.getConfig().getNsSecretMap(), Boolean.TRUE.equals(request.getConfig().getAllowTakeover()));
             }
         } else if (request.getTargets() != null) {
             if (isK8s) {
@@ -208,7 +208,7 @@ public class DomainCredentialConfigService {
                     organizationId,
                     config.getUserDomainCertId(),
                     cred,
-                    request.getConfig().getNsSecretMap());
+                    request.getConfig().getNsSecretMap(), Boolean.TRUE.equals(request.getConfig().getAllowTakeover()));
         } else {
             if (request.getTargets() == null) {
                 throw new BadRequestException("targets is required when editing a non-Kubernetes deployment target");

@@ -205,9 +205,10 @@ are known and are good starting places for a researcher:
 - First-run setup has no setup token. With no bootstrap admin configured,
   whoever reaches the setup screen first becomes the admin
   ([docs/architecture.md#key-custody-and-trust](docs/architecture.md#first-run-setup)).
-- Kubernetes deployment replaces a Secret of the same name even when another
-  tool manages it, and the all namespaces option copies the private key into
-  every namespace.
+- The Kubernetes all namespaces option copies the private key into every
+  namespace. Release 0.1.0-beta.1 also replaces a Secret of the same name even
+  when another tool manages it; later releases refuse unless the target allows
+  takeover.
 - Agents connect to hosts that operators configure (F5, EJBCA, Smallstep and
   others), often on private networks. Do not share one agent's network
   position between organizations that should not reach each other's systems.

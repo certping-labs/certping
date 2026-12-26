@@ -227,6 +227,8 @@ export type KubernetesNamespaceSecretMap =
 export interface KubernetesDeploymentConfigRequestInput {
   useDefault?: boolean;
   nsSecretMap?: KubernetesNamespaceSecretMap;
+  /** Replace a Secret of the same name that CertPing does not manage. */
+  allowTakeover?: boolean;
 }
 
 export interface DeploymentTargetConfigInput {
@@ -348,6 +350,8 @@ export interface CreateDeploymentInput {
   targetType: string;
   useDefault?: boolean;
   config?: KubernetesNamespaceSecretMap;
+  /** Kubernetes only: replace a Secret of the same name that CertPing does not manage. */
+  allowTakeover?: boolean;
   targets?: Record<string, unknown>;
 }
 

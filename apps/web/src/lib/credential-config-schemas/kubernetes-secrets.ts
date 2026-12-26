@@ -71,6 +71,7 @@ export interface KubernetesNsSecretDraft {
   mapMode: KubernetesNsMapMode;
   pairs: NamespaceSecretPair[];
   allNamespacesSecret: string;
+  allowTakeover?: boolean;
 }
 
 const AUTH_METHOD_LABELS: Record<KubernetesAuthMethod, string> = {
@@ -421,7 +422,10 @@ export function parseSavedKubernetesDeploymentConfig(
   const candidate =
     "nsMaps" in normalizedConfig ? normalizedConfig.nsMaps : normalizedConfig;
   try {
-    return parseKubernetesNsSecretMap(candidate);
+    const draft = parseKubernetesNsSecretMap(candidate);
+    return draft && normalizedConfig.allowTakeover === true
+      ? { ...draft, allowTakeover: true }
+      : draft;
   } catch {
     return null;
   }

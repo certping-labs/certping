@@ -254,9 +254,27 @@ Prefer namespace-scoped `Role` and `RoleBinding` objects. Use a `ClusterRole` on
 deploys to all namespaces or a cluster-wide deployment is deliberate.
 
 Deploying to all namespaces writes the private key into every namespace of the cluster, including
-`kube-system`. List the namespaces you need instead. The agent also replaces an existing Secret of
-the same name, even one that cert-manager or another tool manages, so do not target such a Secret
+`kube-system`. List the namespaces you need instead
 ([Kubernetes namespace scope](architecture.md#kubernetes-scope-to-the-namespaces-you-need)).
+
+The agent only updates Secrets that CertPing wrote, which carry the label
+`app.kubernetes.io/managed-by: certping-agent`. If a Secret of the same name exists without that
+label, or has an owner reference or a `cert-manager.io/certificate-name` annotation, the deployment
+fails with `DEPLOY_K8S_SECRET_NOT_OWNED` before anything is written. Application Gateway for
+Containers is checked one namespace at a time, so namespaces before the refused one may already have
+the new certificate. To replace such a Secret:
+
+1. Stop the other tool from managing it (for cert-manager, delete the `Certificate` or the ingress
+   annotation). Otherwise both tools keep overwriting each other.
+2. Choose "Replace Secrets that CertPing does not manage" on the target, or send
+   `"allowTakeover": true` in the API: next to `nsSecretMap` in a target's config, or next to
+   `config` in a deploy request. For Application Gateway for Containers, send it next to
+   `targets.secrets`; the web app has no switch for it there but keeps a saved one.
+
+Taking a Secret over drops its other labels, annotations and owner references. Only a
+`kubernetes.io/tls` Secret can be taken over, because Kubernetes cannot change a Secret's type; any
+other type fails with `DEPLOY_K8S_SECRET_TYPE_MISMATCH` and is left unchanged. Release 0.1.0-beta.1
+has no such check: it replaces any Secret of the same name.
 
 #### `SA_INCLUSTER`
 

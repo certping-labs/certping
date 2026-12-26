@@ -23,7 +23,8 @@ public class KubernetesDeploymentConfigResolver {
             CredentialReferenceEntity deployCred,
             Boolean useDefault,
             JsonNode nsSecretMap,
-            String contextId) {
+            String contextId,
+            Boolean allowTakeover) {
         if (!"KUBERNETES_SECRETS".equals(deployCred.getProvider())) {
             throw new BadRequestException("config is supported only for provider KUBERNETES_SECRETS");
         }
@@ -40,6 +41,7 @@ public class KubernetesDeploymentConfigResolver {
                 organizationId,
                 userDomainCertId,
                 deployCred,
-                nsSecretMap);
+                nsSecretMap,
+                Boolean.TRUE.equals(allowTakeover));
     }
 }

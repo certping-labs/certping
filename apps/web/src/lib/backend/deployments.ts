@@ -93,6 +93,7 @@ interface CreateDeploymentApiRequest {
   targetType: string;
   useDefault?: boolean;
   config?: CreateDeploymentInput["config"];
+  allowTakeover?: boolean;
   targets?: CreateDeploymentInput["targets"];
 }
 
@@ -284,6 +285,7 @@ export const createDeployment = async (
     targetType: payload.targetType,
     ...(payload.useDefault == null ? {} : { useDefault: payload.useDefault }),
     ...(payload.config ? { config: payload.config } : {}),
+    ...(payload.allowTakeover ? { allowTakeover: true } : {}),
     ...(payload.targets ? { targets: payload.targets } : {}),
   };
   const response = await apiClient.post<CertificateAsyncResponse>(

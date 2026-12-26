@@ -34,6 +34,18 @@ class AzureAgcTargetsValidatorTest {
     }
 
     @Test
+    void validate_keepsTheTakeoverChoice() throws Exception {
+        AzureAgcTargetsValidator validator = new AzureAgcTargetsValidator(objectMapper);
+        CredentialReferenceEntity cred = CredentialReferenceEntity.builder().build();
+        String secrets = "\"secrets\":[{\"namespace\":\"app-prod\",\"secretName\":\"tls-1\"}]";
+
+        assertThat(validator.validate(objectMapper.readTree("{" + secrets + ",\"allowTakeover\":true}"), cred)
+                .path("allowTakeover").asBoolean()).isTrue();
+        assertThat(validator.validate(objectMapper.readTree("{" + secrets + "}"), cred)
+                .has("allowTakeover")).isFalse();
+    }
+
+    @Test
     void validate_rejectsNamespaceNotInScope() throws Exception {
         AzureAgcTargetsValidator validator = new AzureAgcTargetsValidator(objectMapper);
         CredentialReferenceEntity cred = CredentialReferenceEntity.builder()

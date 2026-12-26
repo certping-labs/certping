@@ -1,10 +1,11 @@
 // Copyright Seaionl Inc. and CertPing contributors
 // SPDX-License-Identifier: Apache-2.0
 
-import React from "react";
+import React, { useId } from "react";
 import { PlusIcon, TrashIcon } from "@phosphor-icons/react/dist/ssr";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -20,11 +21,13 @@ import {
 } from "@/lib/credential-config-schemas/kubernetes-secrets";
 
 interface KubernetesNsMapEditorProps {
+  allowTakeover: boolean;
   allNamespacesSecret: string;
   mapMode: KubernetesNsMapMode;
   namespaceEditable?: boolean;
   onAddPair?: () => void;
   onAllNamespacesSecretChange: (value: string) => void;
+  onAllowTakeoverChange: (value: boolean) => void;
   onMapModeChange: (value: KubernetesNsMapMode) => void;
   onPairChange: (
     index: number,
@@ -38,11 +41,13 @@ interface KubernetesNsMapEditorProps {
 }
 
 export function KubernetesNsMapEditor({
+  allowTakeover,
   allNamespacesSecret,
   mapMode,
   namespaceEditable = false,
   onAddPair,
   onAllNamespacesSecretChange,
+  onAllowTakeoverChange,
   onMapModeChange,
   onPairChange,
   onRemovePair,
@@ -50,6 +55,7 @@ export function KubernetesNsMapEditor({
   pairs,
   supportsAllNamespaces,
 }: KubernetesNsMapEditorProps) {
+  const takeoverId = useId();
   return (
     <div className="space-y-3">
       <div className="space-y-1">
@@ -98,6 +104,14 @@ export function KubernetesNsMapEditor({
           />
           <p className="text-xs text-muted-foreground">
             Same secret name will be used in every namespace.
+          </p>
+          <p
+            role="note"
+            className="text-xs font-medium text-amber-700 dark:text-amber-400"
+          >
+            This copies the private key into every namespace, including
+            kube-system. Anyone who can read Secrets in one of them can read the
+            key. Prefer a list of namespaces: set it on the credential.
           </p>
         </div>
       ) : (
@@ -184,6 +198,29 @@ export function KubernetesNsMapEditor({
           </p>
         </div>
       )}
+
+      <div className="flex items-start gap-2">
+        <Checkbox
+          id={takeoverId}
+          aria-describedby={`${takeoverId}-help`}
+          checked={allowTakeover}
+          onCheckedChange={(checked) => onAllowTakeoverChange(checked === true)}
+          className="mt-0.5"
+        />
+        <div className="space-y-1">
+          <label htmlFor={takeoverId} className="text-xs font-medium">
+            Replace Secrets that CertPing does not manage
+          </label>
+          <p
+            id={`${takeoverId}-help`}
+            className="text-xs text-muted-foreground"
+          >
+            Without this, the deployment fails if a Secret with the same name
+            belongs to another tool, such as cert-manager. Stop that tool from
+            managing it first, or it will overwrite the certificate again.
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

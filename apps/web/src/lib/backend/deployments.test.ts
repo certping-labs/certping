@@ -205,6 +205,30 @@ describe("deployments adapter", () => {
     );
   });
 
+  it("sends the takeover choice with a Kubernetes deployment", async () => {
+    mockedApiClient.post.mockResolvedValue({ data: { status: "DEPLOYING" } });
+
+    await createDeployment({
+      certificateXref: "cert-1",
+      deploymentCredentialXref: "cred-1",
+      targetType: "KUBERNETES_SECRETS",
+      useDefault: false,
+      config: [{ dev: "web-tls" }],
+      allowTakeover: true,
+    });
+
+    expect(mockedApiClient.post).toHaveBeenCalledWith(
+      apiRoutes.mutation.certs.deploy("cert-1"),
+      {
+        deploymentCredentialXref: "cred-1",
+        targetType: "KUBERNETES_SECRETS",
+        useDefault: false,
+        config: [{ dev: "web-tls" }],
+        allowTakeover: true,
+      },
+    );
+  });
+
   it("parses the credential config JSON at its actual trust boundary", async () => {
     mockedApiClient.get.mockResolvedValue({
       data: {
