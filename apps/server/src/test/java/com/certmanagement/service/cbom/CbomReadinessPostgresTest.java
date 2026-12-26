@@ -230,11 +230,13 @@ class CbomReadinessPostgresTest {
      * certificate, and the endpoint's row stands for it, because it carries what the handshake showed.
      */
     @ParameterizedTest
-    @CsvSource({"AZURE_KV, A1D", "AWS_ACM, 0a:1d", "KUBERNETES_SECRETS, 0A:1D"})
-    void aStoredCertificateThatAnEndpointServesCountsOnceWithItsEvidence(String source, String serial) throws Exception {
+    @CsvSource({"AZURE_KV, A1D, false", "AWS_ACM, 0a:1d, false", "KUBERNETES_SECRETS, 0A:1D, false",
+            "KUBERNETES_SECRETS, 0A:1D, true"})
+    void aStoredCertificateThatAnEndpointServesCountsOnceWithItsEvidence(String source, String serial, boolean known) throws Exception {
         String fingerprint = "a1".repeat(32);
         String expiry = "2027-03-01T00:00:00Z";
         stored(source, "store/1", serial, expiry);
+        jdbc.update("UPDATE discovered_cert SET fingerprint_sha256 = ? WHERE organization_id = ?", known ? fingerprint : null, org);
         served("10.0.0.7", 443, fingerprint, "0A:1D", "TLS 1.3", "x25519", false, "PRESENT");
         jdbc.update("UPDATE discovered_cert SET not_after = CAST(? AS timestamptz) WHERE organization_id = ?", expiry, org);
 
@@ -261,6 +263,18 @@ class CbomReadinessPostgresTest {
         served("10.0.0.7", 443, "a1".repeat(32), "0A:1D", "TLS 1.3", "x25519", false, "PRESENT");
         jdbc.update("UPDATE discovered_cert SET not_after = '2027-04-01T00:00:00Z' WHERE target_type = 'TLS_ENDPOINTS' "
                 + "AND organization_id = ?", org);
+
+        assertThat(readiness.summary(org).summary().total()).isEqualTo(2);
+    }
+
+    /** A row without a fingerprint may be either of two certificates, so it must not stand for both. */
+    @Test
+    void aRowWithoutAFingerprintDoesNotReplaceTwoDifferentCertificates() {
+        for (String row : List.of("store/1", "store/2", "store/3")) {
+            stored("KUBERNETES_SECRETS", row, "0A:1D", "2027-03-01T00:00:00Z");
+        }
+        jdbc.update("UPDATE discovered_cert SET fingerprint_sha256 = CASE resource_id WHEN 'store/2' THEN ? ELSE ? END "
+                + "WHERE organization_id = ? AND resource_id <> 'store/1'", "a1".repeat(32), "b2".repeat(32), org);
 
         assertThat(readiness.summary(org).summary().total()).isEqualTo(2);
     }

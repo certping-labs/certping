@@ -92,6 +92,7 @@ class CertificateRepositoryPqcTest {
                     id bigint primary key,
                     organization_id bigint not null,
                     resource_id varchar(500) not null,
+                    target_type varchar(50),
                     domain varchar(500),
                     san_domains varchar(255) array,
                     subject_dn varchar(500),

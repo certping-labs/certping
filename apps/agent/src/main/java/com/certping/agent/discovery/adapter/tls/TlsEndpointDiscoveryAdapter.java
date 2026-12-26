@@ -7,6 +7,7 @@ import com.certping.agent.discovery.DiscoveryAdapter;
 import com.certping.agent.discovery.DiscoveryAdapterFor;
 import com.certping.agent.discovery.DiscoveryResult;
 import com.certping.agent.discovery.adapter.tls.TlsEndpointScope.Endpoint;
+import com.certping.agent.exception.PermanentAgentException;
 import com.certping.agent.exception.RetryableAgentException;
 import com.certping.agent.exception.TransientAgentException;
 import com.certping.agent.model.enums.TargetType;
@@ -27,6 +28,8 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -62,8 +65,14 @@ public class TlsEndpointDiscoveryAdapter implements DiscoveryAdapter {
             new EndpointTlsProber.Budgets(Duration.ofSeconds(5), Duration.ofSeconds(2), Duration.ofSeconds(8));
 
     /** Its retry count in {@code agent.retry.max-retries-by-reason} ends the wait before the server gives the scan up. */
-    static final String BUSY = "DISCOVERY_TLS_BUSY";
+    public static final String BUSY = "DISCOVERY_TLS_BUSY";
     private static final Duration BUSY_RETRY = Duration.ofSeconds(30);
+    /**
+     * How old a command may be when its scan starts. A postponed copy outlives the hour the server gave the command,
+     * and by then the targets may have been removed. Waiting takes at most 55 minutes, which leaves 5 for clocks
+     * that differ; the server gives the scan up after 75.
+     */
+    private static final Duration MAX_AGE = Duration.ofHours(1);
     /** Failures to scan at all: the scan threw, or no connection could be opened, as when out of file handles. */
     private static final Set<String> AGENT_ERRORS = Set.of("SCAN_ERROR", "CONNECT_FAILED");
 
@@ -99,6 +108,7 @@ public class TlsEndpointDiscoveryAdapter implements DiscoveryAdapter {
     @Override
     public DiscoveryResult discoverWithFailedScopes(CertDiscoveryMessage message) {
         List<Endpoint> endpoints = parse(message.getCredentialScopeJson()).endpoints();
+        requireRecent(message.getRequestedAt());
         if (!running.tryAcquire()) {
             throw new RetryableAgentException(BUSY, "Another TLS endpoint scan is running on this agent", BUSY_RETRY);
         }
@@ -106,6 +116,20 @@ public class TlsEndpointDiscoveryAdapter implements DiscoveryAdapter {
             return scanAll(message, endpoints);
         } finally {
             running.release();
+        }
+    }
+
+    /** A missing or unreadable time is refused, and so is one far ahead: neither shows how old the command is. */
+    private void requireRecent(String requestedAt) {
+        Duration age;
+        try {
+            age = Duration.between(OffsetDateTime.parse(requestedAt == null ? "" : requestedAt).toInstant(), clock.instant());
+        } catch (DateTimeParseException e) {
+            throw new PermanentAgentException("DISCOVERY_TLS_EXPIRED", "The scan command does not say when it was requested");
+        }
+        if (age.abs().compareTo(MAX_AGE) > 0) {
+            throw new PermanentAgentException("DISCOVERY_TLS_EXPIRED", "The scan was requested " + age.toMinutes()
+                    + " minutes ago by this agent's clock; the limit is " + MAX_AGE.toMinutes());
         }
     }
 

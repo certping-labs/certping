@@ -29,6 +29,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -179,6 +181,23 @@ class DiscoveryServiceMoreTest {
         service.markDiscoveryAgentFailed("req-1", "DISCOVERY_TIMEOUT", "boom");
 
         assertThat(config.getStatusMessage()).contains("selected credential permissions");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "RETRY_GIVE_UP | RETRY_GIVE_UP: DISCOVERY_TLS_BUSY - Another TLS endpoint scan is running on this agent"
+                    + " | Discovery did not start: another TLS endpoint scan was running on the agent. Try again when it has finished.",
+            "RETRY_GIVE_UP | RETRY_GIVE_UP: SOMETHING_ELSE - why | Discovery failed. Please try again.",
+            "DISCOVERY_TLS_EXPIRED | old | Discovery did not start: the agent got the request more than an hour late, "
+                    + "or its clock is wrong. Check the agent and try again."})
+    void markDiscoveryAgentFailed_tlsScanThatDidNotStart_saysWhy(String code, String detail, String expected) {
+        DiscoveryConfigEntity config = configWithStatus(DiscoveryConfigStatus.STARTED);
+        when(discoveryConfigRepository.findByLastRequestIdAndIsDeletedFalse("req-1"))
+                .thenReturn(Optional.of(config));
+
+        service.markDiscoveryAgentFailed("req-1", code, detail);
+
+        assertThat(config.getStatusMessage()).isEqualTo(expected);
     }
 
     @Test

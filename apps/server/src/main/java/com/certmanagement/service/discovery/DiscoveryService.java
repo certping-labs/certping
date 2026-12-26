@@ -964,6 +964,12 @@ public class DiscoveryService {
             message = "Discovery failed while reading Kubernetes resources. Check the service account permissions and try again.";
         } else if ("DISCOVERY_TLS_SCOPE_INVALID".equals(code)) {
             message = "Discovery failed because the agent refused what to scan. Check the targets and ports and try again.";
+        } else if ("DISCOVERY_TLS_EXPIRED".equals(code)) {
+            message = "Discovery did not start: the agent got the request more than an hour late, or its clock is wrong. "
+                    + "Check the agent and try again.";
+        } else if ("RETRY_GIVE_UP".equals(code) && detail.startsWith("RETRY_GIVE_UP: DISCOVERY_TLS_BUSY ")) {
+            message = "Discovery did not start: another TLS endpoint scan was running on the agent. "
+                    + "Try again when it has finished.";
         } else if (code.startsWith("DISCOVERY_")) {
             message = "Discovery failed. Check the selected credential permissions and try again.";
         } else {

@@ -1020,6 +1020,10 @@ A scan takes one of the agent's job slots (`CERTPING_AGENT_MAX_CONCURRENT_JOBS`,
 renewals and deployments keep the others. With that set to 1, they wait until the scan ends: up to
 9 minutes for a full-size scan of endpoints that do not answer.
 
+An agent starts a scan only within an hour of the request, by its own clock, so a scan that waited
+while the agent was away never runs against an old list of targets. Keep the clocks of the agent and
+the server within 5 minutes of each other: a scan that waited its full time has no more to spare.
+
 The agent makes one handshake per endpoint, sends the host name as SNI (none for an IP address),
 signs in to nothing and sends no mail or requests.
 
@@ -1042,8 +1046,9 @@ are what the scan is for.
   issued, because a server can serve any serial number. A certificate CertPing stored without a
   fingerprint is not recognized on an endpoint.
 - A certificate that is also in a store, such as Key Vault, has a row for each place, and counts once
-  in the PQC report and the CBOM. The endpoint's row stands for it there. Without a fingerprint
-  from the store, the serial number and the expiry must match.
+  in the PQC report and the CBOM. The endpoint's row stands for it there. Kubernetes Secrets are
+  matched by SHA-256 fingerprint. Key Vault and ACM rows have no fingerprint, so there the serial
+  number and the expiry must match.
 - The chain is stored as served and is not trusted. **Chain trust** says how the agent's trust store
   judged it.
 - The key exchange group is the one this handshake agreed, after offering X25519MLKEM768 first. A
