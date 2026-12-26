@@ -212,7 +212,9 @@ included, into a new directory `before-going-back`. The second checks all the ar
 stores and restores the old backup. Paste each block as a whole: the parentheses make it stop at the first
 command that fails, and your shell stays open.
 
-- If the first block stops, delete `before-going-back` and run that block again.
+- If the first block stops, rename `before-going-back` and run that block again.
+- Once you have started the second block, do not run the first one again: `before-going-back` may hold the only
+  copy of the current keys.
 - If the second block stops before `Restored`, fix the cause and run it again from its first command.
 - Once CertPing is back in use, do not run the second block again: it deletes the keys issued since.
 
