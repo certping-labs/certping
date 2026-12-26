@@ -130,7 +130,8 @@ if [[ "$separate" == "true" ]]; then
   agent_sh="${SMOKE_AGENT_SH:-docker compose exec -T agent sh -c}"
   keys=/var/lib/certping/agent-keys
   # Prints yes when the caller can read the store's encryption key from any process or file. Never the key.
-  find_key='{ cat /proc/[0-9]*/environ 2>/dev/null | tr "\0" "\n"; cat /run/certping/*.env /var/lib/certping/config.env 2>/dev/null; } \
+  # The files are named because the services cannot list /run/certping.
+  find_key='{ cat /proc/[0-9]*/environ 2>/dev/null | tr "\0" "\n"; cat /run/certping/server.env /run/certping/agent.env /var/lib/certping/config.env 2>/dev/null; } \
     | grep -Eq "^CERTPING_AGENT_KEY_STORE_KEY=.?[A-Za-z0-9+/]{20}" && echo yes || echo no'
   # The agent can do both, so a "no" from the server means something.
   $agent_sh "test -r $keys/key-store-ready.secret" || fail "the agent has no separate key store"
