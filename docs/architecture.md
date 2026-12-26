@@ -403,8 +403,8 @@ What groups do not cover:
 - Secret stores. A handle names a secret; the store decides who reads it. Give the agents of
   different groups different stores.
 - What an agent saw before a credential was put in the group.
-- Jobs that are for no saved credential: checks of monitored endpoints and TLS endpoint scans go
-  to any agent of the organization.
+- Jobs that are for no saved credential or source: the checks of the hosts on the PQC readiness
+  **Endpoints** tab go to any agent of the organization.
 - What an agent reports on its own, without a job: its health, and SCEP and device source
   messages. Any agent of the organization can send those.
 
