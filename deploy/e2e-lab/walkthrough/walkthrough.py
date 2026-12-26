@@ -74,10 +74,9 @@ def connect_cluster(token):
     })["credentialXref"]
 
 
-@step("Discovery finds all six and marks them not managed by CertPing")
+@step("Discovery finds all six, not managed by CertPing, and names the workloads that use them")
 def discover(token, k8s_xref):
-    http("POST", "/api/v1/discovery/trigger", token,
-         {"targetType": "KUBERNETES_SECRETS", "credentialXref": k8s_xref})
+    scan(token, k8s_xref)
 
     def found():
         items = http("GET", "/api/v1/discovery/certs?size=100", token).get("content") or []
@@ -86,7 +85,10 @@ def discover(token, k8s_xref):
     items = wait_for("the discovered certificates", found, timeout=180, interval=2)
     if any(item.get("managed") for item in items):
         raise RuntimeError("a certificate CertPing did not issue is marked managed")
-    return items
+    for name, workload in SECRETS.items():
+        used_by = next(i["inUseBy"] for i in items if i["domain"] == f"{name}.lab.test")
+        if workload and not any(workload in user for user in used_by):
+            raise RuntimeError(f"{name} is used by {workload}, but discovery says {used_by}")
 
 
 @step("Endpoint checks tell the three key exchanges apart")
@@ -172,6 +174,29 @@ def replace(token, k8s_xref):
     wait_for("the new certificate in the Secret", replaced, timeout=300, interval=3)
 
 
+@step("A new scan shows the new certificate as managed, and the RSA key size rule passes")
+def rescan(token, k8s_xref):
+    scan(token, k8s_xref)
+
+    def managed():
+        items = http("GET", "/api/v1/discovery/certs?size=100", token).get("content") or []
+        return any(i["domain"] == "legacy.lab.test" and i["managed"] for i in items)
+
+    wait_for("the managed certificate in discovery", managed, timeout=180, interval=2)
+    http("POST", "/api/v1/pqc-readiness/policy/evaluate", token, {})
+
+    def passes():
+        rules = http("GET", "/api/v1/pqc-readiness/policy/rules", token)["rules"]
+        return [r["violations"] for r in rules if r["kind"] == "CERT_MIN_KEY_SIZE"] == [0]
+
+    wait_for("the RSA key size rule to pass", passes, timeout=90, interval=2)
+
+
+def scan(token, k8s_xref):
+    http("POST", "/api/v1/discovery/trigger", token,
+         {"targetType": "KUBERNETES_SECRETS", "credentialXref": k8s_xref})
+
+
 def dns(method, record):
     """Add a record to the lab zone, as the agent does."""
     script = ("import json,sys,urllib.request as u;u.urlopen(u.Request("
@@ -184,6 +209,13 @@ def dns(method, record):
 
 def main():
     token = e2e.sign_in()
+    if "--replace" in sys.argv:
+        clusters = http("GET", "/api/v1/credentials?type=DEPLOYMENT", token)["items"]
+        k8s_xref = next(c["credentialXref"] for c in clusters if c["provider"] == "KUBERNETES_SECRETS")
+        replace(token, k8s_xref)
+        rescan(token, k8s_xref)
+        e2e.summary()
+        return
     existing_certificates()
     k8s_xref = connect_cluster(token)
     discover(token, k8s_xref)
@@ -191,8 +223,6 @@ def main():
     readiness(token)
     cbom(token)
     policy(token)
-    if "--no-replace" not in sys.argv and not os.environ.get("WALKTHROUGH_NO_REPLACE"):
-        replace(token, k8s_xref)
     e2e.summary()
 
 

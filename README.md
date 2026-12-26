@@ -64,7 +64,7 @@ their certificates for you. Version 0.1.0-beta.1 is a public beta.
 [![CertPing PQC demo: discovery, the readiness report, endpoint TLS checks, policy rules and the CBOM export](docs/assets/demo.gif)](docs/assets/certping-pqc-demo.mp4)
 
 [Watch the longer video](docs/assets/certping-pqc-demo.mp4) (about 80 seconds, captions, no sound), or
-[run the same walkthrough yourself](docs/walkthrough.md): it needs only Docker and Python 3.
+[run the same walkthrough yourself](docs/walkthrough.md): it needs Docker, Python 3 and `openssl`.
 
 ## How it works
 

@@ -7,7 +7,7 @@ cluster or outside account is needed.
 
 ![CertPing PQC demo: discovery, readiness report, endpoint TLS checks, policy rules and CBOM export](assets/demo.gif)
 
-You need Docker with about 6 GB of free memory, Python 3, and ports 8090 and 8025 free.
+You need Docker with about 6 GB of free memory, Python 3, `openssl`, and ports 8090 and 8025 free.
 
 ## 1. Run it
 
@@ -18,8 +18,9 @@ CERTPING_IMAGE=ghcr.io/certping-labs/certping:0.1.0-beta.1 deploy/e2e-lab/walkth
 ```
 
 To use your own build, run `make images` first and leave `CERTPING_IMAGE` out. The script starts a
-fresh lab, which **removes the data of an earlier lab**, then runs every step below and checks its
-result. It takes a few minutes, plus the first image downloads, and leaves the lab running.
+fresh lab, which **removes the data of an earlier lab**, then runs steps 2 to 6 below and checks their
+results. It takes a few minutes, plus the first image downloads, and leaves the lab running for you to
+look around. Step 8 is a separate command.
 
 Open http://localhost:8090 and sign in as `admin` with the password in
 `deploy/e2e-lab/.work/admin-password`.
@@ -65,12 +66,13 @@ Open **PQC Readiness**:
 ## 5. Check the key exchange
 
 A certificate cannot tell you whether traffic recorded today could be decrypted later. The TLS key
-exchange can, so an agent connects to each host. Open the **Endpoints** tab:
+exchange can, so an agent connects to each host. The **Endpoints** tab shows the TLS version, key
+exchange and grade; the certificate list on the **Certificates** tab shows the harvest-now (HNDL) risk:
 
 | Host | TLS | Key exchange | Grade | Harvest-now risk |
 | --- | --- | --- | --- | --- |
 | `shop.lab.test:443` | 1.3 only | X25519MLKEM768 | A | Low |
-| `api.lab.test:8443` | 1.2 and 1.3 | Classical | D | High |
+| `api.lab.test:8443` | 1.3 | Classical | D | High |
 | `billing.lab.test:9443` | 1.2 only | Classical | F | High |
 
 `shop` still has a classical certificate, but its recorded traffic is protected. For `api` and
@@ -81,7 +83,7 @@ certificate.
 
 The **Policy** tab has two rules the script added: endpoints must accept a post-quantum hybrid key
 exchange, and RSA keys must have at least 2048 bits. `api`, `billing` and `legacy` break them, and
-each new violation raises an alert. **Add CNSA 2.0 rules** adds a stricter set.
+new violations raise one alert per rule. **Add CNSA 2.0 rules** adds a stricter set.
 
 ## 7. Export the inventory
 
@@ -91,14 +93,20 @@ list (CSV)** gives the same certificates with their actions and deadlines.
 
 ## 8. Replace the weakest certificate
 
-The script's last step issues a new certificate for `legacy.lab.test` through ACME and deploys it
-over the old `legacy-tls` Secret. The certificate is now under **Certificates**, and CertPing renews
-and redeploys it from here on. Check what the cluster has:
+This issues a new certificate for `legacy.lab.test` through ACME and deploys it over the old
+`legacy-tls` Secret, then scans the cluster and evaluates the policy again:
 
 ```sh
-cd deploy/e2e-lab
-docker compose exec -T k3s kubectl -n shop get secret legacy-tls -o jsonpath='{.data.tls\.crt}' \
-  | base64 -d | openssl x509 -noout -issuer -dates -ext subjectAltName
+deploy/e2e-lab/walkthrough/run.sh --replace
+```
+
+The certificate is now under **Certificates**, and CertPing renews and redeploys it from here on. It
+is no longer disallowed, and the RSA key size rule passes. Check what the cluster has:
+
+```sh
+docker compose -f deploy/e2e-lab/docker-compose.yml exec -T k3s \
+  kubectl -n shop get secret legacy-tls -o jsonpath='{.data.tls\.crt}' \
+  | base64 -d | openssl x509 -noout -issuer -dates
 ```
 
 This shows that the Secret was replaced. CertPing does not yet check that the application serves the
