@@ -30,6 +30,8 @@ public class AgentInfo {
     private String javaVersion;
     /** LOCAL, AZURE_KV, AWS_SECRETS_MANAGER or GCP_SECRET_MANAGER. */
     private String secretStore;
+    /** LOCAL store only: true when the server cannot read this agent's keys. Null for other stores. */
+    private Boolean separateKeyStore;
     private Integer maxConcurrentJobs;
     /** True when HTTPS_PROXY is set for the connection to the server. */
     private Boolean proxyConfigured;

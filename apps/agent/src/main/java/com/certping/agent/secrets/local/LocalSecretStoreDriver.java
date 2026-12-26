@@ -19,27 +19,33 @@ import java.nio.file.Path;
 /**
  * {@code agent.secret-store.provider=LOCAL}: encrypted files in a directory shared with the
  * server. Meant for a single-server install where the bundled agent and the server mount the same
- * volume. An agent on another machine should use a cloud secret manager instead.
+ * volume. An agent on another machine should use a cloud secret manager instead. With
+ * {@code separate-keys} the agent's own secrets go to {@link SeparateAgentKeys}, which the server
+ * cannot read, and the shared directory holds only what the server writes.
  */
 @Slf4j
 @Component
 @ConditionalOnProperty(name = "agent.secret-store.provider", havingValue = "LOCAL")
 public class LocalSecretStoreDriver implements SecretStoreDriver {
 
-    private final LocalSecretFiles files;
+    private final LocalSecretFiles shared;
+    /** Null while the agent's secrets are in the shared store. */
+    private final LocalSecretFiles separate;
     private final String ownPrefix;
 
     @Autowired
     public LocalSecretStoreDriver(SecretStoreProperties properties) {
-        this(new LocalSecretFiles(Path.of(properties.getLocal().getDirectory()), properties.getLocal().getKey()),
-                properties.getLocal().getOwnPrefix());
-        log.info("LocalSecretStoreDriver ready: directory={}, prefix={}",
-                properties.getLocal().getDirectory(), ownPrefix);
-    }
-
-    LocalSecretStoreDriver(LocalSecretFiles files, String ownPrefix) {
-        this.files = files;
-        this.ownPrefix = ownPrefix == null ? "" : ownPrefix;
+        SecretStoreProperties.LocalProperties local = properties.getLocal();
+        this.ownPrefix = local.getOwnPrefix() == null ? "" : local.getOwnPrefix();
+        this.shared = new LocalSecretFiles(Path.of(local.getDirectory()), local.getKey());
+        if (local.isSeparateKeys()) {
+            this.separate = SeparateAgentKeys.open(shared, local, ownPrefix);
+        } else {
+            SeparateAgentKeys.requireNeverSeparated(shared);
+            this.separate = null;
+        }
+        log.info("LocalSecretStoreDriver ready: directory={}, prefix={}, separateKeys={}",
+                local.getDirectory(), ownPrefix, separate != null);
     }
 
     @Override
@@ -69,7 +75,7 @@ public class LocalSecretStoreDriver implements SecretStoreDriver {
                             + " (LOCAL secret names must start with '" + ownPrefix + "')");
         }
         try {
-            return files.read(name).orElseThrow(() -> new PermanentAgentException("LOCAL_SECRET_NOT_FOUND",
+            return filesFor(name).read(name).orElseThrow(() -> new PermanentAgentException("LOCAL_SECRET_NOT_FOUND",
                     "Secret not found at handle: " + handle));
         } catch (IOException e) {
             throw new TransientAgentException("LOCAL_SECRET_READ_FAILED",
@@ -104,7 +110,8 @@ public class LocalSecretStoreDriver implements SecretStoreDriver {
             return;
         }
         try {
-            files.delete(LocalSecretFiles.nameOf(handle));
+            String name = LocalSecretFiles.nameOf(handle);
+            filesFor(name).delete(name);
         } catch (IOException e) {
             log.warn("LOCAL secret delete failed for handle={}: {}", handle, e.getMessage());
         }
@@ -121,9 +128,17 @@ public class LocalSecretStoreDriver implements SecretStoreDriver {
         return LocalSecretFiles.handleOf(ownPrefix + name);
     }
 
+    private LocalSecretFiles filesFor(String name) {
+        return separate == null || SeparateAgentKeys.isServerSecret(name, ownPrefix) ? shared : separate;
+    }
+
     private void write(String name, String value) {
+        if (separate != null && SeparateAgentKeys.isServerSecret(name, ownPrefix)) {
+            throw new PermanentAgentException("SECRET_STORE_FOREIGN_HANDLE",
+                    "Refusing to write a secret under a name the server uses: " + name);
+        }
         try {
-            files.write(name, value);
+            filesFor(name).write(name, value);
         } catch (IOException e) {
             throw new TransientAgentException("LOCAL_SECRET_WRITE_FAILED",
                     "Failed to write secret " + name + ": " + e.getMessage(), e);
