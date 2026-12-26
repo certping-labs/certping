@@ -167,6 +167,61 @@ class CbomProjectionServiceTest {
     }
 
     @Test
+    void anEcKeySignedByAnRsaIssuerKeepsTheTwoAlgorithmsApart() throws IOException {
+        CbomCertificateRow cert = managedRow("cert-1", "SHA256withRSA", "EC", 256);
+        when(cert.getCurve()).thenReturn("1.2.840.10045.3.1.7");
+        managed = List.of(cert);
+
+        Bom bom = parse(write());
+
+        AlgorithmProperties key = algorithm(bom, "algorithm/public-key/ECDSA-P-256");
+        assertThat(key.getCurve()).isEqualTo("P-256");
+        assertThat(key.getParameterSetIdentifier()).isEqualTo("256");
+        // CertPing does not record the issuer's key size, so the signature claims no size and no curve.
+        AlgorithmProperties signature = algorithm(bom, "algorithm/signature/SHA256withRSA");
+        assertThat(signature.getCurve()).isNull();
+        assertThat(signature.getParameterSetIdentifier()).isNull();
+        assertThat(component(bom, "cert-1").getCryptoProperties().getCertificateProperties()
+                .getSignatureAlgorithmRef()).isEqualTo("algorithm/signature/SHA256withRSA");
+        assertThat(component(bom, "cert-1/public-key").getCryptoProperties().getRelatedCryptoMaterialProperties()
+                .getAlgorithmRef()).isEqualTo("algorithm/public-key/ECDSA-P-256");
+    }
+
+    @Test
+    void aSharedAlgorithmTakesItsOidFromTheFirstCertificateThatHasOne() throws IOException {
+        CbomCertificateRow legacy = managedRow("cert-1", "SHA256withRSA", "RSA", 2048);
+        when(legacy.getSignatureAlgorithmOid()).thenReturn(null);
+        CbomCertificateRow recorded = managedRow("cert-2", "SHA256withRSA", "RSA", 2048);
+        when(recorded.getSignatureAlgorithmOid()).thenReturn("1.2.840.113549.1.1.11");
+        managed = List.of(legacy, recorded);
+
+        assertThat(component(parse(write()), "algorithm/signature/SHA256withRSA").getCryptoProperties().getOid())
+                .isEqualTo("1.2.840.113549.1.1.11");
+    }
+
+    @Test
+    void aSignatureNamedByItsOidKeepsThatOid() throws IOException {
+        CbomCertificateRow cert = managedRow("cert-1", "2.16.840.1.101.3.4.3.20", "RSA", 2048);
+        when(cert.getSignatureAlgorithmOid()).thenReturn(null);
+        managed = List.of(cert);
+
+        assertThat(component(parse(write()), "algorithm/signature/SLH-DSA-SHA2-128s").getCryptoProperties().getOid())
+                .isEqualTo("2.16.840.1.101.3.4.3.20");
+    }
+
+    @Test
+    void rsaPssSignaturesWithDifferentDigestsAreDifferentAlgorithms() throws IOException {
+        CbomCertificateRow sha256 = managedRow("cert-1", "RSASSA-PSS", "RSA", 2048);
+        when(sha256.getSignatureHash()).thenReturn("SHA-256");
+        CbomCertificateRow sha512 = managedRow("cert-2", "RSASSA-PSS", "RSA", 2048);
+        when(sha512.getSignatureHash()).thenReturn("SHA-512");
+        managed = List.of(sha256, sha512);
+
+        assertThat(ofType(parse(write()), AssetType.ALGORITHM)).extracting(Component::getBomRef)
+                .contains("algorithm/signature/SHA256withRSASSA-PSS", "algorithm/signature/SHA512withRSASSA-PSS");
+    }
+
+    @Test
     void certificatesSharingAnAlgorithmShareItsComponents() throws IOException {
         managed = List.of(managedRow("cert-1", "SHA256withRSA", "RSA", 2048),
                 managedRow("cert-2", "SHA256withRSA", "RSA", 2048));

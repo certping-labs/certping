@@ -75,7 +75,8 @@ public record PqcReadinessReport(Summary summary, List<AlgorithmGroup> algorithm
      * @param publicKeyAlgorithm public key algorithm name (e.g. RSA, EC), null when not collected
      * @param keySize           public key size in bits
      * @param curve             EC curve name if applicable
-     * @param quantumStatus     NIST-aligned quantum risk status
+     * @param quantumStatus     NIST-aligned quantum risk status: the worse of keyStatus and signatureStatus, UNKNOWN for a
+     *                          post-quantum key whose signature is unknown
      * @param hndlRisk          Harvest Now Decrypt Later risk from the endpoint checks of the cert's hosts
      * @param deprecationYear   year NIST deprecates this algorithm (null when none applies)
      * @param disallowedYear    year NIST disallows this algorithm (null when none applies)
@@ -85,6 +86,9 @@ public record PqcReadinessReport(Summary summary, List<AlgorithmGroup> algorithm
      *                          (found by discovery; certificateXref is the resource id where it was found) or IOT
      *                          (an IoT device certificate; certificateXref is its xref)
      * @param action            what to do about this certificate, by when, and how urgently
+     * @param keyStatus         the status of the certificate's public key alone
+     * @param signatureStatus   the status of the issuer's signature on it alone; UNKNOWN when it is not recorded or
+     *                          not recognised
      */
     public record CertDetail(
             String certificateXref,
@@ -100,7 +104,9 @@ public record PqcReadinessReport(Summary summary, List<AlgorithmGroup> algorithm
             String complianceRef,
             String remediationAdvice,
             String source,
-            Action action
+            Action action,
+            QuantumStatus keyStatus,
+            QuantumStatus signatureStatus
     ) {}
 
     /**

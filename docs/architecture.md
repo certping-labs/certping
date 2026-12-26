@@ -674,7 +674,12 @@ and Table 5 the KEMs (ML-KEM). FN-DSA is not in them: its FIPS 206 is still a dr
 
 The classifier reads the public key by its OID first (`public_key_algorithm_oid`, sent by agents
 from message version 2) and falls back to the algorithm name for older rows. It also reads the
-signature algorithm and its hash, and reports the worse of the key and the signature.
+signature algorithm and its hash. `quantumStatus` is the worse of the two, and the API, the CSV and the
+certificate's details also give each on its own as `keyStatus` and `signatureStatus` (`UNKNOWN` when the
+signature is not recorded). An ML-DSA key signed by an RSA issuer is therefore `DEPRECATED_2030`, with a
+`PQC_COMPLIANT` key: whoever breaks the issuer's RSA key can forge the certificate. A post-quantum key
+whose signature is not recognised or not recorded is `UNKNOWN`, never compliant. A key that is not
+recognised is `UNKNOWN` too, unless its signature is already disallowed.
 
 | Status | Algorithms |
 | --- | --- |
@@ -685,6 +690,19 @@ signature algorithm and its hash, and reports the worse of the key and the signa
 | `HYBRID_COMPOSITE` | Composite ML-DSA keys (an ML-DSA key paired with RSA, ECDSA or EdDSA, IETF LAMPS draft); IR 8547 section 3.2.2 accepts them while one component is approved |
 | `PQC_DRAFT` | FN-DSA (Falcon), until FIPS 206 is final |
 | `UNKNOWN` | Anything else, or no algorithm recorded. Pre-standard names such as Dilithium, Kyber and SPHINCS+ are `UNKNOWN`: their round-3 parameters differ from the standards |
+
+Names and OIDs of approved algorithms are matched exactly, so `NOT-ML-DSA` is `UNKNOWN`. Two groups are
+matched by how they start: composite ML-DSA names and OID arcs (`HYBRID_COMPOSITE`), and the
+pre-standard Falcon and BouncyCastle XMSS OID arcs. These are the approved post-quantum OIDs:
+
+| Algorithm | OIDs |
+| --- | --- |
+| ML-DSA-44, -65, -87 | `2.16.840.1.101.3.4.3.17` to `.19`; pre-hash (HashML-DSA) `.32` to `.34` |
+| SLH-DSA-SHA2-128s, -128f, -192s, -192f, -256s, -256f | `2.16.840.1.101.3.4.3.20` to `.25`; pre-hash `.35` to `.40` |
+| SLH-DSA-SHAKE-128s, -128f, -192s, -192f, -256s, -256f | `2.16.840.1.101.3.4.3.26` to `.31`; pre-hash `.41` to `.46` |
+| ML-KEM-512, -768, -1024 | `2.16.840.1.101.3.4.4.1` to `.3` |
+| HSS/LMS | `1.2.840.113549.1.9.16.3.17` |
+| XMSS, XMSS^MT | `1.3.6.1.5.5.7.6.34`, `1.3.6.1.5.5.7.6.35` |
 
 An RSA or DSA key whose size is not recorded is not assumed to be 2048 bits: it is
 `DEPRECATED_2030` and its advice says it may already be disallowed. NIST's 2030 milestone is a
@@ -716,7 +734,7 @@ depends on the HNDL risk above:
 | `REPLACE_NOW` | `DISALLOWED_NOW` | Critical |
 | `MIGRATE_KEY_EXCHANGE` (key-exchange fix: move key establishment to ML-KEM, for example the X25519MLKEM768 TLS group) | A classical certificate whose HNDL risk is `HIGH`, or `UNKNOWN` because no endpoint check covers its hosts (treated as exposed until checked) | High |
 | `MIGRATE_SIGNATURE` (certificate signature fix: reissue with ML-DSA or SLH-DSA once your CA and clients support it) | A classical certificate whose hosts all negotiate a hybrid, an IoT device certificate, a classical issuer signature on a post-quantum key, or FN-DSA | Medium when deprecated after 2030, low for a 2035-only deadline or FN-DSA |
-| `COLLECT_METADATA` | `UNKNOWN`: no algorithm recorded | Medium |
+| `COLLECT_METADATA` | `UNKNOWN`: the key's or the signature's algorithm is not recorded or not recognised | Medium |
 | `PLAN_PURE_PQC` | `HYBRID_COMPOSITE` | Low |
 | `NONE` | `PQC_COMPLIANT` | None |
 

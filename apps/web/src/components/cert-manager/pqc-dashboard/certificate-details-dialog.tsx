@@ -14,6 +14,7 @@ import type {
   PqcActionKind,
   PqcActionPriority,
   PqcReadinessCertificate,
+  QuantumStatus,
 } from "@/types/cbom-pqc";
 import { pqcStatusCopy } from "./pqc-status";
 
@@ -23,7 +24,7 @@ const ACTION_LABELS: Record<PqcActionKind, string> = {
   MIGRATE_KEY_EXCHANGE: "Key-exchange fix",
   MIGRATE_SIGNATURE: "Certificate signature fix",
   PLAN_PURE_PQC: "Plan pure PQC",
-  COLLECT_METADATA: "Collect key metadata",
+  COLLECT_METADATA: "Identify the algorithm",
 };
 
 const PRIORITY_LABELS: Record<PqcActionPriority, string> = {
@@ -86,10 +87,15 @@ export function CertificateDetailsDialog({
                 value={certificate.certificateXref}
                 mono
               />
-              <Detail label="Public key" value={formatKey(certificate)} />
+              <Detail
+                label="Public key"
+                value={formatKey(certificate)}
+                status={certificate.keyStatus}
+              />
               <Detail
                 label="Signature"
                 value={certificate.signatureAlgorithm || "Unknown"}
+                status={certificate.signatureStatus}
               />
               <Detail
                 label="Compliance reference"
@@ -150,10 +156,12 @@ export function CertificateDetailsDialog({
 function Detail({
   label,
   mono = false,
+  status,
   value,
 }: {
   label: string;
   mono?: boolean;
+  status?: QuantumStatus | null;
   value: string;
 }) {
   return (
@@ -165,6 +173,15 @@ function Detail({
         }
       >
         {value}
+        {status ? (
+          <Badge
+            variant={pqcStatusCopy(status).variant}
+            includeDot
+            className="mt-1 flex w-fit"
+          >
+            {pqcStatusCopy(status).label}
+          </Badge>
+        ) : null}
       </dd>
     </div>
   );

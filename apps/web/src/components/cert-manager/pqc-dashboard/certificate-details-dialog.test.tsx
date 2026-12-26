@@ -34,6 +34,28 @@ const CERTIFICATE: PqcReadinessCertificate = {
 };
 
 describe("CertificateDetailsDialog", () => {
+  it("shows the key's and the issuer signature's status separately", () => {
+    render(
+      <CertificateDetailsDialog
+        certificate={{
+          ...CERTIFICATE,
+          keyAlgorithm: "ML-DSA-65",
+          keySize: null,
+          keyStatus: "PQC_COMPLIANT",
+          signatureStatus: "DEPRECATED_2030",
+        }}
+        onOpenChange={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Public key").nextSibling).toHaveTextContent(
+      "PQC compliant",
+    );
+    expect(screen.getByText("Signature").nextSibling).toHaveTextContent(
+      "Deprecated 2030",
+    );
+  });
+
   it("shows the certificate's action, priority and both deadlines", () => {
     render(
       <CertificateDetailsDialog

@@ -37,7 +37,7 @@ describe("TopActionsCard", () => {
       screen.getByRole("button", { name: /review pqc-ready inventory/i }),
     ).toHaveTextContent("0");
     expect(
-      screen.getByText("Public-key metadata needs classification"),
+      screen.getByText("Key or signature algorithm not identified"),
     ).toBeInTheDocument();
   });
 
