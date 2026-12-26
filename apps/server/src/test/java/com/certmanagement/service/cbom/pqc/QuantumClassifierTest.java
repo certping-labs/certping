@@ -176,6 +176,7 @@ class QuantumClassifierTest {
         assertThat(result.status()).isEqualTo(QuantumStatus.UNKNOWN);
         assertThat(result.keyStatus()).isEqualTo(QuantumStatus.PQC_COMPLIANT);
         assertThat(result.signatureStatus()).isEqualTo(QuantumStatus.UNKNOWN);
+        assertThat(result.finding()).isEqualTo(Finding.UNKNOWN_SIGNATURE);
     }
 
     @Test
