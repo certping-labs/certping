@@ -294,7 +294,7 @@ certificates.
 
 | Limit | Default | Setting | Answer |
 | --- | --- | --- | --- |
-| Sign-in, MFA, forgot and reset password, SSO code exchange | 20 requests per endpoint per client address per 5 minutes | `CERTPING_RATE_LIMIT_AUTH_*` | `429`, code `RATE_LIMITED`, `Retry-After` |
+| Sign-in, MFA, forgot and reset password, SSO code exchange, first-run setup | 20 requests per endpoint per client address per 5 minutes | `CERTPING_RATE_LIMIT_AUTH_*` | `429`, code `RATE_LIMITED`, `Retry-After` |
 | Failed sign-ins per account | 5, then locked 15 minutes | `APP_AUTH_LOCKOUT_MAX_FAILED_ATTEMPTS`, `APP_AUTH_LOCKOUT_DURATION` | Sign-in refused, audit reason `ACCOUNT_LOCKED` |
 | Open long polls per agent token, per server | 8 | `CERTPING_TRANSPORT_MAX_CONCURRENT_POLLS_PER_TOKEN` | `429` |
 | Polls per agent token per minute | 1200 | `CERTPING_TRANSPORT_MAX_REQUESTS_PER_TOKEN_PER_MINUTE` | `429` with `Retry-After` |

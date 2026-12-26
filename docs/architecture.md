@@ -408,11 +408,15 @@ cert-manager manages. Do not point a CertPing target at a Secret that something 
 ### First-run setup
 
 When the `BOOTSTRAP_SUPER_ADMIN_*` values are empty, the web app sends the first visitor to a
-setup screen to create the Platform Super Admin. There is no setup token in 0.1.0-beta.1: whoever reaches
-the URL first becomes the admin. The all-in-one image, the Compose `setup.sh` and the Helm
-chart's `create-secret.sh` set the bootstrap values for you. If you install another way, set them
-yourself, or keep the URL unreachable from untrusted networks until setup is done
-([self-hosting.md](self-hosting.md#first-start)).
+setup screen to create the Platform Super Admin. The screen asks for a one-time setup token, so
+reaching the URL first is not enough. The server creates the token at its first start, keeps it in
+the database (one token for all replicas) and writes it to its log at every start until setup is
+done. The commit that creates the admin deletes it. Whoever can read the server's log or database
+before setup can use it. See [self-hosting.md](self-hosting.md#first-start) for where to find it.
+
+Release 0.1.0-beta.1 has no setup token: there, whoever reaches the URL first becomes the admin. The
+all-in-one image, the Compose `setup.sh` and the Helm chart's `create-secret.sh` set the bootstrap
+values for you, so they do not use the setup screen.
 
 ### Related pages
 

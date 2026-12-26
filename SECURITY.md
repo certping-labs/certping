@@ -202,8 +202,9 @@ are known and are good starting places for a researcher:
   the server and the bundled agent share one local key store and its key, so
   the server host can read the private keys
   ([docs/architecture.md#key-custody-and-trust](docs/architecture.md#when-the-server-can-read-a-key)).
-- First-run setup has no setup token. With no bootstrap admin configured,
-  whoever reaches the setup screen first becomes the admin
+- Release 0.1.0-beta.1 has no setup token for first-run setup. With no bootstrap admin
+  configured, whoever reaches the setup screen first becomes the admin. Later releases
+  ask for a one-time token from the server log
   ([docs/architecture.md#key-custody-and-trust](docs/architecture.md#first-run-setup)).
 - Kubernetes deployment replaces a Secret of the same name even when another
   tool manages it, and the all namespaces option copies the private key into

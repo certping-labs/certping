@@ -62,7 +62,8 @@ public class LocalAccountController {
 
     @PostMapping(Paths.AUTH_SETUP)
     @Operation(summary = "Create the first Platform Super Admin",
-            description = "Works once, while no user exists. Afterwards it answers 409 and new users are "
+            description = "Works once, while no user exists, and needs the setup token from the server log "
+                    + "(403 without it). Afterwards it answers 409 and new users are "
                     + "created by administrators.")
     public ResponseEntity<Map<String, Object>> setup(@Valid @RequestBody SetupRequest request) {
         User created = adminUserService.createFirstSuperAdmin(request);
