@@ -195,12 +195,13 @@ class DomainCredentialConfigServiceTest {
         AddDeploymentTargetRequest request = addTargetRequest(DEPLOY_XREF);
         KubernetesDeploymentConfigRequest k8sConfig = new KubernetesDeploymentConfigRequest();
         k8sConfig.setNsSecretMap(objectMapper.readTree("[{\"dev\":\"example-dev-tls\"}]"));
+        k8sConfig.setAllowTakeover(true);
         request.setConfig(k8sConfig);
 
         service.addDeploymentTarget(ORGANIZATION_ID, DOMAIN, request);
 
         verify(certDeploymentConfigService).validateAndUpsertKubernetesConfig(
-                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), any(), anyBoolean());
+                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), any(), eq(true));
     }
 
     @Test
@@ -326,12 +327,13 @@ class DomainCredentialConfigServiceTest {
         EditDeploymentTargetRequest request = new EditDeploymentTargetRequest();
         KubernetesDeploymentConfigRequest k8sConfig = new KubernetesDeploymentConfigRequest();
         k8sConfig.setNsSecretMap(objectMapper.readTree("[{\"dev\":\"example-dev\"}]"));
+        k8sConfig.setAllowTakeover(true);
         request.setConfig(k8sConfig);
 
         service.editDeploymentTarget(ORGANIZATION_ID, DOMAIN, DEPLOY_XREF, request);
 
         verify(certDeploymentConfigService).validateAndUpsertKubernetesConfig(
-            eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), any(), anyBoolean());
+            eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), any(), eq(true));
         }
 
         @Test

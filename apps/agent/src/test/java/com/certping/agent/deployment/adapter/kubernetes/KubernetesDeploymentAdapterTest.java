@@ -75,7 +75,7 @@ class KubernetesDeploymentAdapterTest {
                 eq(java.util.Map.of("dev", "example-dev-tls", "prod", "example-prod-tls")),
                 eq(false),
                 eq("42"),
-                eq("cert-0001"), anyBoolean());
+                eq("cert-0001"), eq(false));
     }
 
     @Test
@@ -89,11 +89,11 @@ class KubernetesDeploymentAdapterTest {
                 eq(java.util.Map.of("all_namespaces", "shared-prod-tls")),
                 eq(true),
                 eq("42"),
-                eq("cert-0001"), anyBoolean()))
+                eq("cert-0001"), eq(true)))
                 .thenReturn(new KubernetesSecretService.KubernetesDeploymentSummary(
                         3, List.of("a/shared-prod-tls"), List.of()));
         DeploymentResult result = adapter.deploy(buildBundle(), buildMessage("""
-                { "authProvider": "SA_INCLUSTER", "clusterName": "prod-cluster", "nsMaps": { "all_namespaces": "shared-prod-tls" } }
+                { "authProvider": "SA_INCLUSTER", "clusterName": "prod-cluster", "nsMaps": { "all_namespaces": "shared-prod-tls" }, "allowTakeover": true }
                 """));
 
         assertThat(result.targetResourceId()).isEqualTo("k8s://prod-cluster/tls-secrets/3");

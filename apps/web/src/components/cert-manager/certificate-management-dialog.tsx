@@ -137,6 +137,8 @@ type DeploymentTargetDraft =
   | {
       kind: "AZURE_APP_GW_CONTAINERS";
       secrets: NamespaceSecretPair[];
+      /** Set through the API only; kept when this form saves the target. */
+      allowTakeover?: boolean;
     }
   | {
       kind: "AWS_LOAD_BALANCER";
@@ -796,11 +798,16 @@ export function CertificateManagementDialog({
                   pair.namespace === currentDraft.secrets[index]?.namespace &&
                   pair.secretName === currentDraft.secrets[index]?.secretName,
               );
-            if (!sameSecrets) {
+            const allowTakeover = targets.allowTakeover === true;
+            if (
+              !sameSecrets ||
+              Boolean(currentDraft.allowTakeover) !== allowTakeover
+            ) {
               didChange = true;
               next[credentialXref] = {
                 kind: "AZURE_APP_GW_CONTAINERS",
                 secrets,
+                allowTakeover,
               };
             }
           }
@@ -1153,7 +1160,10 @@ export function CertificateManagementDialog({
 
         deploymentTargetConfigs.push({
           credentialXref,
-          targets: { secrets },
+          targets: {
+            secrets,
+            ...(draft.allowTakeover ? { allowTakeover: true } : {}),
+          },
         });
       } else if (draft.kind === "AWS_API_GATEWAY") {
         const domainNames = draft.domainNames
@@ -1795,7 +1805,7 @@ export function CertificateManagementDialog({
                                       setDeploymentTargetDrafts((previous) => ({
                                         ...previous,
                                         [credentialXref]: {
-                                          kind: "AZURE_APP_GW_CONTAINERS",
+                                          ...draft,
                                           secrets: (draft.secrets || []).map(
                                             (existingPair, pairIndex) =>
                                               pairIndex === index

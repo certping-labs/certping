@@ -1179,9 +1179,10 @@ public class CertIssuanceService {
                     "' but targetType is '" + request.getTargetType().name() + "'. " +
                     "Use a credential whose provider matches the deployment target.");
         }
-        boolean hasKubernetesExtras = request.getUseDefault() != null || request.getConfig() != null;
+        boolean hasKubernetesExtras = request.getUseDefault() != null || request.getConfig() != null
+                || request.getAllowTakeover() != null;
         if (!"KUBERNETES_SECRETS".equals(cred.getProvider()) && hasKubernetesExtras) {
-            throw new BadRequestException("useDefault/config is supported only for targetType KUBERNETES_SECRETS");
+            throw new BadRequestException("useDefault/config/allowTakeover is supported only for targetType KUBERNETES_SECRETS");
         }
     }
 

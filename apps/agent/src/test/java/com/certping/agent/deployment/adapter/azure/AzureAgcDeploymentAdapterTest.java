@@ -29,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -171,7 +172,7 @@ class AzureAgcDeploymentAdapterTest {
     void deploy_inCluster_writesSecretsAndReturnsResult() {
         CertDeploymentMessage msg = buildMessage();
         msg.setCredentialScopeJson(SCOPE_JSON);
-        msg.setTargetsJson(TARGETS_JSON);
+        msg.setTargetsJson(TARGETS_JSON.replaceFirst("\\{", "{\"allowTakeover\":true,"));
 
         when(kubernetesSecretService.deployTlsSecretsForNamespace(
                 any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString(), anyBoolean()))
@@ -190,7 +191,7 @@ class AzureAgcDeploymentAdapterTest {
         assertThat(result.configJson()).contains("\"resourceVersion\":\"rv-123\"");
 
         verify(kubernetesSecretService).deployTlsSecretsForNamespace(
-                any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString(), anyBoolean());
+                any(), anyString(), any(), anyBoolean(), anyString(), any(), anyString(), anyString(), eq(true));
     }
 
     @Test

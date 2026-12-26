@@ -539,6 +539,7 @@ export function DeployNewCertDialog({
       form.setValue("useDefaultConfig", true, { shouldDirty: false });
       form.setValue("k8sMapMode", "explicit", { shouldDirty: false });
       form.setValue("k8sAllNamespacesSecret", "", { shouldDirty: false });
+      form.setValue("k8sAllowTakeover", false, { shouldDirty: false });
       return;
     }
 
@@ -546,6 +547,7 @@ export function DeployNewCertDialog({
     setDeployConfigError("");
     setPrefillAppliedFor("");
     form.setValue("useDefaultConfig", true, { shouldDirty: false });
+    form.setValue("k8sAllowTakeover", false, { shouldDirty: false });
     form.setValue("k8sMapMode", defaultKubernetesDraft.mapMode, {
       shouldDirty: false,
     });
@@ -926,9 +928,13 @@ export function DeployNewCertDialog({
           );
           return;
         }
+        // Takeover has no switch here for this target, so keep what the API saved.
+        const allowTakeover =
+          resolveLookupTargets(credentialConfigQuery.data)?.allowTakeover ===
+          true;
         await deployMutation.mutateAsync({
           ...payload,
-          targets: { secrets },
+          targets: { secrets, ...(allowTakeover ? { allowTakeover } : {}) },
         });
       } else if (
         apiValue === "AWS_API_GW_REST" ||

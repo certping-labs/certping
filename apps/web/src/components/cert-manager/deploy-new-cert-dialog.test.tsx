@@ -548,6 +548,95 @@ describe("DeployNewCertDialog lifecycle certificate selection", () => {
     expect(mockDeployMutateAsync).not.toHaveBeenCalled();
   });
 
+  it("starts another target with takeover off, even after it was on for the last one", async () => {
+    const user = userEvent.setup();
+    const kubernetesCredential = (
+      credentialXref: string,
+      description: string,
+    ) => ({
+      credentialXref,
+      description,
+      providerName: "KUBERNETES_SECRETS",
+      targetType: "KUBERNETES_SECRETS",
+      configJson: JSON.stringify({
+        authProvider: "SA_INCLUSTER",
+        clusterName: credentialXref,
+        namespaces: ["web"],
+      }),
+    });
+    mockUseCredentials.mockReturnValue({
+      data: [
+        kubernetesCredential("k8s-a", "Cluster A"),
+        kubernetesCredential("k8s-b", "Cluster B"),
+      ],
+      isLoading: false,
+    });
+    render(
+      <DeployNewCertDialog
+        initialCertificateId="cert-629478390362668"
+        open
+        onOpenChange={mockOnOpenChange}
+      />,
+    );
+    const takeover = () =>
+      screen.findByRole("checkbox", {
+        name: /Replace Secrets that CertPing does not manage/i,
+      });
+
+    await selectDeploymentTarget(user, /Cluster A/i);
+    await user.click(await takeover());
+    expect(await takeover()).toBeChecked();
+
+    await user.click(screen.getAllByRole("combobox")[1]!);
+    await user.click(await screen.findByRole("option", { name: /Cluster B/i }));
+    expect(await takeover()).not.toBeChecked();
+  });
+
+  it("keeps a takeover saved through the API for Application Gateway for Containers", async () => {
+    const user = userEvent.setup();
+    mockUseCredentials.mockReturnValue({
+      data: [
+        {
+          credentialXref: "deploy-agc",
+          description: "Containers gateway",
+          providerName: "AZURE_APP_GW_CONTAINERS",
+          targetType: "AZURE_APP_GW_CONTAINERS",
+          configJson: JSON.stringify({
+            clusterName: "aks-prod",
+            agcNamespace: "alb-system",
+            clusterAuthMode: "SA_INCLUSTER",
+            apiStyle: "GATEWAY_API",
+            secretNamespaces: ["web"],
+          }),
+        },
+      ],
+      isLoading: false,
+    });
+    const secrets = [{ namespace: "web", secretName: "web-tls" }];
+    mockUseDeploymentCredentialConfig.mockReturnValue({
+      data: { targets: { secrets, allowTakeover: true } },
+      isFetched: true,
+      isLoading: false,
+    });
+    render(
+      <DeployNewCertDialog
+        initialCertificateId="cert-629478390362668"
+        open
+        onOpenChange={mockOnOpenChange}
+      />,
+    );
+    await selectDeploymentTarget(user, /Containers gateway/i);
+    await user.click(
+      screen.getByRole("button", { name: "Request deployment" }),
+    );
+
+    await waitFor(() =>
+      expect(mockDeployMutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ targets: { secrets, allowTakeover: true } }),
+      ),
+    );
+  });
+
   it("auto-selects the current certificate when opened from the manage page", async () => {
     render(
       <DeployNewCertDialog
