@@ -76,7 +76,8 @@ public class PostgresMessageQueue {
     }
 
     /**
-     * Enqueues an agent's own retry of a job it holds, for the same agents as the job itself.
+     * Enqueues an agent's own retry of a job it holds: the same job, for the same credentials and any the
+     * certificate has got since.
      *
      * @return false, with nothing enqueued, when the organization has agent groups and {@code tokenId} holds no
      *         job with this body: an agent can only put back what it was given
@@ -99,7 +100,9 @@ public class PostgresMessageQueue {
         if (job[0] != null) {
             message.getApplicationProperties().put("MessageType", job[0]);
         }
-        send(channel, message, job[1] == null ? null : new AgentJobs.Job((String) job[1], (Long[]) job[2]));
+        send(channel, message, job[1] == null ? null : agentJobs.describeAgain(
+                properties.organizationOfInbound(channel), (String) job[0], message.getBody().toString(),
+                (String) job[1], (Long[]) job[2]));
         return true;
     }
 
@@ -322,10 +325,11 @@ public class PostgresMessageQueue {
     /**
      * Why the result {@code body} an agent sent must not be applied, or empty when it may be. In an organization
      * with agent groups an agent may only answer a job it was given ({@code agent_job_claims}); in any other one,
-     * as before groups, every agent may answer every job.
+     * as before groups, every agent may answer every job. One without a type is left to the processor, which
+     * ignores it.
      */
     public Optional<String> refuseResult(long organizationId, Long tokenId, String messageType, String body) {
-        if (AgentJobs.UNASKED.contains(messageType) || !Boolean.TRUE.equals(jdbc.queryForObject(
+        if (messageType == null || AgentJobs.UNASKED.contains(messageType) || !Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT EXISTS (SELECT 1 FROM agent_groups WHERE organization_id = ?)", Boolean.class,
                 organizationId))) {
             return Optional.empty();

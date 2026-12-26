@@ -9,6 +9,7 @@ import com.certmanagement.service.lifecycle.FeatureLifecycleLock;
 import com.certmanagement.dto.credconfig.credjson.dns.CertPingDnsKeyConfig;
 import com.certmanagement.entity.CredentialReferenceEntity;
 import com.certmanagement.exception.BadRequestException;
+import com.certmanagement.exception.ConflictException;
 import com.certmanagement.exception.CredentialRejectedException;
 import com.certmanagement.exception.ResourceNotFoundException;
 import com.certmanagement.messaging.model.TargetType;
@@ -26,6 +27,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
@@ -66,6 +68,7 @@ public class CredentialReferenceService {
     private final FeatureLifecycleLock featureLifecycleLock;
     /** Writes credential.* rows in the change's transaction. */
     private final CredentialAuditRecorder credentialAudit;
+    private final JdbcTemplate jdbc;
 
     /**
      * Registers a DNS credential reference for the organization.
@@ -432,6 +435,7 @@ public class CredentialReferenceService {
             throw new CredentialRejectedException(CredentialRejectedException.NOT_ACTIVE,
                     "Cannot update a deleted credential reference");
         }
+        String previousHandle = entity.getSecretHandle();
         kubernetesConfigValidator.validateForProvider(entity.getProvider(), configJson);
         validateProviderScope(entity.getProvider(), configJson);
         rejectPerCertificateMapsInCredentialConfig(entity.getProvider(), configJson);
@@ -492,6 +496,10 @@ public class CredentialReferenceService {
         // The refusal described the credential as it was; the next deployment tells whether the update fixed it.
         entity.setLastErrorMessage(null);
         CredentialReferenceEntity saved = credentialRepo.save(entity);
+        if (previousHandle != null && saved.getSecretHandle() != null
+                && !previousHandle.equals(saved.getSecretHandle())) {
+            moveCertificates(saved, previousHandle);
+        }
         credentialAudit.credentialUpdated(saved, suppliedFields(newKvPath, configJson, credJson),
                 extractAuthMode(saved.getConfigJson()));
         int rearmedSchedules = "DNS".equals(saved.getType())
@@ -507,6 +515,49 @@ public class CredentialReferenceService {
                     rearmedSchedules, credentialXref);
         }
         return saved;
+    }
+
+    /**
+     * Certificates and renewal schedules name their CA credential (or ACME account) by its secret handle only, so a
+     * new handle has to reach them: renewals would keep reading the old one, and the agent group of the credential
+     * would no longer hold for them.
+     */
+    private void moveCertificates(CredentialReferenceEntity credential, String previousHandle) {
+        List<Boolean> othersInSameGroup = jdbc.queryForList("""
+                SELECT o.agent_group_id IS NOT DISTINCT FROM c.agent_group_id
+                  FROM credential_references c JOIN credential_references o
+                    ON o.organization_id = c.organization_id AND o.type = c.type AND o.id <> c.id
+                 WHERE c.id = ? AND o.secret_handle = ? AND o.status <> 'DELETED' AND o.is_deleted = false
+                """, Boolean.class, credential.getId(), previousHandle);
+        String newHandle = credential.getSecretHandle();
+        // Only a CA credential can be the CA credential of a certificate; the ACME account can be of any type.
+        List<String> columns = "CA".equals(credential.getType())
+                ? List.of("ca_credential_handle", "acme_account_handle") : List.of("acme_account_handle");
+        for (String column : columns) {
+            String certificates = " FROM user_domain_certificate u WHERE u.id = c.user_domain_cert_id "
+                    + "AND u.organization_id = ? AND c." + column + " = ?";
+            if (!othersInSameGroup.isEmpty()) {
+                // The other credential still has this handle, so the certificates stay with that one.
+                if (othersInSameGroup.contains(false) && Boolean.TRUE.equals(jdbc.queryForObject(
+                        "SELECT EXISTS (SELECT 1 FROM certificates c," + certificates.substring(5) + ")",
+                        Boolean.class, credential.getOrganizationId(), previousHandle))) {
+                    throw new ConflictException("Another credential in a different agent group uses the same secret, so "
+                            + "CertPing cannot tell which of the two its certificates belong to. Put both credentials "
+                            + "in one agent group first.");
+                }
+                continue;
+            }
+            int schedules = jdbc.update("UPDATE renewal_schedule s SET " + column + " = ?, updated_at = NOW() "
+                    + "FROM domain_credential_config cfg JOIN user_domain_certificate u ON u.id = cfg.user_domain_cert_id "
+                    + "WHERE cfg.id = s.domain_credential_config_id AND u.organization_id = ? AND s." + column + " = ?",
+                    newHandle, credential.getOrganizationId(), previousHandle);
+            int moved = jdbc.update("UPDATE certificates c SET " + column + " = ?, updated_at = NOW()" + certificates,
+                    newHandle, credential.getOrganizationId(), previousHandle);
+            if (moved + schedules > 0) {
+                log.info("Moved {} certificate(s) and {} renewal schedule(s) to the new secret of credential xref={}",
+                        moved, schedules, credential.getCredentialXref());
+            }
+        }
     }
 
     /** The credential fields a change supplied, by name only: what its audit row says changed. */

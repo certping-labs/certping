@@ -14,6 +14,7 @@ import com.certmanagement.repository.DomainCredentialConfigRepository;
 import com.certmanagement.repository.OrganizationRepository;
 import com.certmanagement.repository.RenewalScheduleRepository;
 import com.certmanagement.service.deployment.config.DeploymentScopeValidatorRegistry;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
@@ -41,6 +42,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class CredentialReferenceServiceTest {
 
+    @Mock private JdbcTemplate jdbc;
     @Mock
     private CredentialReferenceRepository credentialRepo;
 

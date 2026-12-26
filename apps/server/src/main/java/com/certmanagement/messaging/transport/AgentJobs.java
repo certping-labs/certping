@@ -93,11 +93,18 @@ final class AgentJobs {
         return new Job(objectMapper.writeValueAsString(identity), credentials.toArray(Long[]::new));
     }
 
+    /** The credentials a held job is for, and those it has come to be for since it was queued. */
+    Job describeAgain(long organizationId, String messageType, String body, String identity, Long[] credentialIds) {
+        Set<Long> credentials = new HashSet<>(List.of(credentialIds));
+        credentials.addAll(List.of(describe(organizationId, messageType, body).credentialIds()));
+        return new Job(identity, credentials.toArray(Long[]::new));
+    }
+
     private List<Long> credentialsOf(long organizationId, String requestId, String certificateXref,
                                      String[] handles) {
         return jdbc.queryForList("""
                 WITH certificate AS (
-                    SELECT c.user_domain_cert_id, c.ca_credential_handle, c.acme_account_handle
+                    SELECT c.user_domain_cert_id, c.ca_provider, c.ca_credential_handle, c.acme_account_handle
                       FROM certificates c JOIN user_domain_certificate u ON u.id = c.user_domain_cert_id
                      WHERE c.certificate_xref = ? AND u.organization_id = ?),
                 verification AS (
@@ -117,10 +124,9 @@ final class AgentJobs {
                 SELECT r.id FROM credential_references r
                  WHERE r.organization_id = ?
                    AND (r.credential_xref IN (SELECT xref FROM used)
-                        OR r.secret_handle = ANY(?)
-                        OR r.secret_handle IN (SELECT ca_credential_handle FROM certificate
-                                               UNION SELECT acme_account_handle FROM certificate))
-                """.formatted(DNS_CREDENTIALS, DEPLOYMENT_TARGETS), Long.class,
+                        OR (r.secret_handle = ANY(?) AND %s)
+                        OR EXISTS (SELECT 1 FROM certificate held WHERE %s))
+                """.formatted(DNS_CREDENTIALS, DEPLOYMENT_TARGETS, OWNS_ITS_HANDLE, OF_THE_CERTIFICATE), Long.class,
                 certificateXref, organizationId, requestId, organizationId, requestId, organizationId,
                 requestId, organizationId, organizationId, handles);
     }
@@ -128,6 +134,25 @@ final class AgentJobs {
     /** The credential xrefs in {@code domain_credential_config}, as set-returning expressions over {@code cfg}. */
     static final String DNS_CREDENTIALS = "jsonb_path_query(cfg.dns_config, 'lax $.*') #>> '{}'";
     static final String DEPLOYMENT_TARGETS = "jsonb_path_query(cfg.deployment_targets, 'lax $[*]') #>> '{}'";
+
+    /** Of the credential {@code r}: its handle is its own. A deleted credential's is not once another one has it. */
+    private static final String OWNS_ITS_HANDLE = """
+            ((r.status <> 'DELETED' AND r.is_deleted = false) OR NOT EXISTS (
+                SELECT 1 FROM credential_references l
+                 WHERE l.organization_id = r.organization_id AND l.secret_handle = r.secret_handle
+                   AND l.status <> 'DELETED' AND l.is_deleted = false))""";
+
+    /**
+     * Whether the certificate {@code held} uses the credential {@code r} as its CA credential or ACME account. A CA
+     * handle that is no credential's (its path was changed before certificates followed it) could be any of that
+     * CA's, so all of them count: the job is kept from an agent rather than given to a wrong one.
+     */
+    private static final String OF_THE_CERTIFICATE = """
+            (r.secret_handle IN (held.ca_credential_handle, held.acme_account_handle) AND %s)
+            OR (r.type = 'CA' AND r.provider = held.ca_provider AND held.ca_credential_handle <> ''
+                AND NOT EXISTS (SELECT 1 FROM credential_references k
+                                 WHERE k.organization_id = r.organization_id AND k.type = 'CA'
+                                   AND k.secret_handle = held.ca_credential_handle))""".formatted(OWNS_ITS_HANDLE);
 
     /**
      * The credentials behind each stored secret: a credential's own, or for a certificate or ACME account those of
@@ -139,14 +164,15 @@ final class AgentJobs {
             return result;
         }
         String[] wanted = handles.toArray(String[]::new);
-        jdbc.query("SELECT secret_handle, id FROM credential_references WHERE organization_id = ? "
-                        + "AND secret_handle = ANY(?)",
+        jdbc.query("SELECT r.secret_handle, r.id FROM credential_references r WHERE r.organization_id = ? "
+                        + "AND r.secret_handle = ANY(?) AND " + OWNS_ITS_HANDLE,
                 rs -> { result.computeIfAbsent(rs.getString(1), h -> new HashSet<>()).add(rs.getLong(2)); },
                 organizationId, wanted);
         Map<String, Set<Long>> shared = new HashMap<>();
         jdbc.query("""
                 WITH held AS (
-                    SELECT DISTINCT h.handle, c.user_domain_cert_id, c.ca_credential_handle, c.acme_account_handle
+                    SELECT DISTINCT h.handle, c.user_domain_cert_id, c.ca_provider, c.ca_credential_handle,
+                           c.acme_account_handle
                       FROM certificates c
                       JOIN user_domain_certificate u ON u.id = c.user_domain_cert_id
                      CROSS JOIN LATERAL (VALUES (c.cert_secret_handle), (c.acme_account_handle)) h(handle)
@@ -161,10 +187,9 @@ final class AgentJobs {
                   FROM held
                   LEFT JOIN used ON used.user_domain_cert_id = held.user_domain_cert_id
                   LEFT JOIN credential_references r ON r.organization_id = ?
-                   AND (r.credential_xref = used.xref
-                        OR r.secret_handle IN (held.ca_credential_handle, held.acme_account_handle))
+                   AND (r.credential_xref = used.xref OR %s)
                  GROUP BY held.handle, held.user_domain_cert_id
-                """.formatted(DNS_CREDENTIALS, DEPLOYMENT_TARGETS), rs -> {
+                """.formatted(DNS_CREDENTIALS, DEPLOYMENT_TARGETS, OF_THE_CERTIFICATE), rs -> {
                     Set<Long> ids = new HashSet<>(List.of((Long[]) rs.getArray("credential_ids").getArray()));
                     shared.merge(rs.getString("handle"), ids, (a, b) -> {
                         a.retainAll(b);

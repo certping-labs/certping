@@ -19,6 +19,19 @@ import com.certmanagement.messaging.transport.TransportProperties;
 import com.certmanagement.service.agent.AgentGroupService;
 import com.certmanagement.service.agent.AgentGroupService.Group;
 import com.certmanagement.service.audit.AgentGroupAuditRecorder;
+import com.certmanagement.entity.CredentialReferenceEntity;
+import com.certmanagement.repository.CertDeploymentConfigRepository;
+import com.certmanagement.repository.CredentialReferenceRepository;
+import com.certmanagement.repository.DomainCredentialConfigRepository;
+import com.certmanagement.repository.OrganizationRepository;
+import com.certmanagement.repository.RenewalScheduleRepository;
+import com.certmanagement.service.audit.CredentialAuditRecorder;
+import com.certmanagement.service.cert.AgentSecretWriter;
+import com.certmanagement.service.cert.CredJsonDispatcher;
+import com.certmanagement.service.cert.CredentialReferenceService;
+import com.certmanagement.service.cert.KubernetesDeploymentConfigValidator;
+import com.certmanagement.service.deployment.config.DeploymentScopeValidatorRegistry;
+import com.certmanagement.service.lifecycle.FeatureLifecycleLock;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +55,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -59,6 +73,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Agent groups against a real database: which agent is handed a job, what an agent may do to a job and answer, and
@@ -534,7 +549,178 @@ class AgentGroupsPostgresTest {
         assertThat(queue.receive(inbound, 1, id(inside))).hasSize(1);
     }
 
+    // ---- a credential's secret moves, or the credential is deleted ------------------------
+
+    /** Certificates name their CA credential by its secret only, so its new path has to reach them. */
+    @Test
+    void aNewPathOfACaCredentialKeepsItsCertificatesInTheGroup() {
+        credential("dns", "DNS", "secret/dns");
+        ca("ca-prod", "secret/ca-old");
+        String cert = certificateOfCa("www.example.com", "secret/ca-old");
+        long other = newOrg();
+        String theirs = certificateOfCa(other, "their.example.com", "secret/ca-old");
+        group("Prod", List.of(inside), "ca-prod");
+        String renewal = "{\"requestId\":\"r1\",\"certificateXref\":\"" + cert
+                + "\",\"dnsCredentialHandle\":\"secret/dns\",\"caCredentialHandle\":\"%s\"}";
+        send("CERT_RENEWAL", renewal.formatted("secret/ca-old"));
+
+        changePath("ca-prod", "secret/ca-new");
+
+        assertThat(caHandles("certificates", cert)).containsExactly("secret/ca-new");
+        assertThat(caHandles("renewal_schedule", cert)).as("renewals read the new path").containsExactly("secret/ca-new");
+        assertThat(caHandles("certificates", theirs)).as("another organization's").containsExactly("secret/ca-old");
+        send("CERT_RENEWAL", renewal.replace("r1", "r2").formatted("secret/ca-old"));
+        send("CERT_RENEWAL", renewal.replace("r1", "r3").formatted("secret/ca-new"));
+        send("CERT_DEPLOYMENT", "{\"requestId\":\"r4\",\"certificateXref\":\"" + cert + "\"}");
+        assertThat(queue.receive(inbound, 10, id(outside))).isEmpty();
+        assertThat(requestIds(queue.receive(inbound, 10, id(inside)))).containsExactlyInAnyOrder("r1", "r2", "r3", "r4");
+    }
+
+    /** Changed by an older server, or while a renewal was being saved: nothing says which credential it was. */
+    @Test
+    void aCertificateWithAnUnknownCaPathIsKeptFromAgentsOutsideTheGroupsOfThatCa() {
+        ca("ca-prod", "secret/ca-new");
+        String cert = certificateOfCa("www.example.com", "secret/ca-old");
+        group("Prod", List.of(inside), "ca-prod");
+        send("CERT_RENEWAL", "{\"requestId\":\"r\",\"certificateXref\":\"" + cert
+                + "\",\"caCredentialHandle\":\"secret/ca-old\"}");
+
+        assertThat(queue.receive(inbound, 10, id(outside))).isEmpty();
+        assertThat(queue.receive(inbound, 10, id(inside))).hasSize(1);
+    }
+
+    @Test
+    void aPathTwoCredentialsShareStaysWithTheOtherAndIsRefusedAcrossGroups() {
+        ca("ca-one", "secret/ca");
+        ca("ca-two", "secret/ca");
+        String cert = certificateOfCa("www.example.com", "secret/ca");
+        changePath("ca-one", "secret/one");
+        assertThat(caHandles("certificates", cert)).containsExactly("secret/ca");
+
+        changePath("ca-one", "secret/ca");
+        group("Prod", List.of(inside), "ca-one");
+        assertThatThrownBy(() -> changePath("ca-one", "secret/one")).isInstanceOf(ConflictException.class)
+                .hasMessageContaining("same secret");
+        assertThat(caHandles("certificates", cert)).containsExactly("secret/ca");
+    }
+
+    @Test
+    void aGroupWhoseOnlyCredentialWasDeletedCanBeDeletedOnceItsJobsAreDone() {
+        credential("dns", "DNS", "secret/dns");
+        long edge = Long.parseLong(group("Edge", List.of(inside), "dns").id());
+        send("CERT_SECRET_DELETE_COMMAND", "{\"requestId\":\"r\",\"dnsCredentialHandle\":\"secret/dns\"}");
+        jdbc.update("UPDATE credential_references SET status = 'DELETED' WHERE credential_xref = 'dns'");
+
+        assertThat(groups.overview(org).groups()).singleElement()
+                .satisfies(g -> assertThat(g.credentials()).isEmpty());
+        inTx(() -> groups.update(org, edge, "Edge", List.of(id(inside)), List.of()));
+        assertThatThrownBy(() -> deleteGroup(edge)).isInstanceOf(ConflictException.class).hasMessageContaining("queued");
+        assertThat(queue.receive(inbound, 1, id(outside))).isEmpty();
+        ReceivedMessage held = queue.receive(inbound, 1, id(inside)).get(0);
+        assertThatThrownBy(() -> deleteGroup(edge)).as("it can still come back").isInstanceOf(ConflictException.class);
+        queue.complete(inbound, held.id(), held.lockToken(), id(inside));
+
+        deleteGroup(edge);
+        assertThat(groups.overview(org).groups()).isEmpty();
+    }
+
+    @Test
+    void aDeletedCredentialDoesNotCountBesideANewOneWithTheSamePath() {
+        credential("old", "DNS", "secret/dns");
+        group("Old", List.of(outside), "old");
+        jdbc.update("UPDATE credential_references SET status = 'DELETED' WHERE credential_xref = 'old'");
+        send("CERT_ISSUANCE", "{\"requestId\":\"r1\",\"dnsCredentialHandle\":\"secret/dns\"}");
+        credential("new", "DNS", "secret/dns");
+        group("New", List.of(inside), "new");
+        send("CERT_ISSUANCE", "{\"requestId\":\"r2\",\"dnsCredentialHandle\":\"secret/dns\"}");
+
+        requireAgent(List.of(), "secret/dns");
+        assertThat(requestIds(queue.receive(inbound, 10, id(outside)))).containsExactly("r1");
+        assertThat(requestIds(queue.receive(inbound, 10, id(inside)))).containsExactly("r2");
+        assertThatThrownBy(() -> group("Again", List.of(inside), "old")).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void aRetryCountsADeploymentTargetAddedSinceTheJobWasQueued() throws Exception {
+        credential("dns", "DNS", "secret/dns");
+        credential("vault", "DEPLOYMENT", "secret/vault");
+        group("Edge", List.of(inside), "vault");
+        String cert = certificate("www.example.com", "dns", "dns");
+        String body = "{\"requestId\":\"r\",\"certificateXref\":\"" + cert + "\"}";
+        send("CERT_ISSUANCE", body);
+        GatewayMessage held = gateway.receive(auth(outside), null, 1, 0).get(0);
+        jdbc.update("UPDATE domain_credential_config SET deployment_targets = '[\"vault\"]'");
+        gateway.send(auth(outside), new SendRequest("inbound", null, body, null, null, null));
+        gateway.complete(auth(outside), held.id(), null, new SettleRequest(held.lockToken(), null, null));
+
+        assertThat(queue.receive(inbound, 1, id(outside))).isEmpty();
+        assertThat(queue.receive(inbound, 1, id(inside))).hasSize(1);
+    }
+
+    /** The processor ignores it, as before there were groups. */
+    @Test
+    void aResultWithoutATypeIsLeftToTheProcessor() {
+        assertThat(refused(null, "{\"requestId\":\"r\"}")).isFalse();
+        group("Edge", List.of(inside));
+        assertThat(refused(null, "{\"requestId\":\"r\"}")).isFalse();
+    }
+
     // ---- helpers --------------------------------------------------------------------------
+
+    private void ca(String xref, String handle) {
+        credential(xref, "CA", handle);
+        jdbc.update("UPDATE credential_references SET provider = 'DIGICERT' WHERE credential_xref = ?", xref);
+    }
+
+    private String certificateOfCa(String domain, String caHandle) {
+        return certificateOfCa(org, domain, caHandle);
+    }
+
+    /** A certificate, and its renewal schedule, with the ungrouped DNS credential {@code dns}. */
+    private String certificateOfCa(long organizationId, String domain, String caHandle) {
+        String cert = certificate(organizationId, domain, "dns", "dns");
+        jdbc.update("UPDATE certificates SET ca_provider = 'DIGICERT', ca_credential_handle = ? "
+                + "WHERE certificate_xref = ?", caHandle, cert);
+        jdbc.update("INSERT INTO renewal_schedule (certificate_xref, domain_credential_config_id, valid_to, "
+                + "renewal_eligible_at, ca_provider, ca_credential_handle, enabled) SELECT c.certificate_xref, cfg.id, "
+                + "NOW(), NOW(), c.ca_provider, c.ca_credential_handle, true FROM certificates c "
+                + "JOIN domain_credential_config cfg USING (user_domain_cert_id) WHERE c.certificate_xref = ?", cert);
+        return cert;
+    }
+
+    private static List<String> caHandles(String table, String cert) {
+        return jdbc.queryForList("SELECT ca_credential_handle FROM " + table + " WHERE certificate_xref = ?",
+                String.class, cert);
+    }
+
+    /** As the credential page does it, with the database behind the service's repository. */
+    private void changePath(String xref, String path) {
+        CredentialReferenceEntity entity = jdbc.queryForObject("SELECT id, type, provider, secret_handle "
+                + "FROM credential_references WHERE credential_xref = ?", (rs, i) -> CredentialReferenceEntity.builder()
+                .id(rs.getLong(1)).organizationId(org).credentialXref(xref).type(rs.getString(2))
+                .provider(rs.getString(3)).secretHandle(rs.getString(4)).status("ACTIVE").build(), xref);
+        CredentialReferenceRepository credentials = mock(CredentialReferenceRepository.class);
+        when(credentials.findByCredentialXrefAndOrganizationId(xref, org)).thenReturn(Optional.of(entity));
+        when(credentials.save(entity)).thenAnswer(saved -> {
+            jdbc.update("UPDATE credential_references SET secret_handle = ? WHERE id = ?", entity.getSecretHandle(),
+                    entity.getId());
+            return entity;
+        });
+        CredentialReferenceService service = new CredentialReferenceService(credentials,
+                mock(DomainCredentialConfigRepository.class), mock(CertDeploymentConfigRepository.class),
+                mock(OrganizationRepository.class), mock(KubernetesDeploymentConfigValidator.class),
+                mock(DeploymentScopeValidatorRegistry.class), JsonMapper.builderWithJackson2Defaults().build(),
+                mock(CredJsonDispatcher.class), mock(AgentSecretWriter.class), mock(RenewalScheduleRepository.class),
+                mock(FeatureLifecycleLock.class), mock(CredentialAuditRecorder.class), jdbc);
+        inTx(() -> service.updateCredential(org, xref, path, null, null));
+    }
+
+    private void deleteGroup(long id) {
+        inTx(() -> {
+            groups.delete(org, id);
+            return null;
+        });
+    }
 
     private static long newOrg() {
         return jdbc.queryForObject("INSERT INTO organizations (name, domain, slug, org_type, is_deleted) VALUES "
@@ -548,8 +734,12 @@ class AgentGroupsPostgresTest {
     }
 
     private String certificate(String domain, String dns, String target) {
+        return certificate(org, domain, dns, target);
+    }
+
+    private static String certificate(long organizationId, String domain, String dns, String target) {
         Long udc = jdbc.queryForObject("INSERT INTO user_domain_certificate (organization_id, domain) VALUES (?, ?) "
-                + "RETURNING id", Long.class, org, domain);
+                + "RETURNING id", Long.class, organizationId, domain);
         jdbc.update("INSERT INTO domain_credential_config (user_domain_cert_id, dns_config, deployment_targets) VALUES "
                 + "(?, jsonb_build_object('example.com', ?::text), jsonb_build_array(?::text))", udc, dns, target);
         return jdbc.queryForObject("INSERT INTO certificates (certificate_xref, user_domain_cert_id, ca_provider) VALUES "

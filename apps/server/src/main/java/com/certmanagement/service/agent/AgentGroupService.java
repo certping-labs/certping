@@ -64,6 +64,9 @@ public class AgentGroupService {
                                           WHERE m.agent_token_id = t.id))
             """;
 
+    /** Of a credential: not deleted. Deleting one sets its status. */
+    private static final String LIVE = "(status <> 'DELETED' AND is_deleted = false)";
+
     @Transactional(readOnly = true)
     public Overview overview(long organizationId) {
         MapSqlParameterSource org = org(organizationId);
@@ -79,7 +82,7 @@ public class AgentGroupService {
                 jdbc.queryForList("SELECT agent_token_id::text FROM agent_group_members WHERE agent_group_id = :id "
                         + "ORDER BY agent_token_id", params, String.class),
                 jdbc.query("SELECT credential_xref, description, provider, type FROM credential_references "
-                                + "WHERE organization_id = :org AND agent_group_id = :id AND is_deleted = false "
+                                + "WHERE organization_id = :org AND agent_group_id = :id AND " + LIVE + " "
                                 + "ORDER BY type, lower(description), id", params,
                         (rs, i) -> new Credential(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4))));
     }
@@ -131,7 +134,10 @@ public class AgentGroupService {
         return after;
     }
 
-    /** Deletes a group without credentials: deleting one that has some would open them to every agent. */
+    /**
+     * Deletes a group without credentials: deleting one that has some would open them to every agent. The same goes
+     * for the jobs still queued for a credential that was deleted while in the group.
+     */
     @Transactional
     public void delete(long organizationId, long id) {
         lock(organizationId);
@@ -139,6 +145,17 @@ public class AgentGroupService {
         if (!group.credentials().isEmpty()) {
             throw new ConflictException("The group " + quoted(group.name()) + " still has credentials. Remove them from "
                     + "the group first: any agent can then use them.");
+        }
+        if (Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM message_queue q
+                                WHERE q.channel = :channel AND q.status <> 'DEAD'
+                                  AND (q.expires_at IS NULL OR q.expires_at > NOW())
+                                  AND q.credential_ids && ARRAY(SELECT c.id FROM credential_references c
+                                                                 WHERE c.agent_group_id = :id))
+                """, org(organizationId).addValue("id", id)
+                .addValue("channel", transport.inboundQueueFor(String.valueOf(organizationId))), Boolean.class))) {
+            throw new ConflictException("Jobs for a deleted credential of the group " + quoted(group.name())
+                    + " are still queued. Delete the group when an agent of the group has done them.");
         }
         jdbc.update("DELETE FROM agent_groups WHERE id = :id", org(organizationId).addValue("id", id));
         audit.deleted(organizationId, id, group.name());
@@ -153,9 +170,9 @@ public class AgentGroupService {
         List<Group> losing = jdbc.query("""
                 SELECT g.id, g.name FROM agent_groups g
                  WHERE g.organization_id = :org AND g.id <> :id AND EXISTS (
-                       SELECT 1 FROM credential_references c WHERE c.agent_group_id = g.id AND c.is_deleted = false
+                       SELECT 1 FROM credential_references c WHERE c.agent_group_id = g.id AND %s
                           AND c.credential_xref = ANY(:credentials))
-                """, params, (rs, i) -> group(organizationId, rs.getLong("id"), rs.getString("name")));
+                """.formatted(LIVE), params, (rs, i) -> group(organizationId, rs.getLong("id"), rs.getString("name")));
         jdbc.update("DELETE FROM agent_group_members WHERE agent_group_id = :id AND NOT agent_token_id = ANY(:agents)",
                 params);
         jdbc.update("""
@@ -166,13 +183,13 @@ public class AgentGroupService {
         // Deleted credentials keep their group: a job queued for one still names its secret.
         jdbc.update("""
                 UPDATE credential_references SET agent_group_id = NULL
-                 WHERE organization_id = :org AND agent_group_id = :id AND is_deleted = false
+                 WHERE organization_id = :org AND agent_group_id = :id AND %s
                    AND NOT credential_xref = ANY(:credentials)
-                """, params);
+                """.formatted(LIVE), params);
         jdbc.update("""
                 UPDATE credential_references SET agent_group_id = :id
-                 WHERE organization_id = :org AND is_deleted = false AND credential_xref = ANY(:credentials)
-                """, params);
+                 WHERE organization_id = :org AND %s AND credential_xref = ANY(:credentials)
+                """.formatted(LIVE), params);
         Group group = group(organizationId, id, name);
         if (group.agentIds().size() != distinct(agentIds).size()) {
             throw new BadRequestException("An agent in the list does not belong to this organization");
@@ -221,14 +238,14 @@ public class AgentGroupService {
                        AND h.handle IS NOT NULL),
                 need AS (
                     SELECT used.domain, array_agg(DISTINCT c.agent_group_id) AS group_ids
-                      FROM used JOIN credential_references c ON c.organization_id = :org AND c.is_deleted = false
+                      FROM used JOIN credential_references c ON c.organization_id = :org AND %s
                        AND c.agent_group_id IS NOT NULL
                        AND (c.credential_xref = used.xref OR c.secret_handle = used.handle)
                      GROUP BY used.domain HAVING COUNT(DISTINCT c.agent_group_id) > 1)
                 SELECT need.domain, ARRAY(SELECT g.name FROM agent_groups g WHERE g.id = ANY(need.group_ids)
                                            ORDER BY lower(g.name))
                   FROM need WHERE NOT %s ORDER BY need.domain
-                """.formatted(AGENT_IN_ALL.formatted("need.group_ids")), org(organizationId),
+                """.formatted(LIVE, AGENT_IN_ALL.formatted("need.group_ids")), org(organizationId),
                 (rs, i) -> new Blocked(rs.getString(1), List.of((String[]) rs.getArray(2).getArray())));
     }
 
@@ -250,7 +267,7 @@ public class AgentGroupService {
         List<String> groups = jdbc.query("""
                 WITH need AS (
                     SELECT ARRAY(SELECT DISTINCT c.agent_group_id FROM credential_references c
-                                  WHERE c.organization_id = :org AND c.is_deleted = false AND c.agent_group_id IS NOT NULL
+                                  WHERE c.organization_id = :org AND %s AND c.agent_group_id IS NOT NULL
                                     AND (c.credential_xref = ANY(:credentials) OR c.secret_handle = ANY(:handles)
                                          OR c.secret_handle IN (
                                          SELECT h.handle FROM renewal_schedule s
@@ -261,7 +278,7 @@ public class AgentGroupService {
                                             AND s.is_deleted = false))) AS group_ids)
                 SELECT g.name FROM need JOIN agent_groups g ON g.id = ANY(need.group_ids)
                  WHERE NOT %s ORDER BY lower(g.name)
-                """.formatted(AGENT_IN_ALL.formatted("need.group_ids")), params, (rs, i) -> rs.getString(1));
+                """.formatted(LIVE, AGENT_IN_ALL.formatted("need.group_ids")), params, (rs, i) -> rs.getString(1));
         if (groups.size() == 1) {
             throw new ConflictException("No agent is in the group " + quoted(groups) + ", so none could do this. "
                     + "Add an agent to the group first.");

@@ -22,7 +22,7 @@ CREATE INDEX ix_agent_group_members_token ON public.agent_group_members (agent_t
 -- Null: any agent of the organization. Not mapped by CredentialReferenceEntity, so saving one never changes it.
 ALTER TABLE public.credential_references ADD COLUMN agent_group_id bigint
     REFERENCES public.agent_groups(id) ON DELETE SET NULL;
-CREATE INDEX ix_credential_references_agent_group ON public.credential_references (organization_id, agent_group_id)
+CREATE INDEX ix_credential_references_agent_group ON public.credential_references (agent_group_id)
     WHERE agent_group_id IS NOT NULL;
 
 -- What a job for an agent is (its type, request id and the ids a result repeats) and the credentials it is for.

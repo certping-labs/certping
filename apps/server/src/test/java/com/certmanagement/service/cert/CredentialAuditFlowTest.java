@@ -28,6 +28,7 @@ import com.certmanagement.service.deployment.CertDeploymentConfigService;
 import com.certmanagement.service.deployment.config.DeploymentScopeValidatorRegistry;
 import com.certmanagement.service.lifecycle.FeatureLifecycleLock;
 import com.certmanagement.util.UserFacingErrorMessages;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.AfterEach;
@@ -84,7 +85,7 @@ class CredentialAuditFlowTest {
         service = new CredentialReferenceService(credentials, configs, deploymentConfigs, organizations,
                 mock(KubernetesDeploymentConfigValidator.class), mock(DeploymentScopeValidatorRegistry.class), json,
                 new CredJsonDispatcher(json), secretWriter, mock(RenewalScheduleRepository.class),
-                mock(FeatureLifecycleLock.class), audit);
+                mock(FeatureLifecycleLock.class), audit, mock(JdbcTemplate.class));
         configService = new DomainCredentialConfigService(configs, domains, service,
                 mock(CertDeploymentConfigService.class), mock(RenewalScheduleRepository.class),
                 mock(FeatureLifecycleLock.class), credentials, audit);
