@@ -43,8 +43,9 @@ Then open http://localhost:8090 (password in `.work/admin-password`) and http://
 ## Walkthrough
 
 `walkthrough/run.sh` runs a second scenario on a fresh lab: certificates CertPing did not issue are
-discovered, assessed for post-quantum readiness and replaced. It adds three TLS servers with
-different key exchanges. See [the walkthrough](../../docs/walkthrough.md).
+discovered and assessed for post-quantum readiness. `walkthrough/run.sh --replace` then replaces the
+weakest one. It adds three TLS servers with different key exchanges. See
+[the walkthrough](../../docs/walkthrough.md).
 
 ## What is in it
 
