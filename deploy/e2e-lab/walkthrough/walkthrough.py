@@ -163,7 +163,8 @@ def replace(token, k8s_xref):
         "domain": "legacy.lab.test", "wildcard": False, "san": False, "caProvider": "LETS_ENCRYPT",
         "dnsCredentialXref": dns_xref, "deploymentTargets": [k8s_xref],
         "deploymentTargetConfigs": [{"deploymentCredentialXref": k8s_xref,
-                                     "config": {"nsSecretMap": [{NAMESPACE: "legacy-tls"}]}}]})
+                                     "config": {"nsSecretMap": [{NAMESPACE: "legacy-tls"}],
+                                                "allowTakeover": True}}]})
     old = ssl.PEM_cert_to_DER_cert(read("legacy.crt"))
 
     def replaced():

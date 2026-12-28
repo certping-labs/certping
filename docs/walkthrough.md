@@ -94,7 +94,8 @@ list (CSV)** gives the same certificates with their actions and deadlines.
 ## 8. Replace the weakest certificate
 
 This issues a new certificate for `legacy.lab.test` through ACME and deploys it over the old
-`legacy-tls` Secret, then scans the cluster and evaluates the policy again:
+`legacy-tls` Secret, then scans the cluster and evaluates the policy again. The lab created that
+Secret, not CertPing, so the script sends `allowTakeover` with the target:
 
 ```sh
 deploy/e2e-lab/walkthrough/run.sh --replace
