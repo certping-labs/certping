@@ -98,6 +98,17 @@ class CryptoPolicyRulesTest {
     }
 
     @Test
+    void aSignatureNamedByItsOidReadsAsInTheReport() {
+        CertificateAlgorithms cert = new CertificateAlgorithms("2.16.840.1.101.3.4.3.20", null, null, null, null,
+                null, "2.16.840.1.101.3.4.3.20", null);
+
+        assertThat(cert(CERT_ALLOWED_SIGNATURE_ALGORITHMS,
+                normalize(CERT_ALLOWED_SIGNATURE_ALGORITHMS, CryptoPolicyParams.anyOf("SLH-DSA")), cert)).isEmpty();
+        assertThat(cert(CERT_ALLOWED_SIGNATURE_HASHES,
+                normalize(CERT_ALLOWED_SIGNATURE_HASHES, CryptoPolicyParams.anyOf("SHA-512")), cert)).isEmpty();
+    }
+
+    @Test
     void allowedSignatureHashes_passAPureSignature() {
         CryptoPolicyParams p = normalize(CERT_ALLOWED_SIGNATURE_HASHES, CryptoPolicyParams.anyOf("sha384", "SHA-512"));
 

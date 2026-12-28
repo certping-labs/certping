@@ -58,12 +58,15 @@ initContainers:
   - name: wait-for-database
     image: {{ .Values.postgres.image }}
     imagePullPolicy: {{ .Values.image.pullPolicy }}
-    command: ["sh", "-c", "until pg_isready -q -h \"$DB_HOST\" -p \"$DB_PORT\"; do sleep 2; done"]
+    command: ["sh", "-c", "until pg_isready -q -h \"$DB_HOST\" -p \"$DB_PORT\" -U \"$DB_USERNAME\"; do sleep 2; done"]
     env:
       - name: DB_HOST
         value: {{ include "certping.dbHost" . | quote }}
       - name: DB_PORT
         value: {{ .Values.database.port | quote }}
+      # The container's uid has no name in the PostgreSQL image, so pg_isready needs one.
+      - name: DB_USERNAME
+        value: {{ .Values.database.username | quote }}
     securityContext: {{- toYaml .Values.containerSecurityContext | nindent 6 }}
     resources:
       requests: {cpu: 10m, memory: 16Mi}

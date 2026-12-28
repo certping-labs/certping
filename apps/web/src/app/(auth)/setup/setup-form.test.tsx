@@ -55,6 +55,7 @@ function fill(
 ) {
   const set = (label: RegExp, value: string) =>
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  set(/^setup token$/i, " setup-token-1 ");
   set(/^username$/i, values.username ?? "owner");
   set(/^email$/i, values.email ?? "owner@example.com");
   set(/^password$/i, values.password ?? "Correct-Horse-Battery-9");
@@ -92,6 +93,7 @@ describe("SetupForm", () => {
         username: "owner",
         email: "owner@example.com",
         password: "Correct-Horse-Battery-9",
+        setupToken: "setup-token-1",
       }),
     );
     await waitFor(() =>

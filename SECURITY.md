@@ -207,8 +207,9 @@ are known and are good starting places for a researcher:
   under an attacker's control can still order the agent to deploy a certificate
   with its key to a target the attacker chose
   ([how it works and its limits](docs/architecture.md#keep-the-bundled-agents-keys-away-from-the-server)).
-- First-run setup has no setup token. With no bootstrap admin configured,
-  whoever reaches the setup screen first becomes the admin
+- Release 0.1.0-beta.1 has no setup token for first-run setup. With no bootstrap admin
+  configured, whoever reaches the setup screen first becomes the admin. Later releases
+  ask for a one-time token from the server log
   ([docs/architecture.md#key-custody-and-trust](docs/architecture.md#first-run-setup)).
 - Kubernetes deployment replaces a Secret of the same name even when another
   tool manages it, and the all namespaces option copies the private key into
