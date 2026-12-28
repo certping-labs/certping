@@ -6,6 +6,10 @@
 {{- if and .Values.bundledAgent.enabled (gt (int .Values.server.replicas) 1) }}
 {{- fail "bundledAgent shares a ReadWriteOnce volume with the server: keep server.replicas at 1, or disable bundledAgent and run agents with the certping-agent chart" }}
 {{- end }}
+{{- $separateKeys := and .Values.bundledAgent.enabled .Values.bundledAgent.separateKeyStore.enabled }}
+{{- if and $separateKeys (eq (required "Set bundledAgent.separateKeyStore.existingSecret" .Values.bundledAgent.separateKeyStore.existingSecret) .Values.existingSecret) }}
+{{- fail "bundledAgent.separateKeyStore.existingSecret must not be existingSecret: the server reads every key of that Secret" }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -81,6 +85,13 @@ spec:
             {{- end }}
             - name: CERTPING_LOCAL_SECRET_DIR
               value: /var/lib/certping/secrets
+            {{- if $separateKeys }}
+            - name: CERTPING_SEPARATE_AGENT_KEYS
+              value: "true"
+            # Only the agent gets this key; blank here in case existingSecret holds one too.
+            - name: CERTPING_AGENT_KEY_STORE_KEY
+              value: ""
+            {{- end }}
             {{- with .Values.sso.oidc }}
             {{- if .issuerUri }}
             - name: CERTPING_OIDC_ISSUER_URI
@@ -161,6 +172,15 @@ spec:
             - name: CERTPING_LOCAL_SECRET_KEY
               valueFrom:
                 secretKeyRef: { name: {{ .Values.existingSecret }}, key: CERTPING_LOCAL_SECRET_KEY }
+            {{- if $separateKeys }}
+            - name: CERTPING_SEPARATE_AGENT_KEYS
+              value: "true"
+            - name: CERTPING_AGENT_KEY_STORE_DIR
+              value: /var/lib/certping/agent-keys
+            - name: CERTPING_AGENT_KEY_STORE_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.bundledAgent.separateKeyStore.existingSecret }}, key: CERTPING_AGENT_KEY_STORE_KEY }
+            {{- end }}
             - name: ACME_DIRECTORY_URL
               value: {{ .Values.bundledAgent.acme.directoryUrl | quote }}
             - name: ACME_ACCOUNT_EMAIL
@@ -187,10 +207,14 @@ spec:
             periodSeconds: 20
           resources: {{- toYaml .Values.bundledAgent.resources | nindent 12 }}
           volumeMounts:
-            - name: tmp
+            - name: {{ if $separateKeys }}agent-tmp{{ else }}tmp{{ end }}
               mountPath: /tmp
             - name: agent-secrets
               mountPath: /var/lib/certping/secrets
+            {{- if $separateKeys }}
+            - name: agent-keys
+              mountPath: /var/lib/certping/agent-keys
+            {{- end }}
             {{- if $extraCa }}
             {{- include "certping.extraCa.mounts" . | nindent 12 }}
             {{- end }}
@@ -202,6 +226,14 @@ spec:
         - name: agent-secrets
           persistentVolumeClaim:
             claimName: {{ $fullname }}-agent-secrets
+        {{- end }}
+        {{- if $separateKeys }}
+        # Mounted in the agent container only.
+        - name: agent-keys
+          persistentVolumeClaim:
+            claimName: {{ $fullname }}-agent-keys
+        - name: agent-tmp
+          emptyDir: {}
         {{- end }}
         {{- if $extraCa }}
         {{- include "certping.extraCa.volumes" . | nindent 8 }}
@@ -244,6 +276,26 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: {{ $fullname }}-agent-secrets
+  labels:
+    {{- include "certping.labels" . | nindent 4 }}
+  annotations:
+    # Holds encrypted private keys: keep it when the release is uninstalled.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.bundledAgent.secretsVolume.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.bundledAgent.secretsVolume.size }}
+{{- end }}
+{{- if $separateKeys }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $fullname }}-agent-keys
   labels:
     {{- include "certping.labels" . | nindent 4 }}
   annotations:

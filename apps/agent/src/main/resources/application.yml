@@ -82,6 +82,11 @@ agent:
     local:
       directory: ${CERTPING_LOCAL_SECRET_DIR:/var/lib/certping/secrets}
       key: ${CERTPING_LOCAL_SECRET_KEY:}
+      # true: the agent's own keys go to key-directory, encrypted with key-store-key. The server gets
+      # neither; the directory above then holds only the credentials the server writes.
+      separate-keys: ${CERTPING_SEPARATE_AGENT_KEYS:false}
+      key-directory: ${CERTPING_AGENT_KEY_STORE_DIR:/var/lib/certping/agent-keys}
+      key-store-key: ${CERTPING_AGENT_KEY_STORE_KEY:}
   # Device-source profiles are local to the agent. Configure list entries through Helm/YAML or
   # Spring indexed env vars such as AGENT_DEVICE_SOURCES_PROFILES_0_CREDENTIALS_JSON.
   device-sources:

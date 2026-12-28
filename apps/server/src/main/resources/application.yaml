@@ -165,6 +165,9 @@ certping:
     local:
       directory: ${CERTPING_LOCAL_SECRET_DIR:/var/lib/certping/secrets}
       key: ${CERTPING_LOCAL_SECRET_KEY:}
+      # true: the bundled agent keeps its private keys in its own store, which this server cannot read.
+      # Certificate download is then unavailable. Set it on the agent too (the install kits do).
+      agent-keys-separate: ${CERTPING_SEPARATE_AGENT_KEYS:false}
   # Who the client of a request is, for audit rows and auth-failure logs
   # (ClientAddressResolver). LAST_PROXY_HOP: the rightmost X-Forwarded-For entry when the request came
   # from a private address, else that address. FRONT_DOOR: X-Azure-ClientIP when X-Azure-FDID is
