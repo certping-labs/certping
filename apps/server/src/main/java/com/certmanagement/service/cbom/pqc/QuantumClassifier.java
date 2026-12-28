@@ -18,7 +18,7 @@ import java.util.Set;
  *   <li>Every other quantum-vulnerable key (RSA, ECDSA, EdDSA, X25519, X448, DH) is {@code DEPRECATED_2030}
  *       under final NIST IR 8547, whatever its strength; {@code DISALLOWED_2035} only when a schedule has no
  *       deprecation step.</li>
- *   <li>ML-DSA, SLH-DSA, ML-KEM, LMS/HSS and XMSS are {@code PQC_COMPLIANT}; composite ML-DSA is
+ *   <li>ML-DSA, SLH-DSA, ML-KEM, LMS/HSS and XMSS (by OID) are {@code PQC_COMPLIANT}; composite ML-DSA is
  *       {@code HYBRID_COMPOSITE}; FN-DSA (Falcon) is {@code PQC_DRAFT} until FIPS 206 is final.</li>
  *   <li>The certificate gets the worse of its key's and its signature's status, so a post-quantum key under
  *       an RSA signature is not counted as post-quantum. A post-quantum key whose signature is not recognised

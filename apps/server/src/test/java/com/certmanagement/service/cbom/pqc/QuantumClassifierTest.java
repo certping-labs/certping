@@ -236,6 +236,12 @@ class QuantumClassifierTest {
     }
 
     @Test
+    void anXmssSignatureKnownOnlyByNameIsUnknown() {
+        assertThat(classifier.classify(new CertificateAlgorithms("2.16.840.1.101.3.4.3.18", "ML-DSA", null, null,
+                null, null, "XMSS", null)).signatureStatus()).isEqualTo(QuantumStatus.UNKNOWN);
+    }
+
+    @Test
     void anXmssKeyWithoutAnApprovedOidIsUnknownWhateverItsName() {
         assertThat(classifier.classify(new CertificateAlgorithms("1.3.6.1.4.1.22554.2.2", "XMSS", null, null, null,
                 "2.16.840.1.101.3.4.3.18", "ML-DSA-65", null)).status()).isEqualTo(QuantumStatus.UNKNOWN);

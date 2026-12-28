@@ -164,7 +164,7 @@ public record PqcReadinessReport(Summary summary, List<AlgorithmGroup> algorithm
      *
      * <ul>
      *   <li>PQC_COMPLIANT    — a NIST-approved post-quantum algorithm: ML-DSA, SLH-DSA, ML-KEM (FIPS 203/204/205),
-     *                          LMS/HSS or XMSS (SP 800-208).</li>
+     *                          LMS/HSS, or XMSS by an approved OID (SP 800-208).</li>
      *   <li>DEPRECATED_2030  — a quantum-vulnerable algorithm (RSA, ECDSA, EdDSA, X25519, DH) of 112 bits or more:
      *                          NIST IR 8547 Table 2 deprecates all of them after 2030 and disallows them after 2035,
      *                          whatever their strength.</li>

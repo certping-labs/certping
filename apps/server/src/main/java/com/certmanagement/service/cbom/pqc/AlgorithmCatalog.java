@@ -93,7 +93,7 @@ public final class AlgorithmCatalog {
         publicKey("1.3.6.1.5.5.7.6.34", AlgorithmInfo.postQuantum(XMSS, "XMSS", null, null));
         publicKey("1.3.6.1.5.5.7.6.35", AlgorithmInfo.postQuantum(XMSS, "XMSS^MT", null, null));
         // Of BouncyCastle's own XMSS OIDs, SP 800-208 section 5 approves only plain SHA-256: it rules out SHA-512
-        // and SHAKE128, and .8 (SHAKE256) does not say whether it is an approved SHAKE256 set.
+        // and SHAKE128, and .8 (SHAKE256) and the pre-hash OIDs do not say whether the key's set is approved.
         publicKey("1.3.6.1.4.1.22554.2.2.5", AlgorithmInfo.postQuantum(XMSS, null, null, null));
         publicKey("1.3.6.1.4.1.22554.2.3.5", AlgorithmInfo.postQuantum(XMSS, null, null, null));
         // FN-DSA (Falcon): FIPS 206 not final; BouncyCastle 1.87 identifiers.
