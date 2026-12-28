@@ -547,6 +547,39 @@ class DeploymentVerificationPostgresTest {
     }
 
     @Test
+    void theNoticeIsAboutTheEndpointThatIsStillWanted() {
+        configure(endpoints("a.example.com", "b.example.com"));
+        String deployment = deployed(NEW);
+        service.start(deployment, org);
+        clock.advance(Duration.ofMinutes(3));
+        run();
+        answer(lastProbe(), served("0", OLD_AS_PROBED) + ",{\"endpointXref\":\"1\",\"outcome\":\"UNREACHABLE\"}");
+        assertThat(status(deployment)).isEqualTo("OTHER_CERTIFICATE");
+        setEndpoints(endpoints("b.example.com"));
+
+        run();
+
+        ArgumentCaptor<Map<String, Object>> details = ArgumentCaptor.captor();
+        verify(notificationPublisher).publish(any(), any(), any(), details.capture());
+        assertThat(details.getValue().get("errorMessage").toString()).contains("could not connect");
+    }
+
+    /** The agent sends no server name for a probe it had no time for. */
+    @Test
+    void aProbeThatDidNotRunIsNotTakenForAnOldAgent() {
+        configure("{\"endpoints\":[{\"host\":\"a.example.com\",\"port\":443,\"serverName\":\"b.example.com\"}],"
+                + "\"retryMinutes\":2}");
+        String deployment = deployed(NEW);
+        service.start(deployment, org);
+        clock.advance(Duration.ofMinutes(3));
+        run();
+        answer(lastProbe(), "{\"endpointXref\":\"0\",\"outcome\":\"NOT_PROBED\"}");
+
+        assertThat(status(deployment)).isEqualTo("NOT_CHECKED");
+        assertThat(service.views(List.of(id(deployment))).get(id(deployment)).toString()).doesNotContain("too old");
+    }
+
+    @Test
     void everyAddressMustServeTheCertificate() {
         String deployment = deployed(NEW);
         service.start(deployment, org);

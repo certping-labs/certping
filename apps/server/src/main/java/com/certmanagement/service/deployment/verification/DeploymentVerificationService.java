@@ -127,7 +127,8 @@ public class DeploymentVerificationService {
             if (endpoints.isEmpty() || worst(endpoints) == null && worst(row.endpoints()) != null) {
                 store.end(id, now);
             } else {
-                store.claimNotice(id, now).ifPresent(this::notifyNotServed);
+                store.claimNotice(id, now).ifPresent(notice ->
+                        notifyNotServed(notice, codeWithoutResult(endpoints, notice.errorCode())));
             }
             return;
         }
@@ -308,6 +309,9 @@ public class DeploymentVerificationService {
     private static Endpoint judge(Endpoint endpoint, EndpointTlsProbeResponse.Result result, String expected) {
         String at = result.getCheckedAt();
         List<EndpointTlsProbeResponse.Address> addresses = Objects.requireNonNullElse(result.getAddresses(), List.of());
+        if ("NOT_PROBED".equals(result.getOutcome())) {
+            return judge(endpoint, result.getOutcome(), null, null, at, expected);
+        }
         // An agent from before these fields asks for the host's default certificate, or looks at one address only.
         if (endpoint.serverName() != null && !endpoint.serverName().equals(result.getServerName())
                 || addresses.isEmpty() && "HANDSHAKE_COMPLETED".equals(result.getOutcome())) {
@@ -347,8 +351,8 @@ public class DeploymentVerificationService {
         return name.startsWith("RSA") ? "RSA" : name.startsWith("EC") ? "ECDSA" : null;
     }
 
-    private void notifyNotServed(Notice notice) {
-        String message = UserFacingErrorMessages.forCode(notice.errorCode());
+    private void notifyNotServed(Notice notice, String errorCode) {
+        String message = UserFacingErrorMessages.forCode(errorCode);
         // An existing alert type: servers of the previous release still read this table during an upgrade.
         alertService.saveAlert(AlertEntity.builder()
                 .organizationId(notice.organizationId())
@@ -357,7 +361,7 @@ public class DeploymentVerificationService {
                 .status(AlertStatus.FAILED)
                 .severity(AlertSeverity.WARNING)
                 .message("The certificate was deployed, but the check after it did not pass. " + message)
-                .errorCode(notice.errorCode())
+                .errorCode(errorCode)
                 .correlationId(notice.correlationId())
                 .unread(true)
                 .build());

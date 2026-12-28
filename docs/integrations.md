@@ -159,8 +159,9 @@ When a name has several A or AAAA records, the agent checks every address at the
 and the endpoint is verified only when all of them serve the certificate. An address that does not
 answer counts as not reachable, and the result names it. Addresses the agent may not connect to are
 left out, and so are IPv6 addresses when the agent has no IPv6 network and another address can be
-checked; the result says when addresses were left out. Behind a load balancer one address can still
-stand for several servers, so name each server as an endpoint of its own to check them all.
+checked; a verified endpoint says when addresses were left out. An agent whose IPv6 network is set up
+but has no working route reports IPv6 addresses as not reachable. Behind a load balancer one address
+can still stand for several servers, so name each server as an endpoint of its own to check them all.
 
 A server can hold an RSA and an ECDSA certificate for the same name. The agent asks for the one with
 the key type of the deployed certificate, over TLS 1.2 and 1.3. One case cannot be told apart: a server
