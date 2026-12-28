@@ -82,10 +82,11 @@ class PqcReadinessControllerTest {
         CertDetail detail = new CertDetail(
                 "cert-123", "example.com", "SHA256withRSA", "RSA", 2048, null,
                 QuantumStatus.DEPRECATED_2030, HndlRisk.HIGH,
-                2030, 2035, "NIST IR 8547 (Nov 2024)",
+                2030, 2035, "NIST IR 8547 (final, Oct 2026)",
                 "Plan migration to ML-DSA before 2030.", "MANAGED",
                 new PqcReadinessReport.Action(PqcReadinessReport.ActionKind.MIGRATE_KEY_EXCHANGE,
-                        PqcReadinessReport.Priority.HIGH, "2030-12-31", "NIST IR 8547", "2030-12-31", "OMB M-26-15"));
+                        PqcReadinessReport.Priority.HIGH, "2030-12-31", "NIST IR 8547", "2030-12-31", "OMB M-26-15"),
+                QuantumStatus.DEPRECATED_2030, QuantumStatus.DEPRECATED_2030);
         Page<CertDetail> page = new PageImpl<>(List.of(detail), pageable, 16);
         when(pqcReadinessService.certificates(ORG_ID, QuantumStatus.DEPRECATED_2030, pageable)).thenReturn(page);
 

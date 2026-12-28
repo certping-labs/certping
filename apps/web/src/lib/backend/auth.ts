@@ -161,9 +161,11 @@ export interface FirstRunSetupRequest {
   email: string;
   password: string;
   displayName?: string;
+  /** The one-time token from the server log. */
+  setupToken: string;
 }
 
-/** First run only: creates the first Platform Super Admin; 409 once any user exists. */
+/** First run only: creates the first Platform Super Admin; 403 without the setup token, 409 once any user exists. */
 export async function completeFirstRunSetup(
   payload: FirstRunSetupRequest,
 ): Promise<{ message?: string; username: string; email: string }> {
