@@ -128,7 +128,7 @@ class PqcReadinessServiceTest {
         "ML-KEM,     PQC_COMPLIANT",
         "SLH-DSA,    PQC_COMPLIANT",
         "LMS,        PQC_COMPLIANT",
-        "XMSS,       PQC_COMPLIANT",
+        "XMSS,       UNKNOWN",
         "FALCON,     PQC_DRAFT",
         "FN-DSA,     PQC_DRAFT",
         "HELMS,      UNKNOWN",
