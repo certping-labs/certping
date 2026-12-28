@@ -192,6 +192,51 @@ describe("deployments hooks integration", () => {
     }
   });
 
+  it.each<[string, () => { isSuccess: boolean }]>([
+    ["the deployment list", () => useDeployments()],
+    ["every deployment", () => useAllDeployments()],
+    ["one deployment", () => useDeploymentByRequestId("req-1")],
+  ])(
+    "polls %s more slowly when only an endpoint check is pending",
+    async (_name, useQueryUnderTest) => {
+      jest.useFakeTimers();
+      const checking = {
+        id: "dep-1",
+        requestId: "req-1",
+        status: "SUCCESS",
+        verification: { status: "PENDING" },
+      };
+      queryDeploymentsMock.mockResolvedValue({
+        items: [checking],
+        totalItems: 1,
+      });
+      getDeploymentByRequestIdMock.mockResolvedValue(checking);
+      const calls = () =>
+        queryDeploymentsMock.mock.calls.length +
+        getDeploymentByRequestIdMock.mock.calls.length;
+
+      try {
+        const query = renderHook(useQueryUnderTest, {
+          wrapper: createWrapper(),
+        });
+        await waitFor(() => expect(query.result.current.isSuccess).toBe(true));
+        expect(calls()).toBe(1);
+
+        await act(async () => {
+          jest.advanceTimersByTime(25_000);
+        });
+        expect(calls()).toBe(1);
+
+        await act(async () => {
+          jest.advanceTimersByTime(5_000);
+        });
+        await waitFor(() => expect(calls()).toBe(2));
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
   it("polls deployment summaries while requested deployments are unresolved", async () => {
     jest.useFakeTimers();
     querySummariesMock

@@ -63,6 +63,9 @@ public class CertExportEligibilityPolicy {
         if (!isPlatformStored(cert)) {
             return CertExportEligibility.unavailable(CertExportUnavailableReason.NOT_PLATFORM_STORED);
         }
+        if (secretStoreProvider.getObject().agentKeysAreSeparate()) {
+            return CertExportEligibility.unavailable(CertExportUnavailableReason.KEPT_BY_AGENT);
+        }
         return cert.getKeyCustody() == KeyCustody.CUSTOMER_HELD
                 ? CertExportEligibility.exportableWithoutPrivateKey()
                 : CertExportEligibility.exportable();

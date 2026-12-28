@@ -165,6 +165,9 @@ certping:
     local:
       directory: ${CERTPING_LOCAL_SECRET_DIR:/var/lib/certping/secrets}
       key: ${CERTPING_LOCAL_SECRET_KEY:}
+      # true: the bundled agent keeps its private keys in its own store, which this server cannot read.
+      # Certificate download is then unavailable. Set it on the agent too (the install kits do).
+      agent-keys-separate: ${CERTPING_SEPARATE_AGENT_KEYS:false}
   # Who the client of a request is, for audit rows and auth-failure logs
   # (ClientAddressResolver). LAST_PROXY_HOP: the rightmost X-Forwarded-For entry when the request came
   # from a private address, else that address. FRONT_DOOR: X-Azure-ClientIP when X-Azure-FDID is
@@ -250,6 +253,11 @@ certping:
       # in-app alert per rule with new violations. A violation that persists alerts once.
       cron:    "${CERTPING_JOBS_CRYPTO_POLICY_EVALUATION_CRON:0 45 * * * *}"
       enabled: ${CERTPING_JOBS_CRYPTO_POLICY_EVALUATION_ENABLED:true}
+    deployment-verification:
+      # Every 15 s: sends the due probes of "the endpoint serves the new certificate" checks (per deployment
+      # target, off by default) and the notice of a check that did not pass. Does nothing without one.
+      cron:    "${CERTPING_JOBS_DEPLOYMENT_VERIFICATION_CRON:*/15 * * * * *}"
+      enabled: ${CERTPING_JOBS_DEPLOYMENT_VERIFICATION_ENABLED:true}
     trigger-iot-fleet-health-check:
       # Hourly at :20 so a new problem surfaces within the hour; every alert dedupes on the day, so
       # a condition that persists is one alert per day rather than one per run.

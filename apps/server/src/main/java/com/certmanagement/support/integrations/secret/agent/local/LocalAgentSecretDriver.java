@@ -29,18 +29,20 @@ public class LocalAgentSecretDriver implements AgentSecretStore {
 
     private final LocalSecretFiles files;
     private final String ownPrefix;
+    private final boolean agentKeysSeparate;
 
     @Autowired
     public LocalAgentSecretDriver(AgentSecretStoreProperties properties) {
         this(new LocalSecretFiles(Path.of(properties.getLocal().getDirectory()), properties.getLocal().getKey()),
-                properties.getLocal().getOwnPrefix());
+                properties.getLocal().getOwnPrefix(), properties.getLocal().isAgentKeysSeparate());
         log.info("LocalAgentSecretDriver ready: directory={}, prefix={}",
                 properties.getLocal().getDirectory(), ownPrefix);
     }
 
-    LocalAgentSecretDriver(LocalSecretFiles files, String ownPrefix) {
+    LocalAgentSecretDriver(LocalSecretFiles files, String ownPrefix, boolean agentKeysSeparate) {
         this.files = files;
         this.ownPrefix = ownPrefix == null ? "" : ownPrefix;
+        this.agentKeysSeparate = agentKeysSeparate;
     }
 
     @Override
@@ -102,6 +104,11 @@ public class LocalAgentSecretDriver implements AgentSecretStore {
     public boolean isAgentCertificateHandle(String handle, String certificateXref) {
         return certificateXref != null && LocalSecretFiles.isHandle(handle)
                 && LocalSecretFiles.nameOf(handle).equals(ownPrefix + certificateXref);
+    }
+
+    @Override
+    public boolean agentKeysAreSeparate() {
+        return agentKeysSeparate;
     }
 
     @Override

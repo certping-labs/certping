@@ -3,6 +3,11 @@
 
 package com.certmanagement.service.scheduler;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.slf4j.LoggerFactory;
 import com.certmanagement.repository.CronRunRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -17,6 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -150,6 +156,44 @@ class DrainRunnerTest {
         } finally {
             releaseFirst.countDown();
             t1.join(5_000);
+        }
+    }
+
+    @CronJobFor("frequent-job")
+    static class FrequentJob implements DrainableCron {
+        private boolean idle = true;
+        private int calls;
+
+        @Override public boolean nothingToDo() { return idle; }
+
+        @Override public boolean tryProcessOneEligible() { calls++; return false; }
+    }
+
+    @Test
+    void aJobWithNothingToDo_isNeitherLoggedNorCounted_andRunsOnceItHasWork() {
+        CronRunRepository repo = mock(CronRunRepository.class);
+        FrequentJob job = new FrequentJob();
+        DrainRunner runner = new DrainRunner(List.of(job), repo, permissivePolicy());
+        Logger logger = (Logger) LoggerFactory.getLogger(DrainRunner.class);
+        ListAppender<ILoggingEvent> logged = new ListAppender<>();
+        logged.start();
+        logger.addAppender(logged);
+        try {
+            runner.runDrain("frequent-job");
+
+            assertThat(job.calls).isZero();
+            assertThat(logged.list).noneMatch(event -> event.getLevel().isGreaterOrEqual(Level.INFO));
+            verify(repo, never()).increment(anyString());
+            verify(repo).clearContinuation("frequent-job");
+
+            job.idle = false;
+            runner.runDrain("frequent-job");
+
+            assertThat(job.calls).isEqualTo(1);
+            assertThat(logged.list).anyMatch(event -> event.getLevel() == Level.INFO);
+            verify(repo).increment("frequent-job");
+        } finally {
+            logger.detachAppender(logged);
         }
     }
 

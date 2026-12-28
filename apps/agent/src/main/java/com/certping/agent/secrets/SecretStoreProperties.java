@@ -33,6 +33,14 @@ public class SecretStoreProperties {
         private String key;
         /** Prefix on secret names; ownership checks key off it. */
         private String ownPrefix = "certping-";
+        /**
+         * Keep everything the agent writes in {@link #keyDirectory}, encrypted with {@link #keyStoreKey},
+         * which the server has neither of. {@link #directory} then holds only what the server writes.
+         */
+        private boolean separateKeys;
+        private String keyDirectory = "/var/lib/certping/agent-keys";
+        /** Base64 of 32 random bytes (AES-256), different from {@link #key}. */
+        private String keyStoreKey;
     }
 
     @Data

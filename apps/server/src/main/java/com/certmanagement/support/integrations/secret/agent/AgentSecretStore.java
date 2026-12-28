@@ -65,6 +65,14 @@ public interface AgentSecretStore {
      */
     boolean isAgentCertificateHandle(String handle, String certificateXref);
 
+    /**
+     * True when the agent keeps the certificates and keys it writes where this server cannot read them.
+     * This store then only holds what the server itself wrote.
+     */
+    default boolean agentKeysAreSeparate() {
+        return false;
+    }
+
     /** Deterministic handle that {@link #create}({@code name}, …) would produce, without a round-trip. */
     String handleFor(String name);
 

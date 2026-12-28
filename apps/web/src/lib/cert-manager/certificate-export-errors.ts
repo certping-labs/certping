@@ -15,6 +15,8 @@ const NOT_EXPORTABLE_MESSAGES: Record<ExportUnavailableReason, string> = {
   NOT_LETS_ENCRYPT: "This certificate's authority doesn't support download.",
   NOT_PLATFORM_STORED:
     "This certificate is kept in your own key vault, so CertPing can't download it.",
+  KEPT_BY_AGENT:
+    "The bundled agent keeps this certificate where the CertPing server can't read it, so it can't be downloaded.",
   NOT_ACTIVE: "This certificate isn't active, so it can't be downloaded.",
   EXPIRED: "This certificate has expired, so it can't be downloaded.",
   KEY_HELD_EXTERNALLY:

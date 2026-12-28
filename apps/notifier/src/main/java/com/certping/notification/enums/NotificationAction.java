@@ -22,6 +22,7 @@ public enum NotificationAction {
     // deployment is turned off for the organization, so the renewed certificate is not installed anywhere.
     // Deliver-once under its requestId ("<renewal request>:not-deployed"); see DeliverOncePolicy.
     CERT_RENEWED_NOT_DEPLOYED,
+    CERT_DEPLOYMENT_NOT_SERVED,
 
     //CERT LIFECYCLE — revocation & expiry (published by the server)
     CERT_REVOKED,

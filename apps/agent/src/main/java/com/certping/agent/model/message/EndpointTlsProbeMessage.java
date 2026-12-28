@@ -23,6 +23,13 @@ public class EndpointTlsProbeMessage {
     private String requestId;
     private String correlationId;
     private String requestedAt;
+    /** One handshake per host, only to read the certificate it serves; the post-quantum and version checks are skipped. */
+    private boolean certificateOnly;
+    /**
+     * {@code RSA} or {@code ECDSA}: the key of the certificate looked for, so that a server holding one of each
+     * shows that one. Read only with {@code certificateOnly}; null or anything else accepts either.
+     */
+    private String keyAlgorithm;
     private List<Probe> probes;
 
     @Data
@@ -32,5 +39,7 @@ public class EndpointTlsProbeMessage {
         private String endpointXref;
         private String host;
         private Integer port;
+        /** The name to ask for (SNI) when it is not the host; read only with {@code certificateOnly}. */
+        private String serverName;
     }
 }

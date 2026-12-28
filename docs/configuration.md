@@ -32,6 +32,7 @@ volume, Compose in `deploy/compose/.env`, Helm in the `certping` Secret.
 | `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL user and password | **No**, not by editing the file. The database user was created with this password. Change it in PostgreSQL first (`ALTER ROLE`), then in the file. |
 | `PASSWORD_PEPPER_ACTIVE_VERSION`, `PASSWORD_PEPPER_V1` | AES-256 key that seals every password hash and TOTP secret | **Never** replace `V1`. Without it nobody can sign in. Rotate by adding `PASSWORD_PEPPER_V2`, making it active and running the password-hash rotation job ([self-hosting.md](self-hosting.md#protect-the-secrets-of-the-installation)). |
 | `CERTPING_LOCAL_SECRET_KEY` | AES-256 key of the `LOCAL` secret store | **Never.** It decrypts every stored credential, ACME account key and private key. It cannot be rotated in place. |
+| `CERTPING_AGENT_KEY_STORE_KEY` | AES-256 key of the bundled agent's [separate key store](architecture.md#keep-the-bundled-agents-keys-away-from-the-server). In Helm, in the Secret `certping-agent-keys`. | **Never** once the option is on. It decrypts the agent's private keys. |
 | `JWT_SIGNING_KEY_ID`, `JWT_SIGNING_PRIVATE_KEY`, `JWT_PUBLISHED_KEYS`, `JWT_ISSUER`, `JWT_AUDIENCE` | RS256 key that signs access tokens | Rotate with [JWT signing keys](operations.md#jwt-signing-keys). Replacing it signs everyone out. |
 | `PASSWORD_RESET_TOKEN_SECRET` | HMAC key for password-reset links | Yes. Links already sent stop working. |
 | `REDIS_PASSWORD` | Valkey password | Yes, on the server and Valkey together. |
@@ -177,6 +178,9 @@ SAML, SCIM and group-to-role mapping are not available in CertPing and have no s
 | `AGENT_SECRET_STORE_PROVIDER` | `LOCAL` | `LOCAL`, `AZURE_KV`, `AWS_SECRETS_MANAGER` or `GCP_SECRET_MANAGER`. |
 | `CERTPING_LOCAL_SECRET_DIR` | `/var/lib/certping/secrets` | Directory of the `LOCAL` store. |
 | `CERTPING_LOCAL_SECRET_KEY` | empty | Key of the `LOCAL` store; the same value as the server's. |
+| `CERTPING_SEPARATE_AGENT_KEYS` | `false` | `LOCAL` store only. `true` keeps the agent's private keys in a store the server cannot read ([how it works](architecture.md#keep-the-bundled-agents-keys-away-from-the-server)). In Helm, set `bundledAgent.separateKeyStore.enabled`. |
+| `CERTPING_AGENT_KEY_STORE_DIR` | `/var/lib/certping/agent-keys` | Directory of that store. The kits set it. |
+| `CERTPING_AGENT_KEY_STORE_KEY` | generated | Key of that store: base64 of 32 random bytes, different from `CERTPING_LOCAL_SECRET_KEY`. Never give it to the server. |
 | `CLIENT_KV_URI`, `AZURE_KV_AUTH_MODE` | empty, `DEFAULT` | Azure Key Vault URI and auth mode (`WORKLOAD_IDENTITY`, `CLIENT_SECRET`, `CLIENT_CERTIFICATE`, `DEFAULT`). |
 | `AWS_REGION`, `AWS_SM_AUTH_MODE` | empty, `DEFAULT` | AWS Secrets Manager region and auth mode (`WEB_IDENTITY_TOKEN`, `INSTANCE_PROFILE`, `PROFILE`, `STATIC`, `DEFAULT`). |
 | `GCP_PROJECT_ID`, `GCP_SM_AUTH_MODE` | empty, `ADC` | Google Secret Manager project and auth mode (`ADC`, `WORKLOAD_IDENTITY_FEDERATION`, `SA_JSON`). |
@@ -223,6 +227,7 @@ Cron expressions have six fields (the first is seconds) and run in UTC. The jobs
 | `CERTPING_JOBS_TRIGGER_EXPIRY_ALERTS_DAYS_BEFORE_EXPIRY` | `30` | Look-ahead of the alert job. |
 | `CERTPING_JOBS_SOFT_DELETE_PURGE_CRON` | `0 0 3 * * *` | Purges soft-deleted records. |
 | `CERTPING_JOBS_EXPIRY_CLEANUP_CRON` | `0 0 4 * * *` | Soft-deletes `EXPIRED` and `REVOKED` certificates older than 24 hours. |
+| `CERTPING_JOBS_DEPLOYMENT_VERIFICATION_CRON` | `*/15 * * * * *` | Sends the endpoint checks that are due after a deployment ([Check the endpoint](integrations.md#check-the-endpoint-after-a-deployment)). |
 | `CERTPING_JOBS_QUEUE_ALERT_CRON` | `0 */5 * * * *` | Checks queue and dead-letter depth ([operations.md](operations.md#watch-the-queue-and-the-agents)). |
 | `CERTPING_JOBS_AUDIT_PARTITIONS_CRON` | `0 17 */6 * * *` | Keeps audit table partitions three months ahead. |
 | `CERTPING_ENDPOINT_TLS_DAILY_CRON` | `0 30 3 * * *` | Refreshes the PQC readiness endpoints from the managed certificates and queues a TLS check of every endpoint ([Endpoint TLS checks](architecture.md#endpoint-tls-checks)). `CERTPING_ENDPOINT_TLS_ENABLED=false` turns the daily run off; Check now keeps working. |
@@ -286,6 +291,7 @@ integrations are kept in the same store; only the server reads those.
 | `CERTPING_AGENT_SECRET_STORE_PROVIDER` | `LOCAL` | `LOCAL`, `AZURE_KV`, `AWS_SECRETS_MANAGER` or `GCP_SECRET_MANAGER`. |
 | `CERTPING_LOCAL_SECRET_DIR` | `/var/lib/certping/secrets` | Directory shared with the bundled agent. |
 | `CERTPING_LOCAL_SECRET_KEY` | generated | Base64 of 32 random bytes. Same value on the server and the bundled agent. |
+| `CERTPING_SEPARATE_AGENT_KEYS` | `false` | `true` tells the server that the bundled agent keeps its private keys in its own store, so certificate download is unavailable. The kits set it on both. |
 
 The cloud stores' properties are under `certping.agent-secret-store.*`
 (`AgentSecretStoreProperties` in the server). The kits only configure `LOCAL`.

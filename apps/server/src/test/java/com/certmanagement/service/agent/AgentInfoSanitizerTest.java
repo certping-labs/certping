@@ -36,6 +36,14 @@ class AgentInfoSanitizerTest {
     }
 
     @Test
+    void keepsTheSeparateKeyStoreForLocalOnly() {
+        assertThat(AgentInfoSanitizer.sanitize(AgentInfo.builder().secretStore("LOCAL").separateKeyStore(true).build())
+                .getSeparateKeyStore()).isTrue();
+        assertThat(AgentInfoSanitizer.sanitize(AgentInfo.builder().secretStore("AZURE_KV").separateKeyStore(true)
+                .build()).getSeparateKeyStore()).isNull();
+    }
+
+    @Test
     void dropsMalformedAndSecretLookingValues() {
         AgentInfo clean = AgentInfoSanitizer.sanitize(AgentInfo.builder()
                 .version("cpa_abcdefghijklmnopqrstuvwxyz0123456789")

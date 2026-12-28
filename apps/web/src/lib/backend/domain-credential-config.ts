@@ -106,7 +106,7 @@ export const syncCertificateCredentialConfig = async ({
     if (!credentialXref) {
       continue;
     }
-    if (!targets && !deploymentConfig) {
+    if (!targets && !deploymentConfig && !config.verification) {
       continue;
     }
     if (!nextTargetsSet.has(credentialXref)) {
@@ -117,6 +117,7 @@ export const syncCertificateCredentialConfig = async ({
       credentialXref,
       ...(targets ? { targets } : {}),
       ...(deploymentConfig ? { config: deploymentConfig } : {}),
+      ...(config.verification ? { verification: config.verification } : {}),
     });
   }
 
