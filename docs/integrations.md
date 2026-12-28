@@ -269,12 +269,17 @@ the new certificate. To replace such a Secret:
 2. Choose "Replace Secrets that CertPing does not manage" on the target, or send
    `"allowTakeover": true` in the API: next to `nsSecretMap` in a target's config, or next to
    `config` in a deploy request. For Application Gateway for Containers, send it next to
-   `targets.secrets`; the web app has no switch for it there but keeps a saved one.
+   `targets.secrets`; the web app has no switch for it there but keeps a saved one. It cannot be
+   combined with `useDefault`: send the namespaces and Secret names with it.
 
 Taking a Secret over drops its other labels, annotations and owner references. Only a
 `kubernetes.io/tls` Secret can be taken over, because Kubernetes cannot change a Secret's type; any
-other type fails with `DEPLOY_K8S_SECRET_TYPE_MISMATCH` and is left unchanged. Release 0.1.0-beta.1
-has no such check: it replaces any Secret of the same name.
+other type fails with `DEPLOY_K8S_SECRET_TYPE_MISMATCH` and is left unchanged.
+
+The agent makes this check, so it needs the upgraded agent. Agents up to release 0.1.0-beta.1 replace
+any Secret of the same name, also when the server is newer: upgrade the agents you installed separately
+too. After the upgrade, renewals stop with `DEPLOY_K8S_SECRET_NOT_OWNED` where another tool owns the
+Secret or has changed its `app.kubernetes.io/managed-by` label, until you do one of the above.
 
 #### `SA_INCLUSTER`
 

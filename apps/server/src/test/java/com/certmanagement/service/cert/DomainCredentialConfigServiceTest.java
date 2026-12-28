@@ -226,6 +226,23 @@ class DomainCredentialConfigServiceTest {
         verify(certDeploymentConfigService, never()).validateAndUpsertKubernetesConfig(anyLong(), anyLong(), any(), any(), anyBoolean());
     }
 
+    @Test
+    void addDeploymentTarget_takeoverWithUseDefaultIsRefused() {
+        stubUdcLookup();
+        when(configRepository.findByUserDomainCertId(UDC_ID)).thenReturn(Optional.of(buildConfig()));
+        when(credentialService.getByXref(ORGANIZATION_ID, DEPLOY_XREF))
+                .thenReturn(buildCredential("DEPLOYMENT", "KUBERNETES_SECRETS"));
+        AddDeploymentTargetRequest request = addTargetRequest(DEPLOY_XREF);
+        KubernetesDeploymentConfigRequest k8sConfig = new KubernetesDeploymentConfigRequest();
+        k8sConfig.setUseDefault(true);
+        k8sConfig.setAllowTakeover(true);
+        request.setConfig(k8sConfig);
+
+        assertThatThrownBy(() -> service.addDeploymentTarget(ORGANIZATION_ID, DOMAIN, request))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("allowTakeover cannot be used with useDefault");
+    }
+
         @Test
         void addDeploymentTarget_withTargets_callsUpsertGenericTargets() throws Exception {
         stubUdcLookup();

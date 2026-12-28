@@ -151,6 +151,34 @@ class KubernetesSecretServiceTest {
         }
     }
 
+    /** Missing, or CertPing's, at the preflight and another tool's when the live Secret is written. */
+    @Test
+    void aSecretAnotherToolTakesAfterThePreflightIsNotOverwritten() throws Exception {
+        V1Secret ours = new V1Secret().metadata(new V1ObjectMeta()
+                .labels(Map.of("app.kubernetes.io/managed-by", "certping-agent")));
+        V1Secret foreign = new V1Secret().metadata(new V1ObjectMeta()
+                .labels(Map.of("app.kubernetes.io/managed-by", "Helm")));
+        for (V1Secret atPreflight : java.util.Arrays.asList(null, ours)) {
+            KubeApis.Core api = mock(KubeApis.Core.class);
+            java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+            when(api.readSecret(nullable(String.class), eq("dev"))).thenAnswer(invocation -> {
+                boolean live = "example-dev-tls".equals(invocation.getArgument(0));
+                V1Secret found = !live ? null : reads.getAndIncrement() == 0 ? atPreflight : foreign;
+                if (found == null) {
+                    throw new ApiException(404, "Not Found");
+                }
+                return found;
+            });
+
+            assertThatThrownBy(() -> deployOver(api, false))
+                    .isInstanceOf(PermanentAgentException.class)
+                    .extracting("errorCode").isEqualTo("DEPLOY_K8S_SECRET_NOT_OWNED");
+
+            assertThat(reads).hasValue(2);
+            verify(api, never()).replaceSecret(eq("example-dev-tls"), any(), any(), eq(null), any());
+        }
+    }
+
     @Test
     void takeoverRefusesASecretOfAnotherTypeWithoutRetrying() throws Exception {
         KubeApis.Core api = apiHolding(new V1Secret().type("Opaque").metadata(new V1ObjectMeta()));

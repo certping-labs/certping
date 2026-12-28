@@ -15,6 +15,7 @@ import com.certmanagement.repository.RenewalScheduleRepository;
 import com.certmanagement.repository.UserDomainCertRepository;
 import com.certmanagement.service.audit.CredentialAuditRecorder;
 import com.certmanagement.service.deployment.CertDeploymentConfigService;
+import com.certmanagement.service.deployment.KubernetesDeploymentConfigResolver;
 import com.certmanagement.repository.CredentialReferenceRepository;
 import com.certmanagement.service.lifecycle.FeatureLifecycleLock;
 import lombok.RequiredArgsConstructor;
@@ -132,6 +133,8 @@ public class DomainCredentialConfigService {
             if (!isK8s) {
                 throw new BadRequestException("config (kubernetes) is supported only for provider KUBERNETES_SECRETS");
             }
+            KubernetesDeploymentConfigResolver.requireExplicitConfigForTakeover(
+                    request.getConfig().getUseDefault(), request.getConfig().getAllowTakeover());
             boolean useDefault = Boolean.TRUE.equals(request.getConfig().getUseDefault());
             if (useDefault) {
                 if (request.getConfig().getNsSecretMap() != null) {
