@@ -11,4 +11,12 @@ public interface DrainableCron {
      *         One-shot jobs should always return {@code false}.
      */
     boolean tryProcessOneEligible();
+
+    /**
+     * For a job that runs every few seconds: {@code true} skips the run before it is logged or counted in
+     * {@code cron_runs}.
+     */
+    default boolean nothingToDo() {
+        return false;
+    }
 }

@@ -211,7 +211,8 @@ class CertificateAgentAuditPostgresTest {
                 mock(com.certmanagement.iot.revocation.IotRevocationResultService.class),
                 mock(com.certmanagement.iot.revocation.IotIntuneRevocationWorkflow.class),
                 transactions, lock, resolver, deployments, certificateAudit,
-                mock(com.certmanagement.service.endpoint.EndpointTlsService.class));
+                mock(com.certmanagement.service.endpoint.EndpointTlsService.class),
+                mock(com.certmanagement.service.deployment.verification.DeploymentVerificationService.class));
     }
 
     // ── Success responses ───────────────────────────────────────────────

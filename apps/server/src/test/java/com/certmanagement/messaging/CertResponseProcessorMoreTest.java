@@ -75,6 +75,7 @@ class CertResponseProcessorMoreTest {
     @Mock private AgentDeepHealthCheckService          agentDeepHealthCheckService;
     @Mock private DiscoveryService                     discoveryService;
     @Mock private com.certmanagement.service.endpoint.EndpointTlsService endpointTlsService;
+    @Mock private com.certmanagement.service.deployment.verification.DeploymentVerificationService deploymentVerificationService;
     @Mock private com.certmanagement.iot.messaging.IotIdentitySyncResponseHandler iotIdentitySyncResponseHandler;
     @Mock private com.certmanagement.iot.service.IotDeviceSourceHealthService iotDeviceSourceHealthService;
     @Mock private com.certmanagement.iot.profile.CertificateProfileResponseHandler certificateProfileResponseHandler;
@@ -122,7 +123,7 @@ class CertResponseProcessorMoreTest {
                 org.mockito.Mockito.mock(com.certmanagement.iot.revocation.IotIntuneRevocationWorkflow.class),
                 com.certmanagement.testing.Transactions.inline(), featureLifecycleLock, featureFlagResolver,
                 deploymentRepository, org.mockito.Mockito.mock(com.certmanagement.service.audit.CertificateAuditRecorder.class),
-                endpointTlsService);
+                endpointTlsService, deploymentVerificationService);
         lenient().when(deploymentExecutionService.planAutoDeploy(any(), anyBoolean()))
                 .thenReturn(com.certmanagement.service.deployment.DeploymentExecutionService.AutoDeployOutcome.DISPATCHED);
     }
@@ -423,6 +424,31 @@ class CertResponseProcessorMoreTest {
         verify(endpointTlsService).persistProbeResults(
                 argThat(node -> "etp_3f2c0a0b0c0d0e0f00112233".equals(node.path("requestId").asString())), eq(42L));
         assertThat(completed[0]).isTrue();
+    }
+
+    @Test
+    void aSuccessfulDeploymentStartsItsCheckAfterItIsStored() throws Exception {
+        when(certificateRepository.findByCertificateXref(XREF)).thenReturn(Optional.of(buildCert("ACTIVE")));
+
+        process("CERT_DEPLOYMENT_RESPONSE", deploymentResponse());
+
+        var order = inOrder(deploymentExecutionService, eventRepository, deploymentVerificationService);
+        order.verify(deploymentExecutionService).handleAgentSuccess(any(), any(), any(), any());
+        order.verify(deploymentVerificationService).start(eq(REQ_ID), any());
+    }
+
+    @Test
+    void theAnswerToADeploymentCheckGoesToTheDeploymentCheck() {
+        String body = "{\"organizationId\":\"42\",\"requestId\":\"dvp_3f2c0a0b0c0d0e0f00112233\",\"results\":[]}";
+
+        processor.process("ENDPOINT_TLS_PROBE_RESPONSE", body, verifiedAs("42"), () -> {}, () -> {});
+        processor.process("AGENT_ERROR", "{\"organizationId\":\"42\",\"requestId\":\"dvp_3f2c0a0b0c0d0e0f00112233\","
+                + "\"originalMessageType\":\"ENDPOINT_TLS_PROBE\",\"errorCode\":\"UNKNOWN_MESSAGE_TYPE\"}",
+                verifiedAs("42"), () -> {}, () -> {});
+
+        verify(deploymentVerificationService).probed(any(), eq(42L));
+        verify(deploymentVerificationService).agentFailed("dvp_3f2c0a0b0c0d0e0f00112233", 42L, "UNKNOWN_MESSAGE_TYPE");
+        verifyNoInteractions(endpointTlsService);
     }
 
     @Test

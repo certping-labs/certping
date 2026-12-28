@@ -250,6 +250,11 @@ certping:
       # in-app alert per rule with new violations. A violation that persists alerts once.
       cron:    "${CERTPING_JOBS_CRYPTO_POLICY_EVALUATION_CRON:0 45 * * * *}"
       enabled: ${CERTPING_JOBS_CRYPTO_POLICY_EVALUATION_ENABLED:true}
+    deployment-verification:
+      # Every 15 s: sends the due probes of "the endpoint serves the new certificate" checks (per deployment
+      # target, off by default) and the notice of a check that did not pass. Does nothing without one.
+      cron:    "${CERTPING_JOBS_DEPLOYMENT_VERIFICATION_CRON:*/15 * * * * *}"
+      enabled: ${CERTPING_JOBS_DEPLOYMENT_VERIFICATION_ENABLED:true}
     trigger-iot-fleet-health-check:
       # Hourly at :20 so a new problem surfaces within the hour; every alert dedupes on the day, so
       # a condition that persists is one alert per day rather than one per run.

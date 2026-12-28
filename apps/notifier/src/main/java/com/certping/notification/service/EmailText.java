@@ -14,7 +14,8 @@ import java.util.Map;
 
 /**
  * Text helpers for the emails whose every publisher value is escaped before it reaches a template
- * (FeatureLifecycleEmail, RenewedNotDeployedEmail, RevocationFailedEmail, CertPingDnsKeyExpiringEmail).
+ * (FeatureLifecycleEmail, RenewedNotDeployedEmail, DeploymentNotServedEmail, RevocationFailedEmail,
+ * CertPingDnsKeyExpiringEmail).
  *
  * <p>Both providers fill a template one model entry at a time, in no fixed order, so a value holding
  * {@code {{otherKey}}} could be filled in by a later entry. {@link #escape} therefore encodes braces as

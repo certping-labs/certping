@@ -3,6 +3,7 @@
 
 package com.certmanagement.dto.cert;
 
+import com.certmanagement.dto.credconfig.DeploymentVerificationConfig;
 import com.certmanagement.dto.credconfig.KubernetesDeploymentConfigRequest;
 import com.certmanagement.enums.CaProvider;
 import com.certmanagement.validation.ValidDomain;
@@ -120,5 +121,8 @@ public class CertIssuanceRequest {
          * E.g. for AZURE_KV: {@code {"certificateName":"wildcard-prod"}}
          */
         private JsonNode targets;
+
+        /** The endpoints to check after each deployment to this target; omitted leaves the setting as it is. */
+        private DeploymentVerificationConfig verification;
     }
 }

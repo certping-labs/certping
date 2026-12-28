@@ -17,6 +17,7 @@ import {
   ShieldCheckIcon,
 } from "@phosphor-icons/react";
 
+import { DeploymentVerificationCard } from "@/components/cert-manager/deployment-verification-card";
 import { SomethingWentWrong } from "@/components/common/error";
 import { Unauthorised } from "@/components/common/unautorised";
 import { SupportReferenceLink } from "@/components/support/support-reference-link";
@@ -342,6 +343,10 @@ export default function DeploymentDetailsPage() {
             </CardContent>
           </Card>
         </section>
+
+        {deployment.verification ? (
+          <DeploymentVerificationCard verification={deployment.verification} />
+        ) : null}
 
         {deployment.userMessage ? (
           <Card className="border-destructive/30 bg-destructive/5">
