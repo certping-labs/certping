@@ -402,8 +402,8 @@ For deployment, the all namespaces option writes the private key into every name
 cluster, including `kube-system`. Use a list of named namespaces instead
 ([Kubernetes secrets](integrations.md#3-kubernetes-secrets)).
 
-The Kubernetes deploy also replaces a Secret of the same name, even one that another tool such as
-cert-manager manages. Do not point a CertPing target at a Secret that something else owns.
+The Kubernetes deploy refuses to replace a Secret that CertPing did not write, unless the target
+allows takeover ([Kubernetes secrets](integrations.md#3-kubernetes-secrets)).
 
 ### First-run setup
 

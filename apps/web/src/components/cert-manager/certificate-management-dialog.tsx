@@ -142,6 +142,8 @@ type DeploymentTargetDraft =
   | {
       kind: "AZURE_APP_GW_CONTAINERS";
       secrets: NamespaceSecretPair[];
+      /** Set through the API only; kept when this form saves the target. */
+      allowTakeover?: boolean;
     }
   | {
       kind: "AWS_LOAD_BALANCER";
@@ -157,6 +159,7 @@ interface KubernetesDeploymentTargetDraft {
   mapMode: "explicit" | "all_namespaces";
   pairs: NamespaceSecretPair[];
   allNamespacesSecret: string;
+  allowTakeover?: boolean;
 }
 
 const normalizeTargetStringArray = (value: unknown): string[] => {
@@ -803,11 +806,16 @@ export function CertificateManagementDialog({
                   pair.namespace === currentDraft.secrets[index]?.namespace &&
                   pair.secretName === currentDraft.secrets[index]?.secretName,
               );
-            if (!sameSecrets) {
+            const allowTakeover = targets.allowTakeover === true;
+            if (
+              !sameSecrets ||
+              Boolean(currentDraft.allowTakeover) !== allowTakeover
+            ) {
               didChange = true;
               next[credentialXref] = {
                 kind: "AZURE_APP_GW_CONTAINERS",
                 secrets,
+                allowTakeover,
               };
             }
           }
@@ -873,6 +881,8 @@ export function CertificateManagementDialog({
         const samePairs =
           currentDraft.mapMode === parsed.mapMode &&
           currentDraft.allNamespacesSecret === parsed.allNamespacesSecret &&
+          Boolean(currentDraft.allowTakeover) ===
+            Boolean(parsed.allowTakeover) &&
           currentDraft.pairs.length === parsed.pairs.length &&
           currentDraft.pairs.every(
             (pair, index) =>
@@ -884,6 +894,7 @@ export function CertificateManagementDialog({
           next[credentialXref] = {
             useDefault: false,
             mapMode: parsed.mapMode,
+            allowTakeover: parsed.allowTakeover,
             pairs: parsed.pairs,
             allNamespacesSecret: parsed.allNamespacesSecret,
           };
@@ -998,6 +1009,7 @@ export function CertificateManagementDialog({
             config: {
               useDefault: false,
               nsSecretMap: buildAllNamespacesSecretMap(secretName),
+              ...(draft.allowTakeover ? { allowTakeover: true } : {}),
             },
           });
           continue;
@@ -1025,6 +1037,7 @@ export function CertificateManagementDialog({
           config: {
             useDefault: false,
             nsSecretMap: buildNsSecretMapFromPairs(pairs),
+            ...(draft.allowTakeover ? { allowTakeover: true } : {}),
           },
         });
         continue;
@@ -1158,7 +1171,10 @@ export function CertificateManagementDialog({
 
         deploymentTargetConfigs.push({
           credentialXref,
-          targets: { secrets },
+          targets: {
+            secrets,
+            ...(draft.allowTakeover ? { allowTakeover: true } : {}),
+          },
         });
       } else if (draft.kind === "AWS_API_GATEWAY") {
         const domainNames = draft.domainNames
@@ -1494,6 +1510,16 @@ export function CertificateManagementDialog({
 
                           {!draft.useDefault ? (
                             <KubernetesNsMapEditor
+                              allowTakeover={draft.allowTakeover ?? false}
+                              onAllowTakeoverChange={(value) =>
+                                setKubernetesTargetDrafts((previous) => ({
+                                  ...previous,
+                                  [credentialXref]: {
+                                    ...draft,
+                                    allowTakeover: value,
+                                  },
+                                }))
+                              }
                               allNamespacesSecret={draft.allNamespacesSecret}
                               mapMode={draft.mapMode}
                               onAllNamespacesSecretChange={(value) =>
@@ -1803,7 +1829,7 @@ export function CertificateManagementDialog({
                                       setDeploymentTargetDrafts((previous) => ({
                                         ...previous,
                                         [credentialXref]: {
-                                          kind: "AZURE_APP_GW_CONTAINERS",
+                                          ...draft,
                                           secrets: (draft.secrets || []).map(
                                             (existingPair, pairIndex) =>
                                               pairIndex === index

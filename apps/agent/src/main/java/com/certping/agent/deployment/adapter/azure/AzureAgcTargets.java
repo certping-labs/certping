@@ -13,7 +13,7 @@ import java.util.List;
  * Each {@code namespace} must be in {@code scope.secretNamespaces}.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record AzureAgcTargets(List<SecretRef> secrets) {
+public record AzureAgcTargets(List<SecretRef> secrets, Boolean allowTakeover) {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record SecretRef(String namespace, String secretName) {}

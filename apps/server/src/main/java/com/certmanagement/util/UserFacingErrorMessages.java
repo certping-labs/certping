@@ -247,6 +247,12 @@ public final class UserFacingErrorMessages {
             case "VERIFY_FINGERPRINT_UNKNOWN":
                 return "This certificate's fingerprint is not recorded, so there was nothing to compare. The check "
                         + "runs again after the next deployment.";
+            case "DEPLOY_K8S_SECRET_NOT_OWNED":
+                return "A Kubernetes Secret with this name already exists and CertPing does not manage it, so it was "
+                        + "left unchanged. Use another secret name, or allow the target to replace it.";
+            case "DEPLOY_K8S_SECRET_TYPE_MISMATCH":
+                return "A Kubernetes Secret with this name already exists and is not a TLS Secret, so it was left "
+                        + "unchanged. Kubernetes cannot change a Secret's type. Use another secret name.";
             case "DEPLOY_CLOUDFRONT_DEFAULT_CERT":
                 return "This CloudFront distribution uses the default CloudFront certificate. Add your domain "
                         + "as an alternate domain name on the distribution before deploying a certificate to it.";
