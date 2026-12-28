@@ -51,9 +51,31 @@ describe("CertificateDetailsDialog", () => {
     expect(screen.getByText("Public key").nextSibling).toHaveTextContent(
       "PQC compliant",
     );
-    expect(screen.getByText("Signature").nextSibling).toHaveTextContent(
+    expect(screen.getByText("Issuer signature").nextSibling).toHaveTextContent(
       "Deprecated 2030",
     );
+  });
+
+  it("says once that an algorithm is not recorded", () => {
+    render(
+      <CertificateDetailsDialog
+        certificate={{
+          ...CERTIFICATE,
+          keyAlgorithm: "",
+          keySize: null,
+          keyStatus: "UNKNOWN",
+          signatureAlgorithm: "",
+          signatureStatus: "UNKNOWN",
+        }}
+        onOpenChange={jest.fn()}
+      />,
+    );
+
+    for (const label of ["Public key", "Issuer signature"]) {
+      expect(screen.getByText(label).nextSibling?.textContent).toBe(
+        "Not recordedUnknown",
+      );
+    }
   });
 
   it("shows the certificate's action, priority and both deadlines", () => {

@@ -690,14 +690,15 @@ recognised is `UNKNOWN` too, unless its signature is already disallowed.
 | `DISALLOWED_NOW` | Already below NIST minimums: RSA under 2048 bits, ECDSA on P-192, DSA (FIPS 186-5 no longer approves it for signing), and signatures with MD2, MD5 or SHA-1 |
 | `DEPRECATED_2030` | Every other classical key or signature: RSA (2048 bits and more, including RSASSA-PSS), ECDSA on P-224 to P-521 and other named curves, Ed25519, Ed448, X25519, X448, finite-field DH. Deprecated after 2030, disallowed after 2035. Also a post-quantum key signed by a classical issuer key |
 | `DISALLOWED_2035` | Kept for a schedule with no deprecation step; the final IR 8547 gives every classical algorithm one, so nothing gets this status today |
-| `PQC_COMPLIANT` | ML-DSA-44/65/87 (FIPS 204), SLH-DSA (FIPS 205), ML-KEM-512/768/1024 (FIPS 203), LMS/HSS and XMSS/XMSS^MT (SP 800-208) |
+| `PQC_COMPLIANT` | ML-DSA-44/65/87 (FIPS 204), SLH-DSA (FIPS 205), ML-KEM-512/768/1024 (FIPS 203), LMS/HSS and XMSS/XMSS^MT by an OID listed below (SP 800-208) |
 | `HYBRID_COMPOSITE` | Composite ML-DSA keys (an ML-DSA key paired with RSA, ECDSA or EdDSA, IETF LAMPS draft); IR 8547 section 3.2.2 accepts them while one component is approved |
 | `PQC_DRAFT` | FN-DSA (Falcon), until FIPS 206 is final |
 | `UNKNOWN` | Anything else, or no algorithm recorded. Pre-standard names such as Dilithium, Kyber and SPHINCS+ are `UNKNOWN`: their round-3 parameters differ from the standards |
 
 Names and OIDs of approved algorithms are matched exactly, so `NOT-ML-DSA` is `UNKNOWN`. Two groups are
-matched by how they start: composite ML-DSA names and OID arcs (`HYBRID_COMPOSITE`), and the
-pre-standard Falcon and BouncyCastle XMSS OID arcs. These are the approved post-quantum OIDs:
+matched by how they start, and neither is ever `PQC_COMPLIANT`: composite ML-DSA names and OID arcs
+(`HYBRID_COMPOSITE`), and the pre-standard Falcon OID arcs (`PQC_DRAFT`). These are the approved
+post-quantum OIDs:
 
 | Algorithm | OIDs |
 | --- | --- |
@@ -707,6 +708,12 @@ pre-standard Falcon and BouncyCastle XMSS OID arcs. These are the approved post-
 | ML-KEM-512, -768, -1024 | `2.16.840.1.101.3.4.4.1` to `.3` |
 | HSS/LMS | `1.2.840.113549.1.9.16.3.17` |
 | XMSS, XMSS^MT | `1.3.6.1.5.5.7.6.34`, `1.3.6.1.5.5.7.6.35` |
+| XMSS, XMSS^MT with SHA-256, BouncyCastle's own OIDs | `1.3.6.1.4.1.22554.2.2.5`, `1.3.6.1.4.1.22554.2.3.5` |
+
+SP 800-208 approves XMSS only with SHA-256 and with two SHAKE256 variants, not with SHA-512 or SHAKE128.
+BouncyCastle's other XMSS OIDs, and the name XMSS without an OID, are therefore `UNKNOWN`. The two standard
+OIDs do not name the parameter set either: CertPing relies on RFC 9802, which requires certificates that use
+them to meet SP 800-208, and does not read the set from the key.
 
 An RSA or DSA key whose size is not recorded is not assumed to be 2048 bits: it is
 `DEPRECATED_2030` and its advice says it may already be disallowed. NIST's 2030 milestone is a

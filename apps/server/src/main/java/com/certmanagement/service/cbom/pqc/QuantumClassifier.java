@@ -71,7 +71,7 @@ public final class QuantumClassifier {
      */
     public AlgorithmInfo publicKey(CertificateAlgorithms cert) {
         AlgorithmInfo info = AlgorithmCatalog.byOid(cert.publicKeyAlgorithmOid());
-        if (!info.known()) info = AlgorithmCatalog.byName(stripSize(cert.publicKeyAlgorithm()));
+        if (!info.known()) info = byName(stripSize(cert.publicKeyAlgorithm()));
         if (info.known() && info.parameterSet() == null && cert.publicKeyParameterSet() != null) {
             AlgorithmInfo named = AlgorithmCatalog.byName(cert.publicKeyParameterSet());
             if (named.family() == info.family()) info = named;
@@ -86,8 +86,14 @@ public final class QuantumClassifier {
     /** The issuer's signature algorithm from its OID, else its name; Java names one it does not know by its OID. */
     public static AlgorithmInfo signature(CertificateAlgorithms cert) {
         AlgorithmInfo info = AlgorithmCatalog.byOid(cert.signatureAlgorithmOid());
-        if (!info.known()) info = AlgorithmCatalog.byName(cert.signatureAlgorithm());
+        if (!info.known()) info = byName(cert.signatureAlgorithm());
         return info.known() ? info : AlgorithmCatalog.byOid(cert.signatureAlgorithm());
+    }
+
+    /** By name, except XMSS: SP 800-208 approves only some of its parameter sets, and the name does not say which. */
+    private static AlgorithmInfo byName(String name) {
+        AlgorithmInfo info = AlgorithmCatalog.byName(name);
+        return info.family() == AlgorithmFamily.XMSS ? AlgorithmInfo.UNKNOWN : info;
     }
 
     /** The signature's stored OID, or its name when that is an OID the catalog knows. */

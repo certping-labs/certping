@@ -87,7 +87,8 @@ class QuantumClassifierTest {
         ML-DSA-99                         | -    | -              | UNKNOWN
         SLH-DSA-SHA2-128x                 | -    | -              | UNKNOWN
         KYBER                             | -    | -              | UNKNOWN
-        XMSSMT                            | -    | -              | PQC_COMPLIANT
+        XMSS                              | -    | -              | UNKNOWN
+        XMSSMT                            | -    | -              | UNKNOWN
         MLDSA65-ECDSA-P256-SHA512         | -    | -              | HYBRID_COMPOSITE
         id-MLDSA44-RSA2048-PSS-SHA256     | -    | -              | HYBRID_COMPOSITE
         FN-DSA-512                        | -    | -              | PQC_DRAFT
@@ -213,6 +214,31 @@ class QuantumClassifierTest {
             assertThat(result.keyStatus()).as(oid).isEqualTo(QuantumStatus.PQC_COMPLIANT);
             assertThat(result.publicKey().parameterSet()).as(oid).startsWith(set);
         });
+    }
+
+    /** BouncyCastle's own XMSS (.2.2) and XMSS^MT (.2.3) OIDs; SP 800-208 section 5 approves SHA-256 of these. */
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+            "1.3.6.1.4.1.22554.2.2.5, PQC_COMPLIANT", "1.3.6.1.4.1.22554.2.3.5, PQC_COMPLIANT",
+            "1.3.6.1.4.1.22554.2.2, UNKNOWN", "1.3.6.1.4.1.22554.2.3, UNKNOWN",
+            "1.3.6.1.4.1.22554.2.2.1, UNKNOWN", "1.3.6.1.4.1.22554.2.3.1, UNKNOWN",
+            "1.3.6.1.4.1.22554.2.2.2, UNKNOWN", "1.3.6.1.4.1.22554.2.3.2, UNKNOWN",
+            "1.3.6.1.4.1.22554.2.2.6, UNKNOWN", "1.3.6.1.4.1.22554.2.3.6, UNKNOWN",
+            "1.3.6.1.4.1.22554.2.2.7, UNKNOWN", "1.3.6.1.4.1.22554.2.3.7, UNKNOWN",
+            "1.3.6.1.4.1.22554.2.2.8, UNKNOWN", "1.3.6.1.4.1.22554.2.3.8, UNKNOWN",
+            "1.3.6.1.4.1.22554.2.2.50, UNKNOWN", "1.3.6.1.4.1.22554.2.2.5.1, UNKNOWN"})
+    void onlyApprovedXmssSignaturesAreCompliant(String signatureOid, QuantumStatus expected) {
+        Classification result = classifier.classify(new CertificateAlgorithms("2.16.840.1.101.3.4.3.18", "ML-DSA",
+                null, null, null, signatureOid, signatureOid, null));
+
+        assertThat(result.signatureStatus()).isEqualTo(expected);
+        assertThat(result.status()).isEqualTo(expected);
+    }
+
+    @Test
+    void anXmssKeyWithoutAnApprovedOidIsUnknownWhateverItsName() {
+        assertThat(classifier.classify(new CertificateAlgorithms("1.3.6.1.4.1.22554.2.2", "XMSS", null, null, null,
+                "2.16.840.1.101.3.4.3.18", "ML-DSA-65", null)).status()).isEqualTo(QuantumStatus.UNKNOWN);
     }
 
     @Test
