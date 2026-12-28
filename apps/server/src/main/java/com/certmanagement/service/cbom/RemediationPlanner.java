@@ -67,8 +67,14 @@ public final class RemediationPlanner {
                             + "NIST-approved yet. Use ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for certificates that "
                             + "must be compliant." + hndlAdvice);
             case UNKNOWN -> new Plan(action(ActionKind.COLLECT_METADATA, Priority.MEDIUM, null, null, false),
-                    "Algorithm data not available: the certificate was likely issued before cryptographic metadata "
-                            + "collection was enabled. Reissue the certificate to populate algorithm details."
+                    (result.finding() == Finding.UNKNOWN_SIGNATURE
+                            ? "The key is post-quantum, but the issuer's signature algorithm is not recorded or not "
+                                    + "recognised, so the certificate cannot be called compliant. Check what the CA "
+                                    + "signs with; if it is a classical algorithm, reissue from a CA that signs with "
+                                    + "ML-DSA or SLH-DSA."
+                            : "Algorithm data not available: the certificate was likely issued before cryptographic "
+                                    + "metadata collection was enabled. Reissue the certificate to populate algorithm "
+                                    + "details.")
                             + hndlAdvice);
             case DISALLOWED_NOW -> new Plan(
                     action(ActionKind.REPLACE_NOW, Priority.CRITICAL, null, result.reference(), keyExchange),

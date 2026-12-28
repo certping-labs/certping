@@ -62,7 +62,8 @@ grep '^BOOTSTRAP_SUPER_ADMIN_PASSWORD=' .env
 ```
 
 You choose a new password at the first sign-in. If you would rather create the first Platform
-Super Admin on the setup screen, empty the `BOOTSTRAP_SUPER_ADMIN_*` lines before the first start.
+Super Admin on the setup screen, empty the `BOOTSTRAP_SUPER_ADMIN_*` lines before the first start,
+then read the setup token it asks for: `docker compose logs server | grep 'Setup token'`.
 The bundled agent connects on its own to the first organization; to choose another, set
 `CERTPING_BOOTSTRAP_AGENT_ORG` in `.env` to that organization's slug.
 
