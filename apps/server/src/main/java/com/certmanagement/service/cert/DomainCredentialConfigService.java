@@ -15,6 +15,7 @@ import com.certmanagement.repository.RenewalScheduleRepository;
 import com.certmanagement.repository.UserDomainCertRepository;
 import com.certmanagement.service.audit.CredentialAuditRecorder;
 import com.certmanagement.service.deployment.CertDeploymentConfigService;
+import com.certmanagement.service.deployment.KubernetesDeploymentConfigResolver;
 import com.certmanagement.repository.CredentialReferenceRepository;
 import com.certmanagement.service.lifecycle.FeatureLifecycleLock;
 import lombok.RequiredArgsConstructor;
@@ -132,6 +133,8 @@ public class DomainCredentialConfigService {
             if (!isK8s) {
                 throw new BadRequestException("config (kubernetes) is supported only for provider KUBERNETES_SECRETS");
             }
+            KubernetesDeploymentConfigResolver.requireExplicitConfigForTakeover(
+                    request.getConfig().getUseDefault(), request.getConfig().getAllowTakeover());
             boolean useDefault = Boolean.TRUE.equals(request.getConfig().getUseDefault());
             if (useDefault) {
                 if (request.getConfig().getNsSecretMap() != null) {
@@ -144,7 +147,7 @@ public class DomainCredentialConfigService {
                         organizationId,
                         config.getUserDomainCertId(),
                         cred,
-                        request.getConfig().getNsSecretMap());
+                        request.getConfig().getNsSecretMap(), Boolean.TRUE.equals(request.getConfig().getAllowTakeover()));
             }
         } else if (request.getTargets() != null) {
             if (isK8s) {
@@ -208,7 +211,7 @@ public class DomainCredentialConfigService {
                     organizationId,
                     config.getUserDomainCertId(),
                     cred,
-                    request.getConfig().getNsSecretMap());
+                    request.getConfig().getNsSecretMap(), Boolean.TRUE.equals(request.getConfig().getAllowTakeover()));
         } else {
             if (request.getTargets() == null) {
                 throw new BadRequestException("targets is required when editing a non-Kubernetes deployment target");

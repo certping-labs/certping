@@ -118,7 +118,7 @@ public class CertConversionService {
                     kubernetesDeploymentConfigResolver.resolveOrUpsert(
                             organizationId, cert.getUserDomainCertId(), deployCred,
                             entry.getConfig().getUseDefault(), entry.getConfig().getNsSecretMap(),
-                            primaryDomain + ":" + credXref);
+                            primaryDomain + ":" + credXref, entry.getConfig().getAllowTakeover());
                 } else if (entry.getTargets() != null && !entry.getTargets().isNull()) {
                     certDeploymentConfigService.upsertGenericTargets(
                             organizationId, cert.getUserDomainCertId(), deployCred, entry.getTargets());

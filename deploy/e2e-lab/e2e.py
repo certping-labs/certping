@@ -344,6 +344,46 @@ def renew(token, xref, old_serial):
     return new
 
 
+@step("A Secret another tool manages is refused, and replaced only with explicit takeover")
+def secret_ownership(token, xref, k8s_xref, serial):
+    name = "foreign-tls"
+    made = subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                           "-subj", "/CN=other-tool", "-keyout", "-", "-out", "-"],
+                          capture_output=True, text=True, check=True).stdout
+    kubectl("apply", "-f", "-", stdin=json.dumps({
+        "apiVersion": "v1", "kind": "Secret", "type": "kubernetes.io/tls",
+        "metadata": {"name": name, "namespace": NAMESPACE,
+                     "annotations": {"cert-manager.io/certificate-name": "web"}},
+        "stringData": {"tls.crt": made[made.index("-----BEGIN CERTIFICATE"):],
+                       "tls.key": made[:made.index("-----BEGIN CERTIFICATE")]}}))
+
+    def held():
+        raw = kubectl("-n", NAMESPACE, "get", "secret", name, "-o", "jsonpath={.data.tls\\.crt}")
+        return serial_of_pem(base64.b64decode(raw).decode())
+
+    before = held()
+
+    def deploy(**extra):
+        http("POST", f"/api/v1/certs/{xref}/deploy", token, {
+            "deploymentCredentialXref": k8s_xref, "targetType": "KUBERNETES_SECRETS", "useDefault": False,
+            "config": [{NAMESPACE: name}], **extra})
+
+    deploy()
+    wait_for("the refusal in the deployment history",
+             lambda: "CertPing does not manage it" in json.dumps(
+                 http("GET", f"/api/v1/deployments?certificateXref={xref}&size=20", token)), timeout=180)
+    if held() != before:
+        raise RuntimeError("the refused deployment changed the other tool's Secret")
+
+    deploy(allowTakeover=True)
+    wait_for("the issued certificate in the Secret after takeover", lambda: held() == serial, timeout=180)
+
+    # Later renewals go to the lab's own Secret again.
+    http("POST", f"/api/v1/certs/{xref}/deploy", token, {
+        "deploymentCredentialXref": k8s_xref, "targetType": "KUBERNETES_SECRETS", "useDefault": False,
+        "config": [{NAMESPACE: SECRET_NAME}]})
+
+
 def psql(sql):
     return compose("exec", "-T", "certping", "su", "postgres", "-c",
                    f"psql -d certping -v ON_ERROR_STOP=1 -tAc \"{sql}\"").strip()
@@ -450,6 +490,7 @@ def main():
     certificate_authorities(token)
     agents_page(token)
     discover(token, k8s_xref, serial)
+    secret_ownership(token, xref, k8s_xref, serial)
     renewed = renew(token, xref, serial)
     subjects = email()
     expiry_alert()

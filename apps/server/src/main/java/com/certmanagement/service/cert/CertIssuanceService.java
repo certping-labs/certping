@@ -293,7 +293,7 @@ public class CertIssuanceService {
                         deployCred,
                         entry.getConfig().getUseDefault(),
                         entry.getConfig().getNsSecretMap(),
-                        domain + ":" + credXref);
+                        domain + ":" + credXref, entry.getConfig().getAllowTakeover());
                 continue;
             }
 
@@ -1179,9 +1179,10 @@ public class CertIssuanceService {
                     "' but targetType is '" + request.getTargetType().name() + "'. " +
                     "Use a credential whose provider matches the deployment target.");
         }
-        boolean hasKubernetesExtras = request.getUseDefault() != null || request.getConfig() != null;
+        boolean hasKubernetesExtras = request.getUseDefault() != null || request.getConfig() != null
+                || request.getAllowTakeover() != null;
         if (!"KUBERNETES_SECRETS".equals(cred.getProvider()) && hasKubernetesExtras) {
-            throw new BadRequestException("useDefault/config is supported only for targetType KUBERNETES_SECRETS");
+            throw new BadRequestException("useDefault/config/allowTakeover is supported only for targetType KUBERNETES_SECRETS");
         }
     }
 
@@ -1197,7 +1198,8 @@ public class CertIssuanceService {
                     deployCred,
                     request.getUseDefault(),
                     request.getConfig(),
-                    cert.getCertificateXref() + ":" + deployCred.getCredentialXref());
+                    cert.getCertificateXref() + ":" + deployCred.getCredentialXref(),
+                    request.getAllowTakeover());
         }
         // Generic non-Kubernetes: if caller provided targets, persist them before deploying
         if (request.getTargets() != null && !request.getTargets().isNull()) {

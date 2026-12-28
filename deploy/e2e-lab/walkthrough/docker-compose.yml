@@ -1,0 +1,15 @@
+# Copyright Seaionl Inc. and CertPing contributors
+# SPDX-License-Identifier: Apache-2.0
+
+# TLS servers for the walkthrough, added to the end-to-end lab by walkthrough/run.sh. Each serves a
+# certificate CertPing did not issue, with a different key exchange.
+services:
+  tls:
+    image: nginx:1.29-alpine
+    volumes:
+      - ./walkthrough/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./.work/tls:/tls:ro
+    networks:
+      lab:
+        ipv4_address: 172.30.0.60
+        aliases: [tls]
