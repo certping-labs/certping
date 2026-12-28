@@ -84,14 +84,16 @@ public class CertificateLifecycleRepository {
 
     /**
      * Empties the deployment target list of every certificate of the organization, as removing each
-     * target one by one would ({@code DomainCredentialConfigService.removeDeploymentTarget}).
+     * target one by one would ({@code DomainCredentialConfigService.removeDeploymentTarget}), their
+     * endpoint checks included.
      *
      * @return targets removed
      */
     public long clearDeploymentTargets(long organizationId) {
         Long removed = jdbc.queryForObject("""
                 WITH cleared AS (
-                    SELECT d.id, jsonb_array_length(d.deployment_targets) AS targets
+                    SELECT d.id, d.user_domain_cert_id, d.deployment_targets,
+                           jsonb_array_length(d.deployment_targets) AS targets
                 """ + TARGETS_FROM + ORG_FILTER + """
                        FOR UPDATE OF d
                 ), updated AS (
@@ -100,6 +102,13 @@ public class CertificateLifecycleRepository {
                       FROM cleared
                      WHERE d.id = cleared.id
                  RETURNING cleared.targets
+                ), unchecked AS (
+                    UPDATE cert_deployment_config c
+                       SET verification = NULL, updated_at = NOW()
+                      FROM cleared
+                     WHERE c.user_domain_cert_id = cleared.user_domain_cert_id AND c.is_deleted = FALSE
+                       AND c.verification IS NOT NULL
+                       AND cleared.deployment_targets @> to_jsonb(c.deployment_credential_xref::text)
                 )
                 SELECT COALESCE(SUM(targets), 0) FROM updated
                 """, orgParams(organizationId), Long.class);

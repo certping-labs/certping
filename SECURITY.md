@@ -71,7 +71,7 @@ rating. Hardening suggestions are welcome as normal issues or pull requests.
 
 ## Supported versions
 
-CertPing is pre-1.0. v0.1.0-beta.1 is a public beta. There is no long-term support
+CertPing is pre-1.0. v0.1.0-beta.2 is a public beta. There is no long-term support
 branch.
 
 | Version | Security fixes |
@@ -198,10 +198,15 @@ are known and are good starting places for a researcher:
   organization can receive every job of that organization, including
   credential handles, and can post results for it. Use one organization per
   trust zone ([docs/architecture.md#key-custody-and-trust](docs/architecture.md#trust-model-of-agent-tokens)).
-- In the all-in-one and Compose installs, and in Helm with the bundled agent,
-  the server and the bundled agent share one local key store and its key, so
-  the server host can read the private keys
+- By default, in the all-in-one and Compose installs, and in Helm with the
+  bundled agent, the server and the bundled agent share one local key store and
+  its key, so the server can read the private keys
   ([docs/architecture.md#key-custody-and-trust](docs/architecture.md#when-the-server-can-read-a-key)).
+  An option gives the agent a store the server process cannot read. It does not
+  protect against root on the host or a cluster administrator, and a server
+  under an attacker's control can still order the agent to deploy a certificate
+  with its key to a target the attacker chose
+  ([how it works and its limits](docs/architecture.md#keep-the-bundled-agents-keys-away-from-the-server)).
 - Release 0.1.0-beta.1 has no setup token for first-run setup. With no bootstrap admin
   configured, whoever reaches the setup screen first becomes the admin. Later releases
   ask for a one-time token from the server log

@@ -26,6 +26,7 @@ import java.time.ZoneOffset;
 import static com.certmanagement.service.cert.export.CertExportUnavailableReason.EXPIRED;
 import static com.certmanagement.service.cert.export.CertExportUnavailableReason.FEATURE_DISABLED;
 import static com.certmanagement.service.cert.export.CertExportUnavailableReason.NOT_ACTIVE;
+import static com.certmanagement.service.cert.export.CertExportUnavailableReason.KEPT_BY_AGENT;
 import static com.certmanagement.service.cert.export.CertExportUnavailableReason.NOT_PLATFORM_STORED;
 import static com.certmanagement.service.cert.export.CertExportUnavailableReason.NO_MATERIAL;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -151,6 +152,12 @@ class CertExportEligibilityPolicyTest {
 
         policy = policyWith(null);
         assertReason(exportableCert(), NOT_PLATFORM_STORED);
+    }
+
+    @Test
+    void separateAgentKeyStore_offersNothing() {
+        when(store.agentKeysAreSeparate()).thenReturn(true);
+        assertReason(exportableCert(), KEPT_BY_AGENT);
     }
 
     @Test

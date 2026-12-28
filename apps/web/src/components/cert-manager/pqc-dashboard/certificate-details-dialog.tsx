@@ -93,8 +93,8 @@ export function CertificateDetailsDialog({
                 status={certificate.keyStatus}
               />
               <Detail
-                label="Signature"
-                value={certificate.signatureAlgorithm || "Unknown"}
+                label="Issuer signature"
+                value={certificate.signatureAlgorithm || "Not recorded"}
                 status={certificate.signatureStatus}
               />
               <Detail
@@ -189,7 +189,7 @@ function Detail({
 
 function formatKey(certificate: PqcReadinessCertificate): string {
   return [
-    certificate.keyAlgorithm || "Unknown",
+    certificate.keyAlgorithm || "Not recorded",
     certificate.keySize ? `${certificate.keySize}-bit` : "",
     certificate.curve,
   ]

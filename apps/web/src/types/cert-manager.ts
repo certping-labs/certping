@@ -231,10 +231,49 @@ export interface KubernetesDeploymentConfigRequestInput {
   allowTakeover?: boolean;
 }
 
+export interface DeploymentVerificationEndpointInput {
+  host: string;
+  port?: number;
+  serverName?: string;
+}
+
+/** The endpoints to check after each deployment; an empty list turns the check off. */
+export interface DeploymentVerificationInput {
+  endpoints: DeploymentVerificationEndpointInput[];
+  retryMinutes?: number;
+}
+
+export type DeploymentVerificationStatus =
+  | "PENDING"
+  | "VERIFIED"
+  | "OTHER_CERTIFICATE"
+  | "UNREACHABLE"
+  | "NOT_CHECKED"
+  | "SUPERSEDED";
+
+export interface DeploymentVerification {
+  status: DeploymentVerificationStatus;
+  attempts: number;
+  lastCheckedAt: string | null;
+  retryUntil: string | null;
+  completedAt: string | null;
+  userMessage: string | null;
+  endpoints: Array<{
+    host: string;
+    port: number;
+    serverName: string | null;
+    status: DeploymentVerificationStatus;
+    checkedAt: string | null;
+    servedExpiresAt: string | null;
+    userMessage: string | null;
+  }>;
+}
+
 export interface DeploymentTargetConfigInput {
   deploymentCredentialXref: string;
   config?: KubernetesDeploymentConfigRequestInput;
   targets?: Record<string, unknown>;
+  verification?: DeploymentVerificationInput;
 }
 
 export interface DomainCredentialConfig {
@@ -254,6 +293,7 @@ export interface AddDeploymentTargetInput {
   credentialXref: string;
   config?: KubernetesDeploymentConfigRequestInput;
   targets?: Record<string, unknown>;
+  verification?: DeploymentVerificationInput;
 }
 
 export interface SyncCertificateCredentialConfigInput {
@@ -266,6 +306,7 @@ export interface SyncCertificateCredentialConfigInput {
     credentialXref: string;
     config?: KubernetesDeploymentConfigRequestInput;
     targets?: Record<string, unknown>;
+    verification?: DeploymentVerificationInput;
   }>;
 }
 
@@ -301,6 +342,7 @@ export interface DeploymentRecord {
   deploymentCredKvPath?: string;
   targetResourceId?: string;
   userMessage?: string;
+  verification?: DeploymentVerification;
   requestedAt?: string;
   publishedAt?: string;
   respondedAt?: string;
@@ -353,6 +395,7 @@ export interface CreateDeploymentInput {
   /** Kubernetes only: replace a Secret of the same name that CertPing does not manage. */
   allowTakeover?: boolean;
   targets?: Record<string, unknown>;
+  verification?: DeploymentVerificationInput;
 }
 
 export interface DeploymentCredentialConfigLookup {
@@ -365,6 +408,7 @@ export interface DeploymentCredentialConfigLookup {
   provider?: string;
   config?: Record<string, unknown> | null;
   targets?: Record<string, unknown> | null;
+  verification?: DeploymentVerificationInput | null;
   createdAt?: string;
   updatedAt?: string;
 }

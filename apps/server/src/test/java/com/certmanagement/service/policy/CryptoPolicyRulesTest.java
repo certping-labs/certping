@@ -80,6 +80,8 @@ class CryptoPolicyRulesTest {
         CryptoPolicyParams family = normalize(CERT_ALLOWED_KEY_ALGORITHMS, CryptoPolicyParams.anyOf("ml-dsa", "p-384"));
 
         assertThat(exact.values()).containsExactly("ML-DSA-87");
+        assertThat(normalize(CERT_ALLOWED_KEY_ALGORITHMS, CryptoPolicyParams.anyOf("XMSS", "XMSSMT")).values())
+                .containsExactly("XMSS", "XMSS^MT");
         assertThat(family.values()).containsExactly("ML_DSA", "P-384");
         assertThat(cert(CERT_ALLOWED_KEY_ALGORITHMS, exact, ML_DSA_87)).isEmpty();
         assertThat(cert(CERT_ALLOWED_KEY_ALGORITHMS, exact, RSA_3072)).contains("RSA key");
