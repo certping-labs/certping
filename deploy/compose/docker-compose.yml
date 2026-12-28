@@ -213,7 +213,7 @@ services:
   postgres:
     # postgres:16.16-alpine, pinned by digest, the same image as the Helm chart. A new major
     # version needs a data upgrade (pg_upgrade) and, from 18 on, a different volume path.
-    image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     restart: unless-stopped
     environment:
       POSTGRES_DB: certping
@@ -270,7 +270,7 @@ services:
   # with MAIL_HOST=mailpit MAIL_PORT=1025 MAIL_SMTP_AUTH=false MAIL_STARTTLS=false in .env.
   mailpit:
     # axllent/mailpit:v1.20
-    image: axllent/mailpit:v1.34@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+    image: axllent/mailpit:v1.35@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     profiles: ["mailpit"]
     restart: unless-stopped
     networks: [mail]
@@ -280,7 +280,7 @@ services:
   # Gives the secrets volumes to the user the server and agent run as (185), once.
   volume-init:
     # busybox:1.36
-    image: busybox:1.38@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
+    image: busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
     command: ["sh", "-c", "chown 185:0 /secrets /agent-keys && chmod 0770 /secrets && chmod 0700 /agent-keys"]
     network_mode: none
     volumes:
