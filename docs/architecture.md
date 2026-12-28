@@ -309,7 +309,7 @@ The agent keeps keys in its secret store, chosen with `AGENT_SECRET_STORE_PROVID
 
 During an order the agent first writes the key and the CSR to a staging slot in the same store
 (`<reference>-key-staging`). After issuance it stores the certificate chain and the key together
-under one handle and removes the staging slot. Removal is best effort in 0.1.0-beta.1: a crash in the
+under one handle and removes the staging slot. Removal is best effort in 0.1.0-beta.2: a crash in the
 middle of an order can leave a staging slot behind, in plaintext inside the store. There is no
 sweeper for old slots yet.
 
@@ -433,7 +433,7 @@ Planned: export through the agent, encrypted to the requester and off by default
 
 ### Trust model of agent tokens
 
-An agent token is trusted for its whole organization. In 0.1.0-beta.1:
+An agent token is trusted for its whole organization. In 0.1.0-beta.2:
 
 - Every agent of an organization takes jobs from one queue, and any agent may receive any job of
   that organization. Jobs carry credential handles for DNS providers, CAs and deployment
@@ -513,7 +513,7 @@ The obvious reason to create a second organization is a team or customer that mu
 another's certificates. The less obvious reason is networks. Every agent belongs to one
 organization and takes jobs from that organization's queue, so the organization is also the
 boundary of where work can run (see [agents](#agents)). Two networks that cannot reach each other
-need two organizations in 0.1.0-beta.1.
+need two organizations in 0.1.0-beta.2.
 
 ### Users and roles
 
@@ -561,7 +561,7 @@ runs a bundled agent next to the server, with a token generated at install time,
 first organization.
 
 All agents of one organization share one queue, and any of them may take any job. There is no way
-in 0.1.0-beta.1 to send a job to a particular agent. That keeps the queue simple and lets you add an
+in 0.1.0-beta.2 to send a job to a particular agent. That keeps the queue simple and lets you add an
 agent for throughput without configuring anything, but it means every agent of an organization
 needs the same reach. An agent that cannot see a cluster will still take that cluster's jobs and
 fail them. It also means an agent token is trusted for its whole organization: any agent can

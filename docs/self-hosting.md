@@ -170,14 +170,14 @@ So:
 ## Pin the version you run
 
 Run a release tag, never `latest`. `latest` changes under you and cannot be audited later. The
-current release is `0.1.0-beta.1`. The kits default to it: the Helm charts use the chart's
-`appVersion`, and Compose uses `CERTPING_VERSION` from `.env`, which defaults to `0.1.0-beta.1`. For local
+current release is `0.1.0-beta.2`. The kits default to it: the Helm charts use the chart's
+`appVersion`, and Compose uses `CERTPING_VERSION` from `.env`, which defaults to `0.1.0-beta.2`. For local
 development builds use the tag `dev` (`CERTPING_VERSION=dev docker compose build`, and
 `--build-arg CERTPING_VERSION=dev` for the all-in-one image) so they never mix with a release.
 For a server you keep:
 
 - Set `CERTPING_VERSION` in `.env` (Compose) or `image.tag` in `values.yaml` (Helm) to a release
-  tag such as `0.1.0-beta.1`, and upgrade deliberately with `docker compose pull && docker
+  tag such as `0.1.0-beta.2`, and upgrade deliberately with `docker compose pull && docker
   compose up -d` or `helm upgrade`.
 - Pinning by digest (`ghcr.io/certping-labs/certping-server@sha256:...`) is stricter. Take the
   digest from the release notes or `release-metadata.json` of the release you verified.
@@ -303,7 +303,7 @@ telemetry anywhere.
   name.
 - Health endpoints (`/actuator/health` on each service) answer callers
   inside the installation; the kits do not route them through the public URL,
-  and nothing is pushed. 0.1.0-beta.1 has no Prometheus endpoint.
+  and nothing is pushed. 0.1.0-beta.2 has no Prometheus endpoint.
 - Agents connect outbound to your CertPing server only (plus the CA, DNS
   and deployment systems they work with). They call Seaionl Inc. only when you
   choose the CertPing DNS provider: then the agent sends the validation

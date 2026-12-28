@@ -29,7 +29,7 @@ If you have no domain or cluster and only want to see every flow work, run the
 mailbox. The [walkthrough](walkthrough.md) uses it to find certificates CertPing did not issue, check
 their post-quantum readiness and replace one.
 
-The commands below use the released image `ghcr.io/certping-labs/certping:0.1.0-beta.1`. To use
+The commands below use the released image `ghcr.io/certping-labs/certping:0.1.0-beta.2`. To use
 your own build instead, run `make images` in the repository and replace that image name with
 `certping-allinone:dev` in every command.
 
@@ -50,7 +50,7 @@ docker run -d --name certping-tutorial \
   -e ACME_DIRECTORY_URL=https://acme-staging-v02.api.letsencrypt.org/directory \
   -e ACME_ACCOUNT_EMAIL=you@example.com \
   -e BOOTSTRAP_SUPER_ADMIN_EMAIL=you@example.com \
-  ghcr.io/certping-labs/certping:0.1.0-beta.1
+  ghcr.io/certping-labs/certping:0.1.0-beta.2
 until curl -fs -o /dev/null http://127.0.0.1:8080/api/v1/deployment-info
 do
   sleep 5
@@ -268,7 +268,7 @@ docker run -d --name certping-tutorial \
   -e MAIL_USERNAME=certping@example.com \
   -e MAIL_PASSWORD='your-smtp-password' \
   -e EMAIL_FROM=certping@example.com \
-  ghcr.io/certping-labs/certping:0.1.0-beta.1
+  ghcr.io/certping-labs/certping:0.1.0-beta.2
 ```
 
 This start is quicker because the database exists. Our certificate is far from expiry, so no
@@ -302,7 +302,7 @@ docker run -d --name certping-tutorial \
   -e MAIL_USERNAME=certping@example.com \
   -e MAIL_PASSWORD='your-smtp-password' \
   -e EMAIL_FROM=certping@example.com \
-  ghcr.io/certping-labs/certping:0.1.0-beta.1
+  ghcr.io/certping-labs/certping:0.1.0-beta.2
 ```
 
 The agent keeps one ACME account per organization and directory, so it registers a production

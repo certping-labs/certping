@@ -59,7 +59,7 @@ the move to post-quantum cryptography:
    hosts are checked ([details](docs/architecture.md#pqc-readiness)).
 
 CertPing is not a certificate authority. You keep the CAs you use today, and CertPing manages
-their certificates for you. Version 0.1.0-beta.1 is a public beta.
+their certificates for you. Version 0.1.0-beta.2 is a public beta.
 
 [![CertPing PQC demo: discovery, the readiness report, endpoint TLS checks, policy rules and the CBOM export](docs/assets/demo.gif)](docs/assets/certping-pqc-demo.mp4)
 
@@ -95,7 +95,7 @@ docker run -d --name certping \
   -p 80:80 -p 443:443 \
   -v certping:/var/lib/certping \
   -e CERTPING_URL=http://localhost \
-  ghcr.io/certping-labs/certping:0.1.0-beta.1
+  ghcr.io/certping-labs/certping:0.1.0-beta.2
 ```
 
 The first start takes 2 to 4 minutes. Then print your sign-in details:
@@ -181,7 +181,7 @@ The hot-reload setup needs a small `apps/web/.env.local` file; see
 | Extra agent | A second cluster or network | The [agent install guide](docs/agents.md) |
 | Azure single VM | An Azure subscription without a cluster | The [Azure VM guide](deploy/azure/single-vm/README.md) |
 
-Use a version tag such as `0.1.0-beta.1`. [Release assets](docs/release-assets.md) explains the
+Use a version tag such as `0.1.0-beta.2`. [Release assets](docs/release-assets.md) explains the
 downloads, image references and corresponding source bundles.
 
 ## Good to know
