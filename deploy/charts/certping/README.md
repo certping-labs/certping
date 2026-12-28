@@ -85,12 +85,37 @@ Common optional values:
 By default the server container mounts the bundled agent's key volume and has
 its encryption key, so it can read the private keys. This gives the agent
 container a volume (`<release>-agent-keys`) and a key of its own, which the
-server container does not get:
+server container does not get.
+
+Your values file must hold all your settings, `url` included. If you installed
+with `--set` and have no such file, write one first:
 
 ```bash
-helm upgrade certping . -n certping -f your-values.yaml \
-  --set bundledAgent.separateKeyStore.enabled=true
+helm get values certping -n certping -o yaml > your-values.yaml
 ```
+
+Add the option to that file, then upgrade:
+
+```yaml
+# your-values.yaml
+bundledAgent:
+  separateKeyStore:
+    enabled: true
+```
+
+```bash
+helm upgrade certping . -n certping -f your-values.yaml
+```
+
+> **Set this in your values file, not with `--set`, and keep it there.**
+> `helm upgrade -f` uses only that file and forgets what an earlier command set with `--set`, so the
+> next upgrade would turn the option off. The agent then refuses to start, and because it runs in the
+> server's pod, the server becomes unready and CertPing is down. Helm still reports `deployed`, even
+> with `--wait`.
+>
+> The pod shows `CrashLoopBackOff`, and `kubectl -n certping logs deploy/certping-server -c agent`
+> says that the keys are in the separate key store. They are still there: put the setting back in your
+> values file and run the same `helm upgrade` again.
 
 The key comes from the Secret `certping-agent-keys`, which `create-secret.sh`
 makes. If you installed with an older version, create it once:
@@ -166,6 +191,10 @@ providers, cloud APIs and SMTP servers that cannot be listed in advance.
 2. Back up the database, the Secret and the bundled agent's secrets volume
    (with separate keys, also its `-agent-keys` volume and Secret).
 3. `helm upgrade certping . -n certping -f your-values.yaml --set image.tag=<version>`
+
+`your-values.yaml` must hold every other setting: Helm forgets what an earlier
+command set with `--set`. If you [keep keys away from the server](#keep-keys-away-from-the-server)
+and the file lacks that setting, the server goes down.
 
 The server runs database migrations at startup. They are forward-only, so the
 rollback is a restore of the backup with the old images. Keep the same Secret

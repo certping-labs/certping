@@ -20,6 +20,14 @@ Back up the database and the "{{ .Values.existingSecret }}" Secret: its keys dec
 Also back up the "{{ .Values.bundledAgent.separateKeyStore.existingSecret }}" Secret and the {{ include "certping.fullname" . }}-agent-keys
 volume: they hold the bundled agent's private keys, which the server cannot read. This cannot be
 turned off again.
+
+WARNING: keep this in the values file you pass to every helm upgrade, not in --set:
+  bundledAgent:
+    separateKeyStore:
+      enabled: true
+An upgrade with a values file that lacks it turns the option off: the agent then refuses to start,
+the server becomes unready and CertPing is down, while Helm still reports "deployed". The keys are
+kept; put the setting back in the file and upgrade again.
 {{- end }}
 {{- if .Values.redis.enabled }}
 

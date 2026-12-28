@@ -56,6 +56,11 @@ helm upgrade certping deploy/charts/certping -n certping -f your-values.yaml --s
 helm upgrade edge deploy/charts/certping-agent -n certping-agent -f your-agent-values.yaml --set image.tag=<new version>
 ```
 
+Your values file must hold every setting except the image tag, because Helm forgets what an earlier
+command set with `--set`. This matters most for `bundledAgent.separateKeyStore.enabled: true`: without
+it, the agent refuses to start and the server becomes unready
+([chart README](../deploy/charts/certping/README.md#keep-keys-away-from-the-server)).
+
 Run the server chart first, then each agent release. More detail is in the
 [chart README](../deploy/charts/certping/README.md#upgrade).
 
@@ -338,7 +343,8 @@ do not delete a volume before the steps above it are done:
    until both snapshots are ready to use.
 3. Replace the `-agent-secrets` volume with one made from the old snapshot, and the `-agent-keys` volume with
    an empty one. Restore the database.
-4. Run `helm upgrade` with `bundledAgent.separateKeyStore.enabled=false`, or leave it on to move the keys again.
+4. Set `bundledAgent.separateKeyStore.enabled: false` in your values file, or leave it `true` to move the keys
+   again. Then run `helm upgrade` with that file.
 
 ### If the agent's separate key store was lost
 

@@ -102,7 +102,8 @@ bundledAgent:
   # true keeps the agent's private keys in a volume of their own (<release>-agent-keys, same size and
   # class as secretsVolume), encrypted with a key from a Secret of its own. The server container gets
   # neither, and certificate download stops working. Existing keys are moved at the agent's next
-  # start, and it cannot be turned off again. README.md, "Keep keys away from the server".
+  # start, and it cannot be turned off again. Set it in your values file, not with --set: an upgrade
+  # without it takes the server down. README.md, "Keep keys away from the server".
   separateKeyStore:
     enabled: false
     # Secret with CERTPING_AGENT_KEY_STORE_KEY (create-secret.sh makes it). Never put that key in
