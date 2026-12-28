@@ -55,6 +55,7 @@ final class IssuanceResponses {
                 .publicKeyParameterSet(key.publicKeyParameterSet())
                 .curveName(key.curveName())
                 .signatureHash(key.signatureHash())
+                .signatureKeySize(key.signatureKeySize())
                 .keyUsage(result.keyUsage())
                 .extendedKeyUsage(result.extendedKeyUsage())
                 .subjectKeyIdentifier(result.subjectKeyIdentifier())

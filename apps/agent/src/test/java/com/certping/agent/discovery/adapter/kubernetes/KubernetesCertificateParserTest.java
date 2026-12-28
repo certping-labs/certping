@@ -99,6 +99,19 @@ class KubernetesCertificateParserTest {
     }
 
     @Test
+    void parseTlsSecrets_ecCertificateSignedWithRsa_entryCarriesTheIssuersKeySize() {
+        V1Secret secret = tlsSecret(TestCertificates.pem(TestCertificates.ecP256SignedByRsa(2048, "SHA256withRSA"))
+                .getBytes(StandardCharsets.US_ASCII));
+
+        assertThat(parser.parseTlsSecrets("prod", List.of(secret))).singleElement().satisfies(certificate -> {
+            DiscoveredCertEntry entry = certificate.toEntry(KubernetesCertificateData.builder().clusterName("prod")
+                    .build(), parser.metadataFor(certificate.certificate()), List.of());
+            assertThat(entry.getKeySize()).isEqualTo(256);
+            assertThat(entry.getSignatureKeySize()).isEqualTo(2048);
+        });
+    }
+
+    @Test
     void parseTlsSecrets_derEncodedCertificate_parsesDecodedSecretBytesDirectly() throws Exception {
         V1Secret secret = tlsSecret(leafCertificate.getEncoded());
 

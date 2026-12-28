@@ -509,6 +509,7 @@ class CertResponseProcessorMoreTest {
         r.setPublicKeyParameterSet("P-384");
         r.setCurveName("secp384r1");
         r.setSignatureHash("SHA-384");
+        r.setSignatureKeySize(4096);
 
         process("CERT_ISSUANCE_RESPONSE", r);
 
@@ -519,6 +520,7 @@ class CertResponseProcessorMoreTest {
         assertThat(captor.getValue().getPublicKeyParameterSet()).isEqualTo("P-384");
         assertThat(captor.getValue().getCurveName()).isEqualTo("secp384r1");
         assertThat(captor.getValue().getSignatureHash()).isEqualTo("SHA-384");
+        assertThat(captor.getValue().getSignatureKeySize()).isEqualTo(4096);
     }
 
     @Test

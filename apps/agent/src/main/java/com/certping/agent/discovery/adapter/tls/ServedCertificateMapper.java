@@ -57,6 +57,7 @@ final class ServedCertificateMapper {
                 .curveName(identifier(key.curveName()))
                 .keySize(key.keySize())
                 .signatureHash(identifier(key.signatureHash()))
+                .signatureKeySize(key.signatureKeySize())
                 .signatureAlgorithm(identifier(metadata.signatureAlgorithm()))
                 .notBefore(leaf.getNotBefore().toInstant().toString())
                 .notAfter(leaf.getNotAfter().toInstant().toString())

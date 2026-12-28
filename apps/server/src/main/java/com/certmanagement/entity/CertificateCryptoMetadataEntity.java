@@ -61,6 +61,10 @@ public class CertificateCryptoMetadataEntity {
     @Column(name = "signature_hash", length = 50)
     private String signatureHash;
 
+    /** Bits of the issuer's RSA key; null when not known or the signature is not RSA. */
+    @Column(name = "signature_key_size")
+    private Integer signatureKeySize;
+
     @Column(name = "key_usage", length = 255)
     private String keyUsage;
 

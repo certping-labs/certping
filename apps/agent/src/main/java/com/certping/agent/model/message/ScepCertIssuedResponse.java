@@ -82,6 +82,8 @@ public class ScepCertIssuedResponse {
     private String validTo;
     private String signatureAlgorithm;
     private String signatureAlgorithmOid;
+    /** Bits of the issuer's RSA key; null when the signature is not RSA. Older servers ignore it. */
+    private Integer signatureKeySize;
     private String publicKeyAlgorithm;
     private Integer keySize;
     private String publicKeyCurve;

@@ -270,6 +270,7 @@ public class AzureKvDiscoveryAdapter implements DiscoveryAdapter {
                 .curveName(key.curveName())
                 .keySize(key.keySize())
                 .signatureHash(key.signatureHash())
+                .signatureKeySize(key.signatureKeySize())
                 .signatureAlgorithm(signatureAlgo)
                 .notBefore(notBefore)
                 .notAfter(notAfter)

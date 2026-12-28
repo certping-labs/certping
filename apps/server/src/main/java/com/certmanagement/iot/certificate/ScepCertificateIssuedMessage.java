@@ -50,6 +50,8 @@ public class ScepCertificateIssuedMessage {
     private String validTo;
     private String signatureAlgorithm;
     private String signatureAlgorithmOid;
+    /** Bits of the issuer's RSA key; null when the signature is not RSA or the agent predates the field. */
+    private Integer signatureKeySize;
     private String publicKeyAlgorithm;
     private Integer keySize;
     private String publicKeyCurve;

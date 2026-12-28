@@ -434,6 +434,25 @@ class AzureKvDiscoveryAdapterTest {
     }
 
     @Test
+    void discoverCertificates_ecCertSignedWithRsa_entryCarriesTheIssuersKeySize() {
+        AzureKvDiscoveryAdapter spy = spy(adapter);
+        CertificateProperties props = mockCertProps("ec-by-rsa");
+        doReturn(List.of(props)).when(spy).listProperties(certificateClient);
+        KeyVaultCertificateWithPolicy cert = buildMockCert(
+                "https://kv.vault.azure.net/certificates/ec-by-rsa/v1",
+                "CN=" + TestCertificates.DOMAIN, List.of(TestCertificates.DOMAIN),
+                OffsetDateTime.of(2026, 12, 1, 0, 0, 0, 0, ZoneOffset.UTC),
+                OffsetDateTime.of(2027, 3, 1, 0, 0, 0, 0, ZoneOffset.UTC), true);
+        when(cert.getCer()).thenReturn(TestCertificates.der(TestCertificates.ecP256SignedByRsa(2048, "SHA256withRSA")));
+        when(certificateClient.getCertificate("ec-by-rsa")).thenReturn(cert);
+
+        assertThat(spy.discoverCertificates(certificateClient, "org-1")).singleElement().satisfies(entry -> {
+            assertThat(entry.getKeySize()).isEqualTo(256);
+            assertThat(entry.getSignatureKeySize()).isEqualTo(2048);
+        });
+    }
+
+    @Test
     void discoverCertificates_unparseableRawCert_leavesSerialNull() {
         AzureKvDiscoveryAdapter spy = spy(adapter);
 

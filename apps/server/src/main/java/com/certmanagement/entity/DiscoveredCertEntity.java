@@ -84,6 +84,10 @@ public class DiscoveredCertEntity {
     @Column(name = "signature_hash", length = 50)
     private String signatureHash;
 
+    /** Bits of the issuer's RSA key; null when not known or the signature is not RSA. */
+    @Column(name = "signature_key_size")
+    private Integer signatureKeySize;
+
     @Column(name = "signature_algorithm", length = 100)
     private String signatureAlgorithm;
 

@@ -9,6 +9,8 @@ import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers;
 import org.bouncycastle.asn1.pkcs.RSASSAPSSparams;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.ByteArrayInputStream;
 import java.security.cert.CertificateFactory;
@@ -49,13 +51,35 @@ class CertificateKeyDetailsExtractorTest {
                 TestCertificates.rsa(2048, "SHA256withRSA"));
 
         assertThat(details).isEqualTo(new CertificateKeyDetails("1.2.840.113549.1.1.1", null, null, 2048,
-                "SHA-256"));
+                "SHA-256", 2048));
     }
 
     @Test
     void rsaSignedWithSha1_reportsSha1() {
         assertThat(CertificateKeyDetailsExtractor.from(TestCertificates.rsa(2048, "SHA1withRSA")).signatureHash())
                 .isEqualTo("SHA-1");
+    }
+
+    /** Issue #23: the signature's size is the issuer's, not the P-256 key's. 2047 bits need the same 256 bytes. */
+    @ParameterizedTest
+    @CsvSource({"2048, SHA256withRSA, 2048", "3072, SHA384withRSA, 3072", "2048, SHA256withRSAandMGF1, 2048",
+            "2048, SHA3-256withRSA, 2048", "2047, SHA256withRSA, 2048"})
+    void ecKeySignedWithRsa_reportsTheIssuersKeySize(int issuerBits, String algorithm, int reported) {
+        CertificateKeyDetails details = CertificateKeyDetailsExtractor.from(
+                TestCertificates.ecP256SignedByRsa(issuerBits, algorithm));
+
+        assertThat(details.publicKeyParameterSet()).isEqualTo("P-256");
+        assertThat(details.keySize()).isEqualTo(256);
+        assertThat(details.signatureKeySize()).isEqualTo(reported);
+    }
+
+    @Test
+    void rsaKeySignedWithEcdsa_reportsNoSignatureKeySize() {
+        CertificateKeyDetails details = CertificateKeyDetailsExtractor.from(TestCertificates.rsaSignedByEcP256());
+
+        assertThat(details.keySize()).isEqualTo(2048);
+        assertThat(details.signatureHash()).isEqualTo("SHA-256");
+        assertThat(details.signatureKeySize()).isNull();
     }
 
     @Test

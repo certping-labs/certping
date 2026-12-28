@@ -18,6 +18,7 @@ import com.certping.agent.model.message.EndpointTlsProbeResult.ChainTrust;
 import com.certping.agent.model.message.EndpointTlsProbeResult.Outcome;
 import com.certping.agent.model.message.EndpointTlsProbeResult.PresentedCertificate;
 import com.certping.agent.model.message.TlsEndpointData;
+import com.certping.agent.ssl.TestCertificates;
 import com.certping.agent.tlsprobe.StartTls;
 import com.certping.agent.tlsprobe.TlsEndpointScan;
 import org.bouncycastle.asn1.DERUTF8String;
@@ -144,6 +145,17 @@ class TlsEndpointDiscoveryAdapterTest {
         assertThat(data.getPostQuantumKeyExchange()).isTrue();
         assertThat(data.getChainTrust()).isEqualTo(ChainTrust.UNKNOWN_ISSUER);
         assertThat(data.getChain()).hasSize(1);
+    }
+
+    @Test
+    void anEcCertificateSignedWithRsaCarriesTheIssuersKeySize() {
+        X509Certificate leaf = TestCertificates.ecP256SignedByRsa(2048, "SHA256withRSA");
+
+        assertThat(adapter((host, port, mode) -> served(host, port, leaf)).discover(message(scope("\"192.0.2.1\"", "\"tlsPorts\":[443]"))))
+                .singleElement().satisfies(entry -> {
+                    assertThat(entry.getKeySize()).isEqualTo(256);
+                    assertThat(entry.getSignatureKeySize()).isEqualTo(2048);
+                });
     }
 
     @Test

@@ -18,9 +18,11 @@ import com.certping.agent.model.enums.CertType;
 import com.certping.agent.model.message.CertIssuanceMessage;
 import com.certping.agent.ssl.CaOrderAction;
 import com.certping.agent.ssl.CaOrderCost;
+import com.certping.agent.ssl.CertificateKeyDetailsExtractor;
 import com.certping.agent.ssl.IssuanceResult;
 import com.certping.agent.secrets.SecretStore;
 import com.certping.agent.ssl.SslIssuanceService;
+import com.certping.agent.ssl.TestCertificates;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -123,6 +125,19 @@ class CertIssuanceProcessorTest {
         assertThat(resp.getCertSecretHandle()).isEqualTo(ISSUANCE_RESULT.certSecretHandle());
         assertThat(resp.getOrganizationId()).isEqualTo("organization-1");
         assertThat(resp.getCertificateXref()).isEqualTo("xref-1");
+    }
+
+    @Test
+    void process_success_responseCarriesTheIssuersKeySize() {
+        when(sslIssuanceService.issue(any())).thenReturn(ISSUANCE_RESULT.withKeyDetails(
+                CertificateKeyDetailsExtractor.from(TestCertificates.ecP256SignedByRsa(3072, "SHA256withRSA"))));
+
+        processor.process(buildMessage(), context);
+
+        ArgumentCaptor<com.certping.agent.model.message.CertIssuanceResponse> responseCaptor =
+                ArgumentCaptor.forClass(com.certping.agent.model.message.CertIssuanceResponse.class);
+        verify(sender).sendIssuanceResponse(responseCaptor.capture());
+        assertThat(responseCaptor.getValue().getSignatureKeySize()).isEqualTo(3072);
     }
 
     @Test

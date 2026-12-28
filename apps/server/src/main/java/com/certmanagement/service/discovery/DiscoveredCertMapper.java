@@ -110,6 +110,7 @@ public class DiscoveredCertMapper {
         entity.setCurveName(truncate(entry.getCurveName(), 100));
         entity.setKeySize(entry.getKeySize());
         entity.setSignatureHash(truncate(entry.getSignatureHash(), 50));
+        entity.setSignatureKeySize(entry.getSignatureKeySize());
     }
 
     private static String truncate(String value, int max) {

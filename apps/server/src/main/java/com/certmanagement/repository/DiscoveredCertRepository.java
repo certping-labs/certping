@@ -149,6 +149,8 @@ public interface DiscoveredCertRepository
 
     /** Everything a CBOM component is built from, for one discovered certificate. */
     interface CbomDiscoveredRow extends PqcDiscoveredRow {
+        /** Bits of the issuer's RSA key; only the CBOM shows it, the classification does not use it. */
+        Integer getSignatureKeySize();
         Long getId();
         String getTargetType();
         String getIssuer();
@@ -166,7 +168,7 @@ public interface DiscoveredCertRepository
     @Query("SELECT d.id AS id, d.resourceId AS resourceId, d.domain AS domain, d.sanDomains AS sanDomains, "
             + "d.subjectDn AS subjectDn, d.keyUsage AS keyUsage, d.fingerprintSha256 AS fingerprintSha256, " + PQC_DISCOVERED_COLUMNS + ", d.targetType AS targetType, d.issuer AS issuer, "
             + "d.serialNumber AS serialNumber, d.notBefore AS notBefore, d.notAfter AS notAfter, "
-            + "d.extendedKeyUsage AS extendedKeyUsage "
+            + "d.extendedKeyUsage AS extendedKeyUsage, d.signatureKeySize AS signatureKeySize "
             + "FROM DiscoveredCertEntity d WHERE " + PQC_ELIGIBLE + " ORDER BY d.id")
     Stream<CbomDiscoveredRow> streamCbomRowsByOrganizationId(@Param("organizationId") Long organizationId);
 

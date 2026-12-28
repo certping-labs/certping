@@ -177,6 +177,33 @@ class CbomReadinessPostgresTest {
         assertThat(csv.toString().lines()).hasSize(5);
     }
 
+    /** Issue #23, from each table: a P-256 key whose issuer signed with RSA-2048, and one without a stored size. */
+    @Test
+    void anRsaSignatureCarriesTheIssuersKeySizeFromEveryInventoryTable() throws Exception {
+        String sized = managed(domain("a.example.com"), "EC", 256, "SHA256withRSA", "ACTIVE", "2026-01-01");
+        jdbc.update("INSERT INTO certificate_crypto_metadata (certificate_xref, curve_name, signature_key_size) "
+                + "VALUES (?, 'secp256r1', 2048)", sized);
+        String unsized = managed(domain("b.example.com"), "EC", 256, "SHA256withRSA", "ACTIVE", "2026-01-01");
+        discovered("k8s/a", "EC-256", "AB01", false, "PRESENT");
+        jdbc.update("UPDATE discovered_cert SET signature_key_size = 3072 WHERE organization_id = ?", org);
+        iot("ISSUED", false, "NONE", "[\"digitalSignature\"]");
+        jdbc.update("UPDATE iot_device_certificate SET signature_algorithm = 'SHA256withRSA', signature_algorithm_oid = "
+                + "'1.2.840.113549.1.1.11', signature_key_size = 4096 WHERE organization_id = ?", org);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        cbom.writeCbom(org, out);
+
+        assertThat(new JsonParser().validate(out.toByteArray(), Version.VERSION_16)).isEmpty();
+        List<Component> certificates = ofType(new JsonParser().parse(out.toByteArray()), AssetType.CERTIFICATE);
+        assertThat(certificates).extracting(c -> property(c, "certping:source"),
+                        c -> c.getCryptoProperties().getCertificateProperties().getSignatureAlgorithmRef())
+                .containsExactly(tuple("MANAGED", "algorithm/signature/SHA256withRSA-2048"),
+                        tuple("MANAGED", "algorithm/signature/SHA256withRSA"),
+                        tuple("DISCOVERED", "algorithm/signature/SHA256withRSA-3072"),
+                        tuple("IOT", "algorithm/signature/SHA256withRSA-4096"));
+        assertThat(certificates).extracting(Component::getBomRef).startsWith(sized, unsized);
+    }
+
     /**
      * Certificates found on TLS endpoints: rated by what their endpoint negotiated, one per certificate even when
      * two share a serial number, and each unchecked endpoint a protocol component that names its certificate.

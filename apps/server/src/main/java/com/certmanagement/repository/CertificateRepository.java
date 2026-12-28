@@ -707,6 +707,8 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
      * are the PQC report's, so both classify a certificate the same way.
      */
     interface CbomCertificateRow extends PqcAlgorithmColumns {
+        /** Bits of the issuer's RSA key; only the CBOM shows it, the classification does not use it. */
+        Integer getSignatureKeySize();
         String getCertificateXref();
         String getDomain();
         String getIssuer();
@@ -737,7 +739,8 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
               m.signatureAlgorithmOid AS signatureAlgorithmOid, m.subjectDn AS subjectDn,
               m.commonName AS commonName, m.publicKeyCurve AS curve,
               m.publicKeyAlgorithmOid AS publicKeyAlgorithmOid, m.publicKeyParameterSet AS publicKeyParameterSet,
-              m.curveName AS curveName, m.signatureHash AS signatureHash, m.keyUsage AS keyUsage,
+              m.curveName AS curveName, m.signatureHash AS signatureHash,
+              m.signatureKeySize AS signatureKeySize, m.keyUsage AS keyUsage,
               m.extendedKeyUsage AS extendedKeyUsage, m.subjectKeyIdentifier AS subjectKeyIdentifier,
               m.authorityKeyIdentifier AS authorityKeyIdentifier
        FROM CertificateEntity c

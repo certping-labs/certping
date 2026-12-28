@@ -622,6 +622,7 @@ public class IotCertificateIngestionService {
                 .validTo(validTo)
                 .signatureAlgorithm(truncate(message.getSignatureAlgorithm(), 100))
                 .signatureAlgorithmOid(truncate(message.getSignatureAlgorithmOid(), 100))
+                .signatureKeySize(message.getSignatureKeySize())
                 .publicKeyAlgorithm(truncate(message.getPublicKeyAlgorithm(), 30))
                 .keySize(message.getKeySize())
                 .publicKeyCurve(truncate(message.getPublicKeyCurve(), 100))

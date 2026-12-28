@@ -135,6 +135,7 @@ class IotCertificateIngestionServiceTest {
             assertThat(row.getCertificateScope()).isNull();
             assertThat(row.getFingerprintSha1()).isEqualTo("ef".repeat(20));
             assertThat(row.getFingerprintSha256()).isEqualTo("ab".repeat(32));
+            assertThat(row.getSignatureKeySize()).isEqualTo(4096);
         });
         // The unresolved profile is auditable, not silent.
         verify(eventService).recordEnrollment(any(),
@@ -791,6 +792,7 @@ class IotCertificateIngestionServiceTest {
         message.setValidTo("2027-08-26T11:00:00Z");
         message.setSignatureAlgorithm("SHA256withRSA");
         message.setSignatureAlgorithmOid("1.2.840.113549.1.1.11");
+        message.setSignatureKeySize(4096);
         message.setPublicKeyAlgorithm("RSA");
         message.setKeySize(2048);
         message.setKeyUsage("digitalSignature,keyEncipherment");
