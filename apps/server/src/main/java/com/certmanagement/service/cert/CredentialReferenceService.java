@@ -33,7 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -523,40 +525,62 @@ public class CredentialReferenceService {
      * would no longer hold for them.
      */
     private void moveCertificates(CredentialReferenceEntity credential, String previousHandle) {
-        List<Boolean> othersInSameGroup = jdbc.queryForList("""
-                SELECT o.agent_group_id IS NOT DISTINCT FROM c.agent_group_id
+        String newHandle = credential.getSecretHandle();
+        Long organizationId = credential.getOrganizationId();
+        // Of the other credentials with the old or the new handle: the handle, and whether they are in this one's group.
+        Map<String, Boolean> others = new HashMap<>();
+        jdbc.query("""
+                SELECT o.secret_handle, o.agent_group_id IS NOT DISTINCT FROM c.agent_group_id
                   FROM credential_references c JOIN credential_references o
                     ON o.organization_id = c.organization_id AND o.type = c.type AND o.id <> c.id
-                 WHERE c.id = ? AND o.secret_handle = ? AND o.status <> 'DELETED' AND o.is_deleted = false
-                """, Boolean.class, credential.getId(), previousHandle);
-        String newHandle = credential.getSecretHandle();
+                 WHERE c.id = ? AND o.secret_handle IN (?, ?) AND o.status <> 'DELETED' AND o.is_deleted = false
+                """, rs -> { others.merge(rs.getString(1), rs.getBoolean(2), Boolean::logicalAnd); },
+                credential.getId(), previousHandle, newHandle);
+        // Certificates stay with another credential that keeps the old handle.
+        boolean moves = !others.containsKey(previousHandle);
         // Only a CA credential can be the CA credential of a certificate; the ACME account can be of any type.
         List<String> columns = "CA".equals(credential.getType())
                 ? List.of("ca_credential_handle", "acme_account_handle") : List.of("acme_account_handle");
-        for (String column : columns) {
-            String certificates = " FROM user_domain_certificate u WHERE u.id = c.user_domain_cert_id "
-                    + "AND u.organization_id = ? AND c." + column + " = ?";
-            if (!othersInSameGroup.isEmpty()) {
-                // The other credential still has this handle, so the certificates stay with that one.
-                if (othersInSameGroup.contains(false) && Boolean.TRUE.equals(jdbc.queryForObject(
-                        "SELECT EXISTS (SELECT 1 FROM certificates c," + certificates.substring(5) + ")",
-                        Boolean.class, credential.getOrganizationId(), previousHandle))) {
+        if (others.containsValue(false)) {
+            List<String> unclear = new ArrayList<>();
+            if (!others.getOrDefault(newHandle, true)) {
+                unclear.add(newHandle);
+            }
+            if (moves || !others.get(previousHandle)) {
+                unclear.add(previousHandle);
+            }
+            for (String column : columns) {
+                // An expired certificate counts, because it can still be renewed; a deleted one does not.
+                if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM certificates c "
+                        + "JOIN user_domain_certificate u ON u.id = c.user_domain_cert_id WHERE u.organization_id = ? "
+                        + "AND c.deleted_at IS NULL AND c." + column + " = ANY(?))", Boolean.class, organizationId,
+                        unclear.toArray(String[]::new)))) {
                     throw new ConflictException("Another credential in a different agent group uses the same secret, so "
                             + "CertPing cannot tell which of the two its certificates belong to. Put both credentials "
                             + "in one agent group first.");
                 }
-                continue;
             }
-            int schedules = jdbc.update("UPDATE renewal_schedule s SET " + column + " = ?, updated_at = NOW() "
+        }
+        if (!moves) {
+            return;
+        }
+        // Certificates before schedules, the order in which a renewal is saved: the other way round they can deadlock.
+        int certificates = 0;
+        for (String column : columns) {
+            certificates += jdbc.update("UPDATE certificates c SET " + column + " = ?, updated_at = NOW() "
+                    + "FROM user_domain_certificate u WHERE u.id = c.user_domain_cert_id AND u.organization_id = ? "
+                    + "AND c." + column + " = ?", newHandle, organizationId, previousHandle);
+        }
+        int schedules = 0;
+        for (String column : columns) {
+            schedules += jdbc.update("UPDATE renewal_schedule s SET " + column + " = ?, updated_at = NOW() "
                     + "FROM domain_credential_config cfg JOIN user_domain_certificate u ON u.id = cfg.user_domain_cert_id "
                     + "WHERE cfg.id = s.domain_credential_config_id AND u.organization_id = ? AND s." + column + " = ?",
-                    newHandle, credential.getOrganizationId(), previousHandle);
-            int moved = jdbc.update("UPDATE certificates c SET " + column + " = ?, updated_at = NOW()" + certificates,
-                    newHandle, credential.getOrganizationId(), previousHandle);
-            if (moved + schedules > 0) {
-                log.info("Moved {} certificate(s) and {} renewal schedule(s) to the new secret of credential xref={}",
-                        moved, schedules, credential.getCredentialXref());
-            }
+                    newHandle, organizationId, previousHandle);
+        }
+        if (certificates + schedules > 0) {
+            log.info("Moved {} certificate(s) and {} renewal schedule(s) to the new secret of credential xref={}",
+                    certificates, schedules, credential.getCredentialXref());
         }
     }
 

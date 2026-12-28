@@ -200,7 +200,8 @@ public class CertCredentialController {
         if (request.getCredJson() != null && !request.getCredJson().isNull() && !request.getCredJson().isMissingNode()) {
             message = "Credential secret rotated. New secret will be used on next cert issuance/renewal.";
         } else if (request.getSecretHandle() != null && !request.getSecretHandle().isBlank()) {
-            message = "KV path updated. New path will be used on next cert issuance/renewal.";
+            message = "KV path updated. New path will be used on next cert issuance/renewal. If another CA "
+                    + "credential keeps the old path, the certificates on that path stay with it and renew from there.";
         } else {
             message = "Credential scope updated. Configuration changes take effect immediately.";
         }

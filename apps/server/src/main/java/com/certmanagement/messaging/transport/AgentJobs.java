@@ -143,16 +143,20 @@ final class AgentJobs {
                    AND l.status <> 'DELETED' AND l.is_deleted = false))""";
 
     /**
-     * Whether the certificate {@code held} uses the credential {@code r} as its CA credential or ACME account. A CA
-     * handle that is no credential's (its path was changed before certificates followed it) could be any of that
-     * CA's, so all of them count: the job is kept from an agent rather than given to a wrong one.
+     * Whether the credential {@code r} may be the one behind the CA handle of {@code held}, when that handle is no
+     * credential's (its path was changed before certificates followed it). It could be any of that CA's, so all of
+     * them count: the job is kept from an agent rather than given to a wrong one.
      */
-    private static final String OF_THE_CERTIFICATE = """
-            (r.secret_handle IN (held.ca_credential_handle, held.acme_account_handle) AND %s)
-            OR (r.type = 'CA' AND r.provider = held.ca_provider AND held.ca_credential_handle <> ''
+    private static final String MAY_BE_ITS_UNKNOWN_CA = """
+            (r.type = 'CA' AND r.provider = held.ca_provider AND held.ca_credential_handle <> ''
                 AND NOT EXISTS (SELECT 1 FROM credential_references k
                                  WHERE k.organization_id = r.organization_id AND k.type = 'CA'
-                                   AND k.secret_handle = held.ca_credential_handle))""".formatted(OWNS_ITS_HANDLE);
+                                   AND k.secret_handle = held.ca_credential_handle))""";
+
+    /** Whether the certificate {@code held} uses the credential {@code r} as its CA credential or ACME account. */
+    private static final String OF_THE_CERTIFICATE = """
+            (r.secret_handle IN (held.ca_credential_handle, held.acme_account_handle) AND %s)
+            OR %s""".formatted(OWNS_ITS_HANDLE, MAY_BE_ITS_UNKNOWN_CA);
 
     /**
      * The credentials behind each stored secret: a credential's own, or for a certificate or ACME account those of
@@ -168,6 +172,22 @@ final class AgentJobs {
                         + "AND r.secret_handle = ANY(?) AND " + OWNS_ITS_HANDLE,
                 rs -> { result.computeIfAbsent(rs.getString(1), h -> new HashSet<>()).add(rs.getLong(2)); },
                 organizationId, wanted);
+        jdbc.query("""
+                WITH held AS (
+                    SELECT c.ca_provider, c.ca_credential_handle
+                      FROM certificates c JOIN user_domain_certificate u ON u.id = c.user_domain_cert_id
+                     WHERE u.organization_id = ? AND c.ca_credential_handle = ANY(?)
+                    UNION
+                    SELECT s.ca_provider, s.ca_credential_handle
+                      FROM renewal_schedule s
+                      JOIN domain_credential_config cfg ON cfg.id = s.domain_credential_config_id
+                      JOIN user_domain_certificate u ON u.id = cfg.user_domain_cert_id
+                     WHERE u.organization_id = ? AND s.ca_credential_handle = ANY(?))
+                SELECT held.ca_credential_handle, r.id
+                  FROM held JOIN credential_references r ON r.organization_id = ? AND %s
+                """.formatted(MAY_BE_ITS_UNKNOWN_CA),
+                rs -> { result.computeIfAbsent(rs.getString(1), h -> new HashSet<>()).add(rs.getLong(2)); },
+                organizationId, wanted, organizationId, wanted, organizationId);
         Map<String, Set<Long>> shared = new HashMap<>();
         jdbc.query("""
                 WITH held AS (

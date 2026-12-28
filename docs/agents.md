@@ -55,8 +55,8 @@ Without groups nothing changes: every agent gets every job.
   them gets the jobs. Saving a certificate, a deployment or a discovery whose credentials no agent
   can use together is refused, with the groups named, and so is changing a group so that a
   certificate's credentials end up in several groups without a common agent. A group with
-  credentials and no agents can be saved: its jobs wait until you add an agent. To share one DNS credential between networks,
-  give it a group of its own with the agents of both.
+  credentials and no agents can be saved: its jobs wait until you add an agent. To share one DNS
+  credential between networks, give it a group of its own with the agents of both.
 - **Jobs no agent can take.** When a group has no agent, for example because the token of its last
   one was revoked or expired, its jobs wait. The **Agents** page then says how many wait and for which
   groups. Add an agent to the group and they go on. An agent that is only offline does not count
@@ -68,10 +68,18 @@ Without groups nothing changes: every agent gets every job.
   group's agents cannot read that store.
 - **Put a new credential in its group before you use it.** Until then any agent gets its jobs.
 - **Changing the secret path of a CA credential.** Its certificates and their renewals follow to
-  the new path and stay in the group. If another CA credential in a different group has the same
-  path, the change is refused, because CertPing cannot tell whose certificates they are. A
-  certificate whose CA path is no longer that of any credential gets its jobs done only by an agent
-  that is in the groups of all credentials of that CA.
+  the new path and stay in the group. If a CA credential in a different group has the old or the
+  new path, the change is refused when it affects certificates, because CertPing could not tell
+  whose they are. Expired certificates count, since they can still be renewed; deleted ones do not.
+  If a credential in the same group keeps the old path, the certificates stay with that one.
+- **A CA path that is no credential's.** This happens to certificates whose credential got a new
+  path before this version. Their jobs count every credential of that CA, deleted ones included,
+  so they go only to an agent in all of those groups, and wait if there is none. To repair it, set
+  the credential's path back to the old value and then to the new one: the certificates follow.
+- **An ACME account path that is no credential's** is taken for an account an agent created. It
+  limits nothing; the other credentials of the certificate still do.
+- **Retries.** When an agent puts a job back for a retry, the retry needs the groups of the
+  credentials the job had and of those the certificate has now.
 - **Deleting.** A group is deleted only once no credential is in it, because any agent could use
   them then, and once no job is queued for a credential that was deleted while in the group.
 

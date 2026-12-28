@@ -62,6 +62,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -604,6 +605,96 @@ class AgentGroupsPostgresTest {
         assertThat(caHandles("certificates", cert)).containsExactly("secret/ca");
     }
 
+    /** The deep check reads the CA paths of certificates and of their renewal schedules. */
+    @ParameterizedTest
+    @ValueSource(strings = {"certificates", "renewal_schedule"})
+    void theDeepCheckOfAnUnknownCaPathIsKeptInTheGroupsOfThatCa(String table) {
+        ca("ca-prod", "secret/ca-new");
+        ca("ca-open", "secret/ca-open");
+        certificateOfCa("www.example.com", "secret/ca-new");
+        jdbc.update("UPDATE " + table + " SET ca_credential_handle = 'secret/ca-old'");
+        group("Prod", List.of(inside), "ca-prod");
+        assertThat(queue.splitByGroups(org, List.of("secret/ca-open", "secret/ca-old"))).hasSize(2);
+        send("AGENT_DEEP_HEALTH_CHECK", "{\"requestId\":\"old\",\"secretHandles\":[\"secret/ca-old\"]}");
+        send("AGENT_DEEP_HEALTH_CHECK", "{\"requestId\":\"open\",\"secretHandles\":[\"secret/ca-open\"]}");
+
+        assertThat(requestIds(queue.receive(inbound, 10, id(outside)))).containsExactly("open");
+        assertThat(requestIds(queue.receive(inbound, 10, id(inside)))).containsExactly("old");
+    }
+
+    /** A renewal being saved locks the certificate, then its schedule. */
+    @Test
+    void aNewPathWaitsForARenewalBeingSavedInsteadOfADeadlock() throws Exception {
+        ca("ca-prod", "secret/ca-old");
+        String cert = certificateOfCa("www.example.com", "secret/ca-old");
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> change = inTx(() -> {
+                jdbc.update("UPDATE certificates SET status = 'RENEWING' WHERE certificate_xref = ?", cert);
+                Future<?> started = pool.submit(() -> changePath("ca-prod", "secret/ca-new"));
+                await(() -> jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted)",
+                        Boolean.class));
+                jdbc.update("UPDATE renewal_schedule SET enabled = false WHERE certificate_xref = ?", cert);
+                return started;
+            });
+            change.get(30, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(caHandles("certificates", cert)).containsExactly("secret/ca-new");
+        assertThat(caHandles("renewal_schedule", cert)).containsExactly("secret/ca-new");
+    }
+
+    /** Both credentials would then count for the certificates of either. */
+    @Test
+    void aNewPathThatACaCredentialOfAnotherGroupHasIsRefusedWhenEitherHasCertificates() {
+        ca("ca-one", "secret/one");
+        ca("ca-two", "secret/two");
+        String cert = certificateOfCa("www.example.com", "secret/one");
+        group("One", List.of(inside), "ca-one");
+        group("Two", List.of(outside), "ca-two");
+
+        assertThatThrownBy(() -> changePath("ca-one", "secret/two")).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> changePath("ca-two", "secret/one")).isInstanceOf(ConflictException.class);
+        assertThat(caHandles("certificates", cert)).containsExactly("secret/one");
+    }
+
+    @Test
+    void anUnknownCaPathIsRepairedByGoingBackToItAndForthAgain() {
+        ca("ca-prod", "secret/ca-new");
+        ca("ca-other", "secret/other");
+        String cert = certificateOfCa("www.example.com", "secret/ca-old");
+        String current = certificateOfCa("new.example.com", "secret/ca-new");
+        group("Prod", List.of(inside), "ca-prod");
+        group("Other", List.of(outside), "ca-other");
+
+        changePath("ca-prod", "secret/ca-old");
+        changePath("ca-prod", "secret/ca-new");
+
+        for (String xref : List.of(cert, current)) {
+            assertThat(caHandles("certificates", xref)).containsExactly("secret/ca-new");
+            assertThat(caHandles("renewal_schedule", xref)).containsExactly("secret/ca-new");
+        }
+        send("CERT_RENEWAL", "{\"certificateXref\":\"" + cert + "\"}");
+        assertThat(queue.receive(inbound, 1, id(outside))).isEmpty();
+        assertThat(queue.receive(inbound, 1, id(inside))).as("no longer for every credential of the CA").hasSize(1);
+    }
+
+    /** An expired certificate can still be renewed with the credential; a deleted one cannot. */
+    @Test
+    void aDeletedCertificateDoesNotKeepASharedPathFromChangingButAnExpiredOneDoes() {
+        ca("ca-one", "secret/ca");
+        ca("ca-two", "secret/ca");
+        String cert = certificateOfCa("www.example.com", "secret/ca");
+        group("Prod", List.of(inside), "ca-one");
+
+        jdbc.update("UPDATE certificates SET status = 'EXPIRED' WHERE certificate_xref = ?", cert);
+        assertThatThrownBy(() -> changePath("ca-one", "secret/one")).isInstanceOf(ConflictException.class);
+        jdbc.update("UPDATE certificates SET status = 'DELETED', deleted_at = NOW() WHERE certificate_xref = ?", cert);
+        changePath("ca-one", "secret/one");
+        assertThat(caHandles("certificates", cert)).as("stays with the other").containsExactly("secret/ca");
+    }
+
     @Test
     void aGroupWhoseOnlyCredentialWasDeletedCanBeDeletedOnceItsJobsAreDone() {
         credential("dns", "DNS", "secret/dns");
@@ -713,6 +804,14 @@ class AgentGroupsPostgresTest {
                 mock(CredJsonDispatcher.class), mock(AgentSecretWriter.class), mock(RenewalScheduleRepository.class),
                 mock(FeatureLifecycleLock.class), mock(CredentialAuditRecorder.class), jdbc);
         inTx(() -> service.updateCredential(org, xref, path, null, null));
+    }
+
+    private static void await(Supplier<Boolean> condition) {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (!condition.get()) {
+            assertThat(System.nanoTime()).as("still waiting").isLessThan(end);
+            Thread.onSpinWait();
+        }
     }
 
     private void deleteGroup(long id) {
