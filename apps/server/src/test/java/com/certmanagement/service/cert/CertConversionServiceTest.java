@@ -3,6 +3,7 @@
 
 package com.certmanagement.service.cert;
 
+import com.certmanagement.dto.credconfig.KubernetesDeploymentConfigRequest;
 import com.certmanagement.dto.cert.ConvertToAutomatedRequest;
 import com.certmanagement.entity.CertificateEntity;
 import com.certmanagement.entity.CredentialReferenceEntity;
@@ -130,6 +131,35 @@ class CertConversionServiceTest {
         verify(domainCredentialConfigRepository).save(configCaptor.capture());
         assertThat(configCaptor.getValue().getDnsConfig()).containsEntry("example.com", "cred-dns-1");
         assertThat(configCaptor.getValue().getDeploymentTargets()).containsExactly("cred-deploy-1");
+    }
+
+    @Test
+    void convert_passesTheKubernetesTakeoverChoiceOn() {
+        CertificateEntity cert = buildCert("cert-k8s", "AWAITING_DNS");
+        when(certificateRepository.findByCertificateXrefAndOrganizationId("cert-k8s", ORGANIZATION_ID)).thenReturn(Optional.of(cert));
+        when(domainCredentialConfigRepository.findByUserDomainCertId(UDC_ID)).thenReturn(Optional.empty());
+        when(domainCredentialConfigRepository.save(any(DomainCredentialConfigEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(credentialReferenceService.getByXref(ORGANIZATION_ID, "cred-dns-1"))
+                .thenReturn(credential("DNS", "ACTIVE"));
+        CredentialReferenceEntity kubernetes = credential("DEPLOYMENT", "ACTIVE");
+        kubernetes.setProvider("KUBERNETES_SECRETS");
+        when(credentialReferenceService.getByXref(ORGANIZATION_ID, "cred-deploy-1")).thenReturn(kubernetes);
+
+        KubernetesDeploymentConfigRequest config = new KubernetesDeploymentConfigRequest();
+        config.setUseDefault(true);
+        config.setAllowTakeover(true);
+        CertIssuanceRequest.DeploymentTargetConfigEntry entry = new CertIssuanceRequest.DeploymentTargetConfigEntry();
+        entry.setDeploymentCredentialXref("cred-deploy-1");
+        entry.setConfig(config);
+        ConvertToAutomatedRequest req = request(ConvertToAutomatedRequest.ActivationMode.NEXT_RENEWAL,
+                ConvertToAutomatedRequest.InFlightPolicy.WAIT);
+        req.setDeploymentTargetConfigs(List.of(entry));
+
+        service.convertToAutomated(ORGANIZATION_ID, "cert-k8s", req);
+
+        verify(kubernetesDeploymentConfigResolver).resolveOrUpsert(
+                eq(ORGANIZATION_ID), eq(UDC_ID), eq(kubernetes), eq(true), any(), any(), eq(true));
     }
 
     @Test

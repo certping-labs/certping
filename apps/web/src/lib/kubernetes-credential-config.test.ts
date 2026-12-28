@@ -402,4 +402,15 @@ describe("kubernetes credential config", () => {
       });
     });
   });
+
+  it("keeps a saved takeover choice", () => {
+    const saved = { nsMaps: [{ dev: "example-tls" }], allowTakeover: true };
+    expect(parseSavedKubernetesDeploymentConfig(saved)?.allowTakeover).toBe(
+      true,
+    );
+    expect(
+      parseSavedKubernetesDeploymentConfig({ nsMaps: saved.nsMaps })
+        ?.allowTakeover,
+    ).toBeUndefined();
+  });
 });

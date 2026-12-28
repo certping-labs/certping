@@ -93,6 +93,7 @@ const deployFormSchema = z.object({
   useDefaultConfig: z.boolean().default(true),
   k8sMapMode: z.enum(["explicit", "all_namespaces"]).default("explicit"),
   k8sAllNamespacesSecret: z.string().trim().default(""),
+  k8sAllowTakeover: z.boolean().default(false),
 });
 
 type DeployFormValues = z.infer<typeof deployFormSchema>;
@@ -253,6 +254,7 @@ export function DeployNewCertDialog({
       useDefaultConfig: true,
       k8sMapMode: "explicit",
       k8sAllNamespacesSecret: "",
+      k8sAllowTakeover: false,
     },
   });
 
@@ -537,6 +539,7 @@ export function DeployNewCertDialog({
       form.setValue("useDefaultConfig", true, { shouldDirty: false });
       form.setValue("k8sMapMode", "explicit", { shouldDirty: false });
       form.setValue("k8sAllNamespacesSecret", "", { shouldDirty: false });
+      form.setValue("k8sAllowTakeover", false, { shouldDirty: false });
       return;
     }
 
@@ -544,6 +547,7 @@ export function DeployNewCertDialog({
     setDeployConfigError("");
     setPrefillAppliedFor("");
     form.setValue("useDefaultConfig", true, { shouldDirty: false });
+    form.setValue("k8sAllowTakeover", false, { shouldDirty: false });
     form.setValue("k8sMapMode", defaultKubernetesDraft.mapMode, {
       shouldDirty: false,
     });
@@ -589,6 +593,9 @@ export function DeployNewCertDialog({
     }
 
     form.setValue("useDefaultConfig", true, { shouldDirty: false });
+    form.setValue("k8sAllowTakeover", savedConfigDraft.allowTakeover ?? false, {
+      shouldDirty: false,
+    });
 
     if (
       savedConfigDraft.mapMode === "all_namespaces" &&
@@ -921,9 +928,13 @@ export function DeployNewCertDialog({
           );
           return;
         }
+        // Takeover has no switch here for this target, so keep what the API saved.
+        const allowTakeover =
+          resolveLookupTargets(credentialConfigQuery.data)?.allowTakeover ===
+          true;
         await deployMutation.mutateAsync({
           ...payload,
-          targets: { secrets },
+          targets: { secrets, ...(allowTakeover ? { allowTakeover } : {}) },
         });
       } else if (
         apiValue === "AWS_API_GW_REST" ||
@@ -986,6 +997,7 @@ export function DeployNewCertDialog({
           ...payload,
           useDefault: false,
           config: buildAllNamespacesSecretMap(secretName),
+          ...(values.k8sAllowTakeover ? { allowTakeover: true } : {}),
         });
       } else {
         let sanitizedPairs: NamespaceSecretPair[];
@@ -1009,6 +1021,7 @@ export function DeployNewCertDialog({
           ...payload,
           useDefault: false,
           config: buildNsSecretMapFromPairs(sanitizedPairs),
+          ...(values.k8sAllowTakeover ? { allowTakeover: true } : {}),
         });
       }
     }
@@ -1019,6 +1032,7 @@ export function DeployNewCertDialog({
       useDefaultConfig: true,
       k8sMapMode: "explicit",
       k8sAllNamespacesSecret: "",
+      k8sAllowTakeover: false,
     });
     setK8sPairs(EMPTY_K8S_PAIRS);
     setDeployConfigError("");
@@ -1168,6 +1182,12 @@ export function DeployNewCertDialog({
                   {!useDefaultConfig ? (
                     <>
                       <KubernetesNsMapEditor
+                        allowTakeover={form.watch("k8sAllowTakeover")}
+                        onAllowTakeoverChange={(value) =>
+                          form.setValue("k8sAllowTakeover", value, {
+                            shouldDirty: true,
+                          })
+                        }
                         allNamespacesSecret={form.watch(
                           "k8sAllNamespacesSecret",
                         )}

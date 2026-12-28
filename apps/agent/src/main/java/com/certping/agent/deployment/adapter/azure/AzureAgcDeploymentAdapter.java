@@ -90,7 +90,8 @@ public class AzureAgcDeploymentAdapter implements DeploymentAdapter {
                             namespace,
                             secretDomainMap,
                             message.getOrganizationId(),
-                            message.getCertificateXref());
+                            message.getCertificateXref(),
+                            Boolean.TRUE.equals(targets.allowTakeover()));
 
             allApplied.addAll(summary.appliedSecrets());
             allDeployedRefs.addAll(summary.deployedSecretRefs());
@@ -234,7 +235,7 @@ public class AzureAgcDeploymentAdapter implements DeploymentAdapter {
 
     private AzureAgcTargets parseTargets(String json) {
         if (json == null || json.isBlank()) {
-            return new AzureAgcTargets(List.of());
+            return new AzureAgcTargets(List.of(), null);
         }
         try {
             return objectMapper.readValue(json, AzureAgcTargets.class);
