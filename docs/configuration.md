@@ -135,6 +135,7 @@ SAML, SCIM and group-to-role mapping are not available in CertPing and have no s
 | `CERTPING_RATE_LIMIT_AUTH_ENABLED` | `true` | Per-address limit on sign-in, MFA, forgot-password, reset-password and the SSO code exchange. |
 | `CERTPING_RATE_LIMIT_AUTH_MAX_REQUESTS` | `20` | Requests per endpoint per address per window. Over it: `429` with `Retry-After`. |
 | `CERTPING_RATE_LIMIT_AUTH_WINDOW` | `PT5M` | The window. |
+| `CERTPING_MAX_REQUEST_BODY_BYTES` | `2097152` (2 MiB) | Largest request body; `413` over it. The agent gateway and multipart uploads have their own limits. |
 | `APP_AUTH_LOCKOUT_MAX_FAILED_ATTEMPTS` | `5` | Failed sign-ins before an account is locked. |
 | `APP_AUTH_LOCKOUT_DURATION` | `PT15M` | How long the lock lasts. |
 | `JWT_EXPIRATION` | `3600000` (1 hour) | Access token lifetime, milliseconds. |

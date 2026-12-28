@@ -3,6 +3,7 @@
 
 package com.certmanagement.interceptor;
 
+import com.certmanagement.security.RequestBodyLimitFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,7 +28,7 @@ import java.io.IOException;
  * Non-JSON requests (GET with no body, multipart uploads, etc.) pass through untouched.</p>
  */
 @Component
-// After AgentGatewayBodyLimitFilter (HIGHEST_PRECEDENCE), which caps the bodies this buffers, and after
+// After RequestBodyLimitFilter (HIGHEST_PRECEDENCE), which caps the bodies this buffers, and after
 // AuthRateLimitFilter, so a refused sign-in is never buffered.
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
 public class RequestBodyCachingFilter extends OncePerRequestFilter {
@@ -40,7 +41,7 @@ public class RequestBodyCachingFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
 
         String contentType = request.getContentType();
-        if (contentType != null && contentType.contains("application/json")) {
+        if (contentType != null && contentType.contains("application/json") && !RequestBodyLimitFilter.isMultipart(request)) {
             CachedBodyHttpServletRequest cachedRequest = new CachedBodyHttpServletRequest(request);
             // Store as attribute so downstream interceptors can read body even after
             // Spring Security wraps the request in FirewalledRequest.
