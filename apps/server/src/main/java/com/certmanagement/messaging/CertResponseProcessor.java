@@ -84,6 +84,7 @@ import com.certmanagement.service.audit.CertificateAuditRecorder;
 import com.certmanagement.service.agent.AgentDeepHealthCheckService;
 import com.certmanagement.iot.service.IotDeviceSourceHealthService;
 import com.certmanagement.service.discovery.DiscoveryService;
+import com.certmanagement.service.deployment.verification.DeploymentVerificationService;
 import com.certmanagement.service.endpoint.EndpointTlsService;
 import com.certmanagement.util.UserFacingErrorMessages;
 import tools.jackson.databind.JsonNode;
@@ -160,6 +161,7 @@ public class CertResponseProcessor {
      */
     private final CertificateAuditRecorder             certificateAudit;
     private final EndpointTlsService                   endpointTlsService;
+    private final DeploymentVerificationService        deploymentVerificationService;
 
     /** Customer notification when a renewed cert was not deployed because deployment is off. */
     static final String CERT_RENEWED_NOT_DEPLOYED = "CERT_RENEWED_NOT_DEPLOYED";
@@ -406,8 +408,12 @@ public class CertResponseProcessor {
                     log.info("ENDPOINT_TLS_PROBE_RESPONSE arrived: organizationId={}, requestId={}, results={}",
                             response.path("organizationId").asString(""), response.path("requestId").asString(""),
                             response.path("results").size());
-                    endpointTlsService.persistProbeResults(response,
-                            organizationOf(response.path("organizationId").asString(null), verified));
+                    Long probedFor = organizationOf(response.path("organizationId").asString(null), verified);
+                    if (DeploymentVerificationService.owns(response.path("requestId").asString(null))) {
+                        deploymentVerificationService.probed(response, probedFor);
+                    } else {
+                        endpointTlsService.persistProbeResults(response, probedFor);
+                    }
                 }
                 case "CERT_DISCOVERY_COMPLETE" -> {
                     DiscoveryCompleteMessage msg = objectMapper.readValue(body, DiscoveryCompleteMessage.class);
@@ -1192,6 +1198,9 @@ public class CertResponseProcessor {
             }
         });
 
+        deploymentVerificationService.start(response.getRequestId(),
+                organizationOf(response.getOrganizationId(), verified));
+
         return new NotifPayload("CERT_DEPLOYMENT_SUCCESS", response.getOrganizationId(), xref,
                 Map.of("domain", orEmpty(cert.getDomain()),
                        "targetType", nameOf(response.getTargetType()),
@@ -1333,6 +1342,11 @@ public class CertResponseProcessor {
         if ("ENDPOINT_TLS_PROBE".equals(error.getOriginalMessageType())) {
             log.warn("ENDPOINT_TLS_PROBE failed on the agent: requestId={}, code={}",
                     error.getRequestId(), error.getErrorCode());
+            if (DeploymentVerificationService.owns(error.getRequestId())) {
+                deploymentVerificationService.agentFailed(error.getRequestId(),
+                        organizationOf(error.getOrganizationId(), verified), error.getErrorCode());
+                return null;
+            }
             endpointTlsService.agentFailed(organizationOf(error.getOrganizationId(), verified), error.getRequestId(),
                     error.getErrorCode());
             return null;

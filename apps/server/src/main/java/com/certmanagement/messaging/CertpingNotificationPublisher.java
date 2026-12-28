@@ -44,6 +44,7 @@ import java.util.Map;
  *   <li>CERT_RENEWAL_FAILED     → cert-renewal-failed.html</li>
  *   <li>CERT_DEPLOYMENT_SUCCESS → cert-deployment-success.html</li>
  *   <li>CERT_DEPLOYMENT_FAILED  → cert-deployment-failed.html</li>
+ *   <li>CERT_DEPLOYMENT_NOT_SERVED → cert-deployment-not-served.html</li>
  * </ul>
  *
  * <p>Recipient resolution is role-based: the event carries {@code roles: ["ORGANIZATION_ADMIN"]},

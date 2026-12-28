@@ -31,4 +31,10 @@ public class AddDeploymentTargetRequest {
      * first deploy.
      */
     private JsonNode targets;
+
+    /**
+     * The endpoints to check after each deployment to this target. Omitted leaves the setting as it is; an empty
+     * {@code endpoints} list turns the check off.
+     */
+    private DeploymentVerificationConfig verification;
 }

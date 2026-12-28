@@ -24,6 +24,7 @@ import com.certmanagement.repository.RenewalScheduleRepository;
 import com.certmanagement.messaging.CertAgentPublisher;
 import com.certmanagement.security.GatewayRequestContext;
 import com.certmanagement.audit.AuditReasons;
+import com.certmanagement.service.deployment.CertDeploymentConfigService;
 import com.certmanagement.service.OrgTypeResolver;
 import com.certmanagement.service.audit.CertificateAuditRecorder;
 import com.certmanagement.service.cbom.CertificateInventoryChangedEvent;
@@ -92,6 +93,7 @@ class CertPersistenceService {
     private final OrgTypeResolver orgTypeResolver;
     private final ApplicationEventPublisher eventPublisher;
     private final CertificateFeatureLocks certificateFeatureLocks;
+    private final CertDeploymentConfigService certDeploymentConfigService;
     /** Writes each change's audit row in the change's own transaction. */
     private final CertificateAuditRecorder certificateAudit;
 
@@ -136,6 +138,8 @@ class CertPersistenceService {
                     return domainCredConfigRepository.save(existing);
                 })
                 .orElseGet(() -> domainCredConfigRepository.save(credConfig));
+        certDeploymentConfigService.targetsReplaced(credConfig.getUserDomainCertId(), targetsBefore,
+                credConfig.getDeploymentTargets());
         schedule.setDomainCredentialConfigId(savedConfig.getId());
 
         certificateRepository.save(cert);
@@ -219,6 +223,7 @@ class CertPersistenceService {
                 : new ArrayList<>(credConfig.getDeploymentTargets());
         credConfig.setDeploymentTargets(new ArrayList<>(targets));
         domainCredConfigRepository.save(credConfig);
+        certDeploymentConfigService.targetsReplaced(credConfig.getUserDomainCertId(), before, targets);
         certificateAudit.deploymentTargetsReplaced(cert.getOrganizationId(), cert.getDomain(), before, targets);
     }
 

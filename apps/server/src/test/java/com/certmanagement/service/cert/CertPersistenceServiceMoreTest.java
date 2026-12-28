@@ -70,7 +70,7 @@ class CertPersistenceServiceMoreTest {
         CertPersistenceService service = new CertPersistenceService(
                 certificateRepository, eventRepository, renewalScheduleRepository, deploymentRepository,
                 domainCredConfigRepository, certManualIssuanceStateRepository,
-                objectMapper, orgTypeResolver, eventPublisher, org.mockito.Mockito.mock(CertificateFeatureLocks.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.CertificateAuditRecorder.class));
+                objectMapper, orgTypeResolver, eventPublisher, org.mockito.Mockito.mock(CertificateFeatureLocks.class), org.mockito.Mockito.mock(com.certmanagement.service.deployment.CertDeploymentConfigService.class), org.mockito.Mockito.mock(com.certmanagement.service.audit.CertificateAuditRecorder.class));
         if (withPublisher) {
             ReflectionTestUtils.setField(service, "certAgentPublisher", certAgentPublisher);
         }

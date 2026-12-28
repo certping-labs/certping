@@ -114,6 +114,87 @@ Front Door itself. The full list is in
 Kubernetes credential fields and how the agent writes secrets:
 [Kubernetes secrets](#3-kubernetes-secrets).
 
+### Check the endpoint after a deployment
+
+A successful deployment means the target accepted the certificate. The server behind it can still
+serve the old one, for example a pod that reads its certificate only at start. For any target you
+can name the endpoints that must serve the certificate, and CertPing checks them after every
+successful deployment: the first one, one started by hand and each renewal. It is off by default.
+
+Turn on **Check the endpoint after each deployment** when you issue a certificate, in **Manage
+automation** or in **Deploy certificate**. In the API, send `verification` with the target, in any
+of these requests:
+
+- `POST /api/v1/certs/issue`, in an entry of `deploymentTargetConfigs`
+- `POST /api/v1/certs/{certXref}/deploy`
+- `POST /api/v1/certs/domains/{domain}/credential-config/deployment-targets`
+- `PUT /api/v1/certs/domains/{domain}/credential-config/deployment-targets/{credentialXref}`
+
+```json
+{
+  "verification": {
+    "endpoints": [
+      { "host": "www.example.com" },
+      { "host": "10.0.0.5", "port": 8443, "serverName": "app.example.com" }
+    ],
+    "retryMinutes": 10
+  }
+}
+```
+
+| Field | Default | Limits |
+| --- | --- | --- |
+| `endpoints` | none | Up to 10. An empty list turns the check off; leaving `verification` out keeps the setting. Removing the target from the certificate removes the setting |
+| `host` | required | A host name or IP address |
+| `port` | `443` | 1 to 65535. The port must speak TLS from the start; STARTTLS is not supported |
+| `serverName` | the host | The name to ask for (SNI), when it is not the host |
+| `retryMinutes` | `10` | 1 to 1440 |
+
+An agent connects to each endpoint and compares the SHA-256 fingerprint of the certificate it
+serves with the one deployed. It does not check the chain or the name. An endpoint that does not
+serve it yet is checked again after 30 seconds, then with pauses that grow to 5 minutes, until
+`retryMinutes` have passed.
+
+When a name has several A or AAAA records, the agent checks every address at the same time, up to 16,
+and the endpoint is verified only when all of them serve the certificate. An address that does not
+answer counts as not reachable, and the result names it. Addresses the agent may not connect to are
+left out, and so are IPv6 addresses when the agent has no IPv6 network and another address can be
+checked; a verified endpoint says when addresses were left out. An agent whose IPv6 network is set up
+but has no working route reports IPv6 addresses as not reachable. Behind a load balancer one address
+can still stand for several servers, so name each server as an endpoint of its own to check them all.
+
+A server can hold an RSA and an ECDSA certificate for the same name. The agent asks for the one with
+the key type of the deployed certificate, over TLS 1.2 and 1.3. One case cannot be told apart: a server
+that speaks only TLS 1.3 and whose RSA certificate comes from an ECDSA CA can show its ECDSA
+certificate, which is then reported as another certificate.
+
+The deployment stays successful whatever the check finds. Its result is separate, in **Deployments**
+and as `verification.status` in `GET /api/v1/deployments`:
+
+| Status | Shown as | Meaning |
+| --- | --- | --- |
+| `PENDING` | Checking endpoint | Not every endpoint serves the certificate yet |
+| `VERIFIED` | Endpoint verified | Every endpoint served it |
+| `OTHER_CERTIFICATE` | Other certificate served | Time is up and an endpoint still serves another certificate |
+| `UNREACHABLE` | Endpoint not reachable | Time is up and an endpoint could not be reached over TLS |
+| `NOT_CHECKED` | Could not be checked | No agent could do the check, for example because it is too old |
+| `SUPERSEDED` | Replaced by newer deployment | A newer deployment to the same target succeeded first |
+
+A check that is still running ends without a result or a notice when its target, its setting, the
+certificate or the domain is removed, or when deployments are switched off for the organization. The
+deployment then shows no check. An endpoint taken out of the setting is no longer checked; one that
+is added or changed is checked from the next deployment on.
+
+When a check ends as `OTHER_CERTIFICATE`, `UNREACHABLE` or `NOT_CHECKED`, CertPing raises an alert
+and sends one notice for that deployment, by email and to the connected apps.
+
+Any agent of the organization can take the check, so every agent must be able to reach the
+endpoints. Private addresses are allowed; loopback, the agent's own addresses and cloud metadata
+addresses are refused, as for the [endpoint TLS checks](architecture.md#endpoint-tls-checks).
+
+Status: end to end in the lab with an endpoint that serves a Kubernetes secret, both one that
+switches and one that does not.
+
 ## Discovery sources
 
 Discovery is read-only. It is started from **Certificate Discovery** in the sidebar.

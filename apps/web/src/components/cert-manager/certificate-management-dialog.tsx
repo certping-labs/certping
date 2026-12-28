@@ -89,6 +89,11 @@ import {
   sanitizeNamespaceSecretPairs,
   type NamespaceSecretPair,
 } from "@/lib/credential-config-schemas/kubernetes-secrets";
+import { SavedDeploymentVerificationEditor } from "@/components/cert-manager/deployment-verification-editor";
+import {
+  withVerifications,
+  type VerificationDrafts,
+} from "@/lib/cert-manager/deployment-verification";
 import { KubernetesNsMapEditor } from "@/components/cert-manager/kubernetes-ns-map-editor";
 import { getDeploymentCredentialConfig } from "@/lib/backend/deployments";
 import { parseAwsLoadBalancerCredentialConfig } from "@/lib/credential-config-schemas/aws-load-balancer";
@@ -319,6 +324,8 @@ export function CertificateManagementDialog({
   const [deploymentCredentialXrefs, setDeploymentCredentialXrefs] = useState<
     string[]
   >([]);
+  const [verificationDrafts, setVerificationDrafts] =
+    useState<VerificationDrafts>({});
   const [deploymentTargetDrafts, setDeploymentTargetDrafts] = useState<
     Record<string, DeploymentTargetDraft>
   >({});
@@ -379,6 +386,7 @@ export function CertificateManagementDialog({
       setDnsConfigXref("");
       setDeploymentCredentialXrefs([]);
       setDeploymentTargetDrafts({});
+      setVerificationDrafts({});
       setKubernetesTargetDrafts({});
       return;
     }
@@ -943,7 +951,10 @@ export function CertificateManagementDialog({
   const hasChanges =
     hasDnsChange ||
     hasDeploymentTargetChanges ||
-    hasDeploymentTargetConfigEditors;
+    hasDeploymentTargetConfigEditors ||
+    normalizedSelectedDeploymentTargets.some(
+      (credentialXref) => verificationDrafts[credentialXref],
+    );
   const isSaving =
     syncConfigMutation.isPending || convertToAutomatedMutation.isPending;
 
@@ -1220,6 +1231,19 @@ export function CertificateManagementDialog({
       return;
     }
 
+    let targetConfigs: typeof deploymentTargetConfigs;
+    try {
+      targetConfigs = withVerifications(
+        deploymentTargetConfigs,
+        "credentialXref",
+        normalizedSelectedDeploymentTargets,
+        verificationDrafts,
+      );
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+      return;
+    }
+
     if (canEnableAutomation) {
       if (!effectiveDnsConfigXref) {
         toast.error("Select a DNS provider to enable automation.");
@@ -1260,7 +1284,7 @@ export function CertificateManagementDialog({
         currentDeploymentCredentialXrefs:
           certificate.deploymentCredentialXrefs || [],
         deploymentCredentialXrefs: normalizedSelectedDeploymentTargets,
-        deploymentTargetConfigs,
+        deploymentTargetConfigs: targetConfigs,
       });
 
       onOpenChange(false);
@@ -1277,7 +1301,7 @@ export function CertificateManagementDialog({
       currentDeploymentCredentialXrefs:
         certificate.deploymentCredentialXrefs || [],
       deploymentCredentialXrefs: normalizedSelectedDeploymentTargets,
-      deploymentTargetConfigs,
+      deploymentTargetConfigs: targetConfigs,
     });
 
     onOpenChange(false);
@@ -2033,6 +2057,31 @@ export function CertificateManagementDialog({
                 ) : null}
               </div>
             </div>
+
+            {isCertDeploymentEnabled
+              ? normalizedSelectedDeploymentTargets.map((credentialXref) => (
+                  <SavedDeploymentVerificationEditor
+                    key={credentialXref}
+                    targetLabel={
+                      normalizedSelectedDeploymentTargets.length > 1
+                        ? deploymentCredentials.find(
+                            (credential) =>
+                              credential.credentialXref === credentialXref,
+                          )?.description || credentialXref
+                        : undefined
+                    }
+                    certificateXref={certificate.certificateXref}
+                    credentialXref={credentialXref}
+                    draft={verificationDrafts[credentialXref]}
+                    onChange={(draft) =>
+                      setVerificationDrafts((previous) => ({
+                        ...previous,
+                        [credentialXref]: draft,
+                      }))
+                    }
+                  />
+                ))
+              : null}
 
             {canEnableAutomation ? (
               <Alert>

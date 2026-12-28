@@ -825,6 +825,7 @@ describe("CertificateRequestForm", () => {
             expect.objectContaining({
               deploymentCredentialXref: "k8s-1",
               config: { useDefault: true },
+              verification: { endpoints: [] },
             }),
           ]),
         }),

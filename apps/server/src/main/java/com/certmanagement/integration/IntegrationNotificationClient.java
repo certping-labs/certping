@@ -46,6 +46,7 @@ public class IntegrationNotificationClient {
             "CERT_ISSUANCE_FAILED",
             "CERT_RENEWAL_FAILED",
             "CERT_DEPLOYMENT_FAILED",
+            "CERT_DEPLOYMENT_NOT_SERVED",
             "CERT_REVOCATION_FAILED",
             "AGENT_ERROR",
             "IOT_CRITICAL_ALERT"
@@ -291,6 +292,7 @@ public class IntegrationNotificationClient {
             case "CERT_RENEWAL_FAILED"             -> "Certificate Renewal Failed" + suffix;
             case "CERT_DEPLOYMENT_SUCCESS"         -> "Certificate Deployed" + suffix;
             case "CERT_DEPLOYMENT_FAILED"          -> "Certificate Deployment Failed" + suffix;
+            case "CERT_DEPLOYMENT_NOT_SERVED"      -> "New Certificate Not Confirmed on Endpoint" + suffix;
             case "CERT_REVOCATION_SUCCESS"         -> "Certificate Revoked" + suffix;
             case "CERT_REVOCATION_FAILED"          -> "Certificate Revocation Failed" + suffix;
             case "CERT_EXPIRY_ALERT"               -> "Certificate Expiring Soon" + suffix;
@@ -311,6 +313,7 @@ public class IntegrationNotificationClient {
             case "CERT_RENEWAL_FAILED"    -> "Failed to renew certificate for " + d + ". " + errorDetail(details);
             case "CERT_DEPLOYMENT_SUCCESS"-> "Certificate for " + d + " was successfully deployed to the configured target.";
             case "CERT_DEPLOYMENT_FAILED" -> "Failed to deploy certificate for " + d + ". " + errorDetail(details);
+            case "CERT_DEPLOYMENT_NOT_SERVED" -> "Certificate for " + d + " was deployed, but the check that its endpoint serves it did not pass. " + errorDetail(details);
             case "CERT_REVOCATION_SUCCESS"-> "Certificate for " + d + " has been revoked.";
             case "CERT_REVOCATION_FAILED" -> "Failed to revoke certificate for " + d + ". " + errorDetail(details);
             case "CERT_EXPIRY_ALERT"      -> {
@@ -462,7 +465,7 @@ public class IntegrationNotificationClient {
         return switch (action) {
             case "CERT_EXPIRED", "AGENT_ERROR", "IOT_CRITICAL_ALERT"   -> "CRITICAL";
             case "CERT_ISSUANCE_FAILED", "CERT_RENEWAL_FAILED"         -> "ERROR";
-            case "CERT_DEPLOYMENT_FAILED", "CERT_REVOCATION_FAILED"    -> "WARNING";
+            case "CERT_DEPLOYMENT_FAILED", "CERT_DEPLOYMENT_NOT_SERVED", "CERT_REVOCATION_FAILED" -> "WARNING";
             default                                                     -> "ERROR";
         };
     }

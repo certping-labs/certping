@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { BadgeProps } from "@/components/ui/badge";
+import { isVerificationFailed } from "@/lib/cert-manager/deployment-verification";
 import { getProviderPresentation } from "@/lib/credential-providers";
 import type {
   CredentialReference,
@@ -54,7 +55,10 @@ export function getTriggeredByBadgeVariant(
 }
 
 export function getSnapshotHealthLabel(deployment: DeploymentRecord): string {
-  if (deployment.userMessage) {
+  if (
+    deployment.userMessage ||
+    isVerificationFailed(deployment.verification?.status)
+  ) {
     return "Needs attention";
   }
 

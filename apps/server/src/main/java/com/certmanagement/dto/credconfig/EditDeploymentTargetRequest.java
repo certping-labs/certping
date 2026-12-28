@@ -22,4 +22,10 @@ public class EditDeploymentTargetRequest {
 
     /** Legacy kubernetes config — accepted only when the credential's provider is KUBERNETES_SECRETS. */
     private KubernetesDeploymentConfigRequest config;
+
+    /**
+     * The endpoints to check after each deployment to this target; may be sent on its own. Omitted leaves the
+     * setting as it is; an empty {@code endpoints} list turns the check off.
+     */
+    private DeploymentVerificationConfig verification;
 }

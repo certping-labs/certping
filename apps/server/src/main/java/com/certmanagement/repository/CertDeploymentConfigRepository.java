@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.Optional;
 
 public interface CertDeploymentConfigRepository extends JpaRepository<CertDeploymentConfigEntity, Long> {
@@ -29,6 +30,20 @@ public interface CertDeploymentConfigRepository extends JpaRepository<CertDeploy
             @Param("organizationId") Long organizationId,
             @Param("userDomainCertId") Long userDomainCertId,
             @Param("deploymentCredentialXref") String deploymentCredentialXref);
+
+    /** Turns off the endpoint check of these targets of a domain; the rest of their config stays. */
+    @Transactional
+    @Modifying
+    @Query("""
+            UPDATE CertDeploymentConfigEntity c
+               SET c.verificationJson = null,
+                   c.updatedAt = CURRENT_TIMESTAMP
+             WHERE c.userDomainCertId = :udcId
+               AND c.deploymentCredentialXref IN :xrefs
+               AND c.verificationJson IS NOT NULL
+               AND c.isDeleted = false
+            """)
+    int clearVerification(@Param("udcId") Long userDomainCertId, @Param("xrefs") Collection<String> credentialXrefs);
 
     /**
      * Soft-deletes every per-cert deployment config row that pins this credential xref.
