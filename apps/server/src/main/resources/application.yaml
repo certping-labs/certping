@@ -147,8 +147,11 @@ certping:
     poll-check-min: ${CERTPING_TRANSPORT_POLL_CHECK_MIN:250ms}
     poll-check-max: ${CERTPING_TRANSPORT_POLL_CHECK_MAX:2s}
     max-waiting-messages-per-organization: ${CERTPING_TRANSPORT_MAX_WAITING_MESSAGES_PER_ORGANIZATION:10000}
-    # Largest gateway request body, enforced before it is read (AgentGatewayBodyLimitFilter): 413 over it.
+    # Largest gateway request body, enforced before it is read (RequestBodyLimitFilter): 413 over it.
     max-request-body-bytes: ${CERTPING_TRANSPORT_MAX_REQUEST_BODY_BYTES:8388608}
+  # Largest request body everywhere else, also before sign-in (RequestBodyLimitFilter): 413 over it.
+  # Multipart uploads have their own limits (spring.servlet.multipart).
+  max-request-body-bytes: ${CERTPING_MAX_REQUEST_BODY_BYTES:2097152}
   # Per client address limits on sign-in (/api/auth/login, /api/v1/admin/login, /api/auth/login/mfa),
   # forgot-password, reset-password and the SSO code exchange (AuthRateLimitFilter): max-requests per
   # window for each endpoint, then 429 with Retry-After. The address is ClientAddressResolver's (client-ip

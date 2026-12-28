@@ -3,6 +3,9 @@
 
 server:
   port: 8080
+  # Tomcat reads a form itself, so RequestBodyLimitFilter does not see it. Same limit.
+  tomcat:
+    max-http-form-post-size: 512KB
 
 spring:
   application:
@@ -13,6 +16,15 @@ spring:
   threads:
     virtual:
       enabled: ${CERTPING_VIRTUAL_THREADS:true}
+  # The agent takes no PUT, PATCH or DELETE forms, and this filter would read a whole one into memory on any
+  # path. It takes no multipart bodies either.
+  servlet:
+    multipart:
+      enabled: false
+  mvc:
+    formcontent:
+      filter:
+        enabled: false
   # Keep Jackson 2's JSON conventions so messages between services read the same on both
   # sides of the Jackson 3 upgrade.
   jackson:

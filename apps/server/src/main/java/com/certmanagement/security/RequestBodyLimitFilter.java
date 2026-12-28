@@ -1,8 +1,10 @@
 // Copyright Seaionl Inc. and CertPing contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package com.certmanagement.messaging.transport;
+package com.certmanagement.security;
 
+import com.certmanagement.messaging.transport.AgentGatewayHeaders;
+import com.certmanagement.messaging.transport.TransportProperties;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
@@ -11,10 +13,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.BufferedReader;
@@ -24,35 +28,51 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Caps request bodies on the agent gateway ({@code /api/v1/agent-gateway/**}) before anything reads them:
- * ahead of {@link com.certmanagement.interceptor.RequestBodyCachingFilter}, which buffers JSON bodies, and
- * of Jackson. A declared {@code Content-Length} over {@link TransportProperties#getMaxRequestBodyBytes()} is
- * answered 413 at once; a chunked body is counted while it is read and fails the same way at the limit.
+ * Caps every request body before anything reads it, so before sign-in: ahead of
+ * {@link com.certmanagement.interceptor.RequestBodyCachingFilter}, which buffers JSON bodies, of Spring's
+ * {@code FormContentFilter}, which buffers PUT, PATCH and DELETE forms on any path, and of Jackson.
+ * A declared {@code Content-Length} over the limit is answered 413 at once; a chunked body is counted while it
+ * is read and fails the same way at the limit. The agent gateway has its own limit
+ * ({@link TransportProperties#getMaxRequestBodyBytes()}); multipart uploads elsewhere keep
+ * {@code spring.servlet.multipart}'s.
  */
 @Slf4j
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
-public class AgentGatewayBodyLimitFilter extends OncePerRequestFilter {
+public class RequestBodyLimitFilter extends OncePerRequestFilter {
 
-    private final TransportProperties properties;
+    private final TransportProperties gateway;
+    private final long maxBodyBytes;
 
-    public AgentGatewayBodyLimitFilter(TransportProperties properties) {
-        this.properties = properties;
+    public RequestBodyLimitFilter(TransportProperties gateway,
+                                  @Value("${certping.max-request-body-bytes:2097152}") long maxBodyBytes) {
+        if (maxBodyBytes < 1) {
+            throw new IllegalStateException("certping.max-request-body-bytes must be at least 1");
+        }
+        this.gateway = gateway;
+        this.maxBodyBytes = maxBodyBytes;
+    }
+
+    /** As Spring's multipart resolver decides it. */
+    public static boolean isMultipart(HttpServletRequest request) {
+        return StringUtils.startsWithIgnoreCase(request.getContentType(), "multipart/");
+    }
+
+    private static boolean isGateway(String path) {
+        return path.equals(AgentGatewayHeaders.BASE_PATH) || path.startsWith(AgentGatewayHeaders.BASE_PATH + "/");
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getRequestURI();
-        return path == null || !(path.equals(AgentGatewayHeaders.BASE_PATH)
-                || path.startsWith(AgentGatewayHeaders.BASE_PATH + "/"));
+        return isMultipart(request) && !isGateway(RoutedPath.of(request));
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        long limit = properties.getMaxRequestBodyBytes();
+        long limit = isGateway(RoutedPath.of(request)) ? gateway.getMaxRequestBodyBytes() : maxBodyBytes;
         if (request.getContentLengthLong() > limit) {
-            log.warn("Agent gateway request refused: declared body of {} bytes is over the {} byte limit",
+            log.warn("Request refused: declared body of {} bytes is over the {} byte limit",
                     request.getContentLengthLong(), limit);
             tooLarge(response);
             return;
@@ -63,7 +83,7 @@ public class AgentGatewayBodyLimitFilter extends OncePerRequestFilter {
             if (!(e instanceof BodyTooLargeException) && !causedByTooLarge(e)) {
                 throw e;
             }
-            log.warn("Agent gateway request refused: body over the {} byte limit", limit);
+            log.warn("Request refused: body over the {} byte limit", limit);
             if (!response.isCommitted()) {
                 response.resetBuffer();
                 tooLarge(response);
@@ -71,7 +91,7 @@ public class AgentGatewayBodyLimitFilter extends OncePerRequestFilter {
         }
     }
 
-    private static boolean causedByTooLarge(Throwable e) {
+    public static boolean causedByTooLarge(Throwable e) {
         for (Throwable cause = e; cause != null; cause = cause.getCause()) {
             if (cause instanceof BodyTooLargeException) {
                 return true;
@@ -83,13 +103,13 @@ public class AgentGatewayBodyLimitFilter extends OncePerRequestFilter {
     private static void tooLarge(HttpServletResponse response) throws IOException {
         response.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.getWriter().write("{\"status\":413,\"error\":\"Payload Too Large\",\"message\":\"request body is too large\"}");
+        response.getWriter().write("{\"status\":413,\"error\":\"Content Too Large\",\"message\":\"request body is too large\"}");
     }
 
     /** Thrown by the capped stream once more than the limit has been read. */
     static final class BodyTooLargeException extends IOException {
         BodyTooLargeException() {
-            super("request body is over the agent gateway limit");
+            super("request body is over the limit");
         }
     }
 
