@@ -50,4 +50,7 @@ public class CertDeployRequest {
      * Persisted as the targets side of cert_deployment_config.configJson before deploying.
      */
     private JsonNode targets;
+
+    /** For KUBERNETES_SECRETS: lets the agent replace a Secret that CertPing does not manage. Off unless true. */
+    private Boolean allowTakeover;
 }

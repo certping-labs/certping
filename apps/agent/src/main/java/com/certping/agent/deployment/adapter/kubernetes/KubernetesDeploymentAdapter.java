@@ -59,7 +59,8 @@ public class KubernetesDeploymentAdapter implements DeploymentAdapter {
                         config.namespaceSecretNames(),
                         config.allNamespaces(),
                         message.getOrganizationId(),
-                        message.getCertificateXref());
+                        message.getCertificateXref(),
+                        config.allowTakeover());
 
         String targetResourceId = "k8s://" + clusterName + "/tls-secrets/" + summary.namespaceCount();
         return DeploymentResult.of(targetResourceId);
@@ -81,7 +82,8 @@ public class KubernetesDeploymentAdapter implements DeploymentAdapter {
             KubernetesAuthProvider authProvider = KubernetesAuthProvider.fromConfigValue(textValue(root.get("authProvider")));
             NamespaceSelection selection = parseNamespaceSelection(root.get("nsMaps"));
             return new KubernetesDeploymentConfig(clusterName, authProvider,
-                    selection.namespaceSecretNames(), selection.allNamespaces());
+                    selection.namespaceSecretNames(), selection.allNamespaces(),
+                    root.path("allowTakeover").asBoolean(false));
         } catch (PermanentAgentException e) {
             throw e;
         } catch (Exception e) {
@@ -196,6 +198,7 @@ public class KubernetesDeploymentAdapter implements DeploymentAdapter {
             String clusterName,
             KubernetesAuthProvider authProvider,
             Map<String, String> namespaceSecretNames,
-            boolean allNamespaces) {
+            boolean allNamespaces,
+            boolean allowTakeover) {
     }
 }

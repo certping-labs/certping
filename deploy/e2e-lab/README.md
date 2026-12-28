@@ -12,13 +12,14 @@ checks in this order and prints PASS or FAIL for each:
 | 5 | Certificate authorities | `GET /api/v1/certificate-authorities` shows the agent's ACME account (Pebble, custom CA) and no key material |
 | 6 | Agents page | `GET /api/v1/agents` shows the bundled agent online with its version, store and capabilities, and no token or secret |
 | 7 | Discover | A Kubernetes scan finds that secret and marks it managed by CertPing |
-| 8 | Renew | A renewal on request issues a new certificate and replaces the secret |
-| 9 | Email | Notifications arrive in a Mailpit mailbox |
-| 10 | Expiry alert | An expiry alert email for a certificate inside the 14-day window |
-| 11 | Scheduled renewal | The scheduler renews a due certificate on its own and redeploys it |
-| 12 | Admin recovery | `certping-admin reset-password` gives a working reset link, no email needed |
-| 13 | Reset links hidden | Reset links never appear in the notification list or the stored records |
-| 14 | Value summary | The counts of issuances, renewals and deployments match the work done |
+| 8 | Secret ownership | A Secret that another tool manages is refused and left unchanged, then replaced once the target allows takeover |
+| 9 | Renew | A renewal on request issues a new certificate and replaces the secret |
+| 10 | Email | Notifications arrive in a Mailpit mailbox |
+| 11 | Expiry alert | An expiry alert email for a certificate inside the 14-day window |
+| 12 | Scheduled renewal | The scheduler renews a due certificate on its own and redeploys it |
+| 13 | Admin recovery | `certping-admin reset-password` gives a working reset link, no email needed |
+| 14 | Reset links hidden | Reset links never appear in the notification list or the stored records |
+| 15 | Value summary | The counts of issuances, renewals and deployments match the work done |
 
 Needs Docker, Python 3 and OpenSSL. About 4 GB of memory. Ports 8090 (CertPing) and 8025
 (Mailpit) must be free.
@@ -43,6 +44,13 @@ kept where the server cannot read them, plus one that the server refuses a certi
 ([Keep the bundled agent's keys away from the server](../../docs/architecture.md#keep-the-bundled-agents-keys-away-from-the-server)).
 
 Then open http://localhost:8090 (password in `.work/admin-password`) and http://localhost:8025 for the mail.
+
+## Walkthrough
+
+`walkthrough/run.sh` runs a second scenario on a fresh lab: certificates CertPing did not issue are
+discovered and assessed for post-quantum readiness. `walkthrough/run.sh --replace` then replaces the
+weakest one. It adds three TLS servers with different key exchanges. See
+[the walkthrough](../../docs/walkthrough.md).
 
 ## What is in it
 

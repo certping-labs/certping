@@ -240,7 +240,8 @@ public class CertDeploymentConfigService {
             Long organizationId,
             Long userDomainCertId,
             CredentialReferenceEntity deploymentCredential,
-            JsonNode requestedNsSecretMap) {
+            JsonNode requestedNsSecretMap,
+            boolean allowTakeover) {
         if (!PROVIDER_K8S.equals(deploymentCredential.getProvider())) {
             throw new BadRequestException("Kubernetes deployment config can be used only with provider KUBERNETES_SECRETS");
         }
@@ -253,7 +254,8 @@ public class CertDeploymentConfigService {
 
         CredentialScope credentialScope = parseCredentialScope(deploymentCredential.getConfigJson());
         JsonNode nsMapsNode = buildValidatedNsMaps(requestedNsSecretMap, credentialScope.allowedNamespaces);
-        String configJson = buildStoredConfigJson(credentialScope.authMethod, credentialScope.clusterName, nsMapsNode);
+        String configJson = buildStoredConfigJson(credentialScope.authMethod, credentialScope.clusterName, nsMapsNode,
+                allowTakeover);
 
         CertDeploymentConfigEntity entity = repository
                 .findByOrganizationIdAndUserDomainCertIdAndDeploymentCredentialIdAndIsDeletedFalse(
@@ -376,12 +378,16 @@ public class CertDeploymentConfigService {
         return requestedNsSecretMap;
     }
 
-    private String buildStoredConfigJson(String authMethod, String clusterName, JsonNode nsMapsNode) {
+    private String buildStoredConfigJson(String authMethod, String clusterName, JsonNode nsMapsNode,
+            boolean allowTakeover) {
         try {
             Map<String, Object> config = new LinkedHashMap<>();
             config.put("authProvider", authMethod);
             config.put("clusterName", clusterName);
             config.put("nsMaps", objectMapper.treeToValue(nsMapsNode, Object.class));
+            if (allowTakeover) {
+                config.put("allowTakeover", true);
+            }
             return objectMapper.writeValueAsString(config);
         } catch (Exception ex) {
             throw new BadRequestException("Unable to prepare kubernetes deployment configuration", ex);
@@ -397,7 +403,8 @@ public class CertDeploymentConfigService {
         String reconciled = buildStoredConfigJson(
                 credentialScope.authMethod,
                 credentialScope.clusterName,
-                validatedNsMapsNode);
+                validatedNsMapsNode,
+                objectMapper.readTree(entity.getConfigJson()).path("allowTakeover").asBoolean(false));
         if (!reconciled.equals(entity.getConfigJson())) {
             entity.setConfigJson(reconciled);
             repository.save(entity);

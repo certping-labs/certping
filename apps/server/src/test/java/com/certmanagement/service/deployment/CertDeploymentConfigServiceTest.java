@@ -90,7 +90,7 @@ class CertDeploymentConfigServiceTest {
                 ORG_ID,
                 UDC_ID,
                 deploymentCredential,
-                objectMapper.readTree("[{\"dev\":\"example-dev-tls\"}]"));
+                objectMapper.readTree("[{\"dev\":\"example-dev-tls\"}]"), false);
 
         assertThat(stored)
                 .isEqualTo("{\"authProvider\":\"SA_INCLUSTER\",\"clusterName\":\"dev-cluster\",\"nsMaps\":[{\"dev\":\"example-dev-tls\"}]}");
@@ -98,6 +98,27 @@ class CertDeploymentConfigServiceTest {
         ArgumentCaptor<CertDeploymentConfigEntity> captor = ArgumentCaptor.forClass(CertDeploymentConfigEntity.class);
         verify(repository).save(captor.capture());
         assertThat(captor.getValue().getConfigJson()).isEqualTo(stored);
+    }
+
+    @Test
+    void takeoverIsStoredForTheAgentAndSurvivesReconciling() throws Exception {
+        CredentialReferenceEntity deploymentCredential = CredentialReferenceEntity.builder()
+                .id(DEPLOYMENT_CREDENTIAL_ID)
+                .credentialXref("cred-1")
+                .provider("KUBERNETES_SECRETS")
+                .configJson("{\"authMethod\":\"SA_INCLUSTER\",\"clusterName\":\"dev-cluster\",\"namespaces\":[\"dev\"]}")
+                .build();
+        CertDeploymentConfigEntity entity = CertDeploymentConfigEntity.builder().configJson("{}").build();
+        when(namespaceNameValidator.isValid("dev")).thenReturn(true);
+        when(secretNameValidator.isValid("example-dev-tls")).thenReturn(true);
+        when(repository.findByOrganizationIdAndUserDomainCertIdAndDeploymentCredentialIdAndIsDeletedFalse(
+                ORG_ID, UDC_ID, DEPLOYMENT_CREDENTIAL_ID)).thenReturn(Optional.of(entity));
+
+        String stored = service.validateAndUpsertKubernetesConfig(ORG_ID, UDC_ID, deploymentCredential,
+                objectMapper.readTree("[{\"dev\":\"example-dev-tls\"}]"), true);
+
+        assertThat(objectMapper.readTree(stored).path("allowTakeover").asBoolean()).isTrue();
+        assertThat(service.requireReconciledConfigJson(ORG_ID, UDC_ID, deploymentCredential)).isEqualTo(stored);
     }
 
     @Test
