@@ -14,7 +14,7 @@ You need Docker with about 6 GB of free memory, Python 3, `openssl`, and ports 8
 From the repository root:
 
 ```sh
-CERTPING_IMAGE=ghcr.io/certping-labs/certping:0.1.0-beta.1 deploy/e2e-lab/walkthrough/run.sh
+CERTPING_IMAGE=ghcr.io/certping-labs/certping:0.1.0-beta.2 deploy/e2e-lab/walkthrough/run.sh
 ```
 
 To use your own build, run `make images` first and leave `CERTPING_IMAGE` out. The script starts a
