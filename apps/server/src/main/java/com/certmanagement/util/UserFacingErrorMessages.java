@@ -236,6 +236,9 @@ public final class UserFacingErrorMessages {
                         + "serves TLS.";
             case "VERIFY_ADDRESS_NOT_ALLOWED":
                 return "The agent does not connect to this address. Use the address clients use to reach the endpoint.";
+            case "VERIFY_ADDRESSES_SKIPPED":
+                return "Not every address of this name was checked. The agent checks up to 16, and leaves out addresses "
+                        + "it is not allowed to connect to and IPv6 addresses when it has no IPv6 network.";
             case "VERIFY_AGENT_UNSUPPORTED":
                 return "The agent is too old for this check. Update it; the check runs again after the next deployment.";
             case "VERIFY_NOT_RUN":

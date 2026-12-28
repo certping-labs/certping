@@ -25,9 +25,20 @@ class DeploymentVerificationStore {
     record Due(long id, long organizationId) {
     }
 
-    record Row(long id, long deploymentId, long organizationId, String expectedFingerprint, List<Endpoint> endpoints,
-               String status, String errorCode, int attempts, OffsetDateTime lastAttemptAt,
-               OffsetDateTime deadlineAt, OffsetDateTime completedAt) {
+    /** @param configured the endpoints the target's setting names now; empty when the check is no longer wanted */
+    record Row(long id, long deploymentId, long organizationId, String expectedFingerprint, String publicKeyAlgorithm,
+               List<Endpoint> endpoints, List<Endpoint> configured, String status, String errorCode, int attempts,
+               OffsetDateTime lastAttemptAt, OffsetDateTime deadlineAt, OffsetDateTime completedAt) {
+
+        Row found(List<Endpoint> newEndpoints) {
+            return new Row(id, deploymentId, organizationId, expectedFingerprint, publicKeyAlgorithm, newEndpoints,
+                    configured, status, errorCode, attempts, lastAttemptAt, deadlineAt, completedAt);
+        }
+
+        /** The endpoints checked that the setting still names, with what was found. */
+        List<Endpoint> wanted() {
+            return endpoints.stream().filter(e -> configured.stream().anyMatch(e::isSameAs)).toList();
+        }
     }
 
     /** What the alert and the notification say about a finished check. */
@@ -35,14 +46,36 @@ class DeploymentVerificationStore {
                   long userDomainCertId, String targetType, String errorCode) {
     }
 
-    private static final String ROW = """
-            SELECT id, deployment_id, organization_id, expected_fingerprint, endpoints, status, error_code, attempts,
-                   last_attempt_at, deadline_at, completed_at
-              FROM deployment_verification
+    private static final String FROM = """
+              FROM deployment_verification v
+              JOIN deployments d ON d.id = v.deployment_id
+              LEFT JOIN certificates c ON c.certificate_xref = d.certificate_xref
+              LEFT JOIN user_domain_certificate udc ON udc.id = v.user_domain_cert_id
+              LEFT JOIN cert_deployment_config cfg ON cfg.organization_id = v.organization_id
+                   AND cfg.user_domain_cert_id = v.user_domain_cert_id
+                   AND cfg.deployment_credential_xref = v.deployment_credential_xref
+                   AND cfg.is_deleted = false
             """;
 
+    /**
+     * Whether the check is still asked for. Read when a check moves, not written when something is removed, so
+     * that every way to remove a target, a setting, a certificate or a domain ends its checks.
+     */
+    private static final String WANTED = """
+            (cfg.verification IS NOT NULL AND NOT d.is_deleted AND c.deleted_at IS NULL
+             AND udc.id IS NOT NULL AND NOT udc.is_deleted)""";
+
+    private static final String ROW = """
+            SELECT v.id, v.deployment_id, v.organization_id, v.expected_fingerprint, c.public_key_algorithm, v.endpoints,
+                   CASE WHEN """ + WANTED + """
+                        THEN cfg.verification -> 'endpoints' ELSE '[]'::jsonb END AS configured,
+                   v.status, v.error_code, v.attempts, v.last_attempt_at, v.deadline_at, v.completed_at
+            """ + FROM;
+
+    private static final String DUE = "v.status = 'PENDING' AND (v.next_attempt_at <= :now OR NOT " + WANTED + ")";
+
     private static final String UNNOTIFIED =
-            "status IN ('OTHER_CERTIFICATE', 'UNREACHABLE', 'NOT_CHECKED') AND notified_at IS NULL";
+            "v.status IN ('OTHER_CERTIFICATE', 'UNREACHABLE', 'NOT_CHECKED') AND v.notified_at IS NULL";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
@@ -102,37 +135,42 @@ class DeploymentVerificationStore {
                 + "WHERE v.id = :id", new MapSqlParameterSource("id", id), Boolean.class));
     }
 
-    /** Checks due for a probe or a conclusion, and finished ones whose notice is still owed. */
+    /** Checks due for a probe or a conclusion, or no longer wanted, and finished ones whose notice is still owed. */
     List<Due> due(OffsetDateTime now) {
-        return jdbc.query("""
-                SELECT id, organization_id FROM deployment_verification
-                 WHERE status = 'PENDING' AND next_attempt_at <= :now
-                UNION ALL
-                SELECT id, organization_id FROM deployment_verification WHERE """ + " " + UNNOTIFIED,
+        return jdbc.query("SELECT v.id, v.organization_id" + FROM + " WHERE " + DUE
+                        + " UNION ALL SELECT v.id, v.organization_id FROM deployment_verification v WHERE " + UNNOTIFIED,
                 new MapSqlParameterSource("now", now), (rs, i) -> new Due(rs.getLong(1), rs.getLong(2)));
     }
 
-    /** Locks the check if it is still due; empty when another replica has it or it moved on. */
+    /** Locks the check if it is still due or owes a notice; empty when another replica has it or it moved on. */
     Optional<Row> lockDue(long id, OffsetDateTime now) {
-        return jdbc.query(ROW + " WHERE id = :id AND status = 'PENDING' AND next_attempt_at <= :now "
-                        + "FOR UPDATE SKIP LOCKED", new MapSqlParameterSource("id", id).addValue("now", now), row())
+        return jdbc.query(ROW + " WHERE v.id = :id AND ((" + DUE + ") OR (" + UNNOTIFIED + ")) "
+                        + "FOR UPDATE OF v SKIP LOCKED", new MapSqlParameterSource("id", id).addValue("now", now), row())
                 .stream().findFirst();
     }
 
     /** Locks the check that waits for {@code requestId}; empty for a late or repeated answer. */
     Optional<Row> lockAwaiting(long organizationId, String requestId) {
-        return jdbc.query(ROW + " WHERE organization_id = :org AND request_id = :request AND status = 'PENDING' "
-                        + "FOR UPDATE", new MapSqlParameterSource("org", organizationId).addValue("request", requestId),
+        return jdbc.query(ROW + " WHERE v.organization_id = :org AND v.request_id = :request AND v.status = 'PENDING' "
+                        + "FOR UPDATE OF v", new MapSqlParameterSource("org", organizationId).addValue("request", requestId),
                 row()).stream().findFirst();
     }
 
-    void sent(long id, String requestId, OffsetDateTime now, OffsetDateTime answerBy) {
+    /** Forgets a waiting check; one that finished keeps its result, and the notice it owes is given up. */
+    void end(long id, OffsetDateTime now) {
+        MapSqlParameterSource check = new MapSqlParameterSource("id", id).addValue("now", now);
+        jdbc.update("DELETE FROM deployment_verification WHERE id = :id AND status = 'PENDING'", check);
+        jdbc.update("UPDATE deployment_verification v SET notified_at = :now WHERE v.id = :id AND " + UNNOTIFIED, check);
+    }
+
+    void sent(long id, List<Endpoint> endpoints, String requestId, OffsetDateTime now, OffsetDateTime answerBy) {
         jdbc.update("""
                 UPDATE deployment_verification
-                   SET request_id = :request, attempts = attempts + 1, last_attempt_at = :now, next_attempt_at = :until
+                   SET request_id = :request, endpoints = :endpoints::jsonb, attempts = attempts + 1,
+                       last_attempt_at = :now, next_attempt_at = :until
                  WHERE id = :id
-                """, new MapSqlParameterSource("id", id).addValue("request", requestId).addValue("now", now)
-                .addValue("until", answerBy));
+                """, new MapSqlParameterSource("id", id).addValue("endpoints", json(endpoints))
+                .addValue("request", requestId).addValue("now", now).addValue("until", answerBy));
     }
 
     void retry(long id, List<Endpoint> endpoints, String errorCode, OffsetDateTime next) {
@@ -161,8 +199,7 @@ class DeploymentVerificationStore {
                   FROM deployments d
                   LEFT JOIN certificates c ON c.certificate_xref = d.certificate_xref
                   LEFT JOIN user_domain_certificate udc ON udc.id = c.user_domain_cert_id
-                 WHERE v.id = :id AND d.id = v.deployment_id AND v."""
-                        + UNNOTIFIED.replace(" AND ", " AND v.") + """
+                 WHERE v.id = :id AND d.id = v.deployment_id AND """ + " " + UNNOTIFIED + """
                  RETURNING v.organization_id, d.certificate_xref, d.request_id, d.correlation_id, udc.domain,
                            v.user_domain_cert_id, d.target_type, v.error_code
                 """, new MapSqlParameterSource("id", id).addValue("now", now),
@@ -172,19 +209,23 @@ class DeploymentVerificationStore {
 
     List<Row> byDeployment(Collection<Long> deploymentIds) {
         return deploymentIds.isEmpty() ? List.of()
-                : jdbc.query(ROW + " WHERE deployment_id IN (:ids)", new MapSqlParameterSource("ids", deploymentIds), row());
+                : jdbc.query(ROW + " WHERE v.deployment_id IN (:ids)", new MapSqlParameterSource("ids", deploymentIds), row());
     }
 
     private RowMapper<Row> row() {
         return (rs, i) -> new Row(rs.getLong("id"), rs.getLong("deployment_id"), rs.getLong("organization_id"),
-                rs.getString("expected_fingerprint"),
-                objectMapper.readValue(rs.getString("endpoints"), new TypeReference<List<Endpoint>>() { }),
+                rs.getString("expected_fingerprint"), rs.getString("public_key_algorithm"),
+                endpoints(rs.getString("endpoints")), endpoints(rs.getString("configured")),
                 rs.getString("status"), rs.getString("error_code"), rs.getInt("attempts"),
                 time(rs, "last_attempt_at"), time(rs, "deadline_at"), time(rs, "completed_at"));
     }
 
     private static OffsetDateTime time(ResultSet rs, String column) throws SQLException {
         return rs.getObject(column, OffsetDateTime.class);
+    }
+
+    private List<Endpoint> endpoints(String json) {
+        return objectMapper.readValue(json, new TypeReference<List<Endpoint>>() { });
     }
 
     private String json(List<Endpoint> endpoints) {

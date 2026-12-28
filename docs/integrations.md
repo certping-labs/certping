@@ -153,8 +153,19 @@ of these requests:
 An agent connects to each endpoint and compares the SHA-256 fingerprint of the certificate it
 serves with the one deployed. It does not check the chain or the name. An endpoint that does not
 serve it yet is checked again after 30 seconds, then with pauses that grow to 5 minutes, until
-`retryMinutes` have passed. Behind a load balancer one connection reaches one server, so name each
-server as an endpoint of its own to check them all.
+`retryMinutes` have passed.
+
+When a name has several A or AAAA records, the agent checks every address at the same time, up to 16,
+and the endpoint is verified only when all of them serve the certificate. An address that does not
+answer counts as not reachable, and the result names it. Addresses the agent may not connect to are
+left out, and so are IPv6 addresses when the agent has no IPv6 network and another address can be
+checked; the result says when addresses were left out. Behind a load balancer one address can still
+stand for several servers, so name each server as an endpoint of its own to check them all.
+
+A server can hold an RSA and an ECDSA certificate for the same name. The agent asks for the one with
+the key type of the deployed certificate, over TLS 1.2 and 1.3. One case cannot be told apart: a server
+that speaks only TLS 1.3 and whose RSA certificate comes from an ECDSA CA can show its ECDSA
+certificate, which is then reported as another certificate.
 
 The deployment stays successful whatever the check finds. Its result is separate, in **Deployments**
 and as `verification.status` in `GET /api/v1/deployments`:
@@ -167,6 +178,11 @@ and as `verification.status` in `GET /api/v1/deployments`:
 | `UNREACHABLE` | Endpoint not reachable | Time is up and an endpoint could not be reached over TLS |
 | `NOT_CHECKED` | Could not be checked | No agent could do the check, for example because it is too old |
 | `SUPERSEDED` | Replaced by newer deployment | A newer deployment to the same target succeeded first |
+
+A check that is still running ends without a result or a notice when its target, its setting, the
+certificate or the domain is removed, or when deployments are switched off for the organization. The
+deployment then shows no check. An endpoint taken out of the setting is no longer checked; one that
+is added or changed is checked from the next deployment on.
 
 When a check ends as `OTHER_CERTIFICATE`, `UNREACHABLE` or `NOT_CHECKED`, CertPing raises an alert
 and sends one notice for that deployment, by email and to the connected apps.

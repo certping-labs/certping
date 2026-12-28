@@ -44,6 +44,7 @@ import java.util.stream.Collectors;
  * the deployment stays SUCCESS whatever the check finds. An agent looks at the endpoints through the
  * ENDPOINT_TLS_PROBE job, and the job {@link DeploymentVerificationCron} repeats it until every endpoint serves
  * the certificate or the time is up, so a restart loses nothing. Only the answer to the last job sent counts.
+ * A waiting check whose target, setting, certificate or domain is removed is forgotten, and tells nobody.
  */
 @Slf4j
 @Service
@@ -68,13 +69,24 @@ public class DeploymentVerificationService {
     static final Duration FIRST_RETRY = Duration.ofSeconds(30);
     static final Duration MAX_RETRY = Duration.ofMinutes(5);
 
-    /** An endpoint and what its last check found; {@code state} is null before the first one. */
+    /**
+     * An endpoint and what its last check found; {@code state} is null before the first one. {@code address} is the
+     * one it was found at, when the host has more than one.
+     */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Endpoint(String host, int port, String serverName, String state, String errorCode,
-                           String checkedAt, String servedExpiresAt) {
+                           String checkedAt, String servedExpiresAt, String address) {
 
         Endpoint found(String newState, String code, String at, String expiresAt) {
-            return new Endpoint(host, port, serverName, newState, code, at, expiresAt);
+            return new Endpoint(host, port, serverName, newState, code, at, expiresAt, null);
+        }
+
+        Endpoint at(String newAddress) {
+            return new Endpoint(host, port, serverName, state, errorCode, checkedAt, servedExpiresAt, newAddress);
+        }
+
+        boolean isSameAs(Endpoint other) {
+            return host.equals(other.host) && port == other.port && Objects.equals(serverName, other.serverName);
         }
     }
 
@@ -107,27 +119,40 @@ public class DeploymentVerificationService {
         OffsetDateTime now = now();
         Row row = store.lockDue(id, now).orElse(null);
         if (row == null) {
-            store.claimNotice(id, now).ifPresent(this::notifyNotServed);
+            return;
+        }
+        List<Endpoint> endpoints = row.wanted();
+        if (!PENDING.equals(row.status())) {
+            // Not owed when the endpoints that failed were removed since; without a failed one, no agent looked.
+            if (endpoints.isEmpty() || worst(endpoints) == null && worst(row.endpoints()) != null) {
+                store.end(id, now);
+            } else {
+                store.claimNotice(id, now).ifPresent(this::notifyNotServed);
+            }
+            return;
+        }
+        if (endpoints.isEmpty()) {
+            forget(row, now);
             return;
         }
         if (row.expectedFingerprint() == null) {
-            store.finish(id, row.endpoints(), NOT_CHECKED, "VERIFY_FINGERPRINT_UNKNOWN", now);
+            store.finish(id, endpoints, NOT_CHECKED, "VERIFY_FINGERPRINT_UNKNOWN", now);
             return;
         }
-        if (lastAttempt(row)) {
-            conclude(row, row.endpoints(), now, "VERIFY_NOT_RUN");
+        if (lastAttempt(row) || allVerified(endpoints)) {
+            settle(row, endpoints, "VERIFY_NOT_RUN");
             return;
         }
         List<EndpointTlsProbeCommand.Probe> probes = new ArrayList<>();
-        for (int i = 0; i < row.endpoints().size(); i++) {
-            Endpoint endpoint = row.endpoints().get(i);
+        for (int i = 0; i < endpoints.size(); i++) {
+            Endpoint endpoint = endpoints.get(i);
             if (!VERIFIED.equals(endpoint.state())) {
                 probes.add(new EndpointTlsProbeCommand.Probe(String.valueOf(i), endpoint.host(), endpoint.port(),
                         endpoint.serverName()));
             }
         }
         String requestId = REQUEST_PREFIX + UUID.randomUUID().toString().replace("-", "").substring(0, 24);
-        store.sent(id, requestId, now, now.plus(ANSWER_WAIT));
+        store.sent(id, endpoints, requestId, now, now.plus(ANSWER_WAIT));
         // The queue is a table: the job is sent if, and only if, this transaction commits.
         agentPublisher.publishEndpointTlsProbe(EndpointTlsProbeCommand.builder()
                 .organizationId(String.valueOf(row.organizationId()))
@@ -136,8 +161,15 @@ public class DeploymentVerificationService {
                 .correlationId(MdcIds.correlationId())
                 .requestedAt(now.toInstant().toString())
                 .certificateOnly(true)
+                .keyAlgorithm(keyAlgorithm(row.publicKeyAlgorithm()))
                 .probes(probes)
                 .build(), JOB_TTL);
+    }
+
+    /** Ends a check whatever it waits for, without a notice: its organization has deployments switched off. */
+    @Transactional
+    public void end(long id) {
+        store.end(id, now());
     }
 
     /** The agent's answer to a probe job of this service. */
@@ -158,7 +190,7 @@ public class DeploymentVerificationService {
                 endpoints.set(i, judge(endpoints.get(i), result, row.expectedFingerprint()));
             }
         }
-        settle(row, endpoints, "VERIFY_NOT_RUN");
+        answered(row.found(endpoints), "VERIFY_NOT_RUN");
     }
 
     /** The agent could not run the job, for example an agent too old to know it. */
@@ -166,7 +198,7 @@ public class DeploymentVerificationService {
     public void agentFailed(String requestId, Long organizationId, String agentCode) {
         Row row = awaiting(requestId, organizationId);
         if (row != null) {
-            settle(row, row.endpoints(),
+            answered(row,
                     "UNKNOWN_MESSAGE_TYPE".equals(agentCode) ? "VERIFY_AGENT_UNSUPPORTED" : "VERIFY_NOT_RUN");
         }
     }
@@ -193,7 +225,8 @@ public class DeploymentVerificationService {
             endpoint.put("status", e.state() == null ? PENDING : e.state());
             endpoint.put("checkedAt", e.checkedAt());
             endpoint.put("servedExpiresAt", e.servedExpiresAt());
-            endpoint.put("userMessage", e.errorCode() == null ? null : UserFacingErrorMessages.forCode(e.errorCode()));
+            endpoint.put("userMessage", e.errorCode() == null ? null
+                    : (e.address() == null ? "" : "Address " + e.address() + ": ") + UserFacingErrorMessages.forCode(e.errorCode()));
             return endpoint;
         }).toList());
         return view;
@@ -208,9 +241,28 @@ public class DeploymentVerificationService {
         return row;
     }
 
+    /** The probe asked about the row's endpoints by position, so the ones no longer wanted leave only here. */
+    private void answered(Row row, String codeWithoutResult) {
+        List<Endpoint> wanted = row.wanted();
+        if (wanted.isEmpty()) {
+            forget(row, now());
+        } else {
+            settle(row, wanted, codeWithoutResult);
+        }
+    }
+
+    private void forget(Row row, OffsetDateTime now) {
+        store.end(row.id(), now);
+        log.info("Deployment check {} ended: its target, setting, certificate or domain was removed", row.id());
+    }
+
+    private static boolean allVerified(List<Endpoint> endpoints) {
+        return endpoints.stream().allMatch(e -> VERIFIED.equals(e.state()));
+    }
+
     private void settle(Row row, List<Endpoint> endpoints, String codeWithoutResult) {
         OffsetDateTime now = now();
-        if (endpoints.stream().allMatch(e -> VERIFIED.equals(e.state()))) {
+        if (allVerified(endpoints)) {
             store.finish(row.id(), endpoints, VERIFIED, null, now);
             log.info("Deployment check {} verified after {} attempt(s)", row.id(), row.attempts());
         } else if (lastAttempt(row)) {
@@ -252,27 +304,47 @@ public class DeploymentVerificationService {
         return worst == null ? code : worst.errorCode();
     }
 
+    /** The certificate counts as served only when every address the agent looked at serves it. */
     private static Endpoint judge(Endpoint endpoint, EndpointTlsProbeResponse.Result result, String expected) {
         String at = result.getCheckedAt();
-        // An agent from before server names ignores the name and looks at the host's default certificate.
-        if (endpoint.serverName() != null && !endpoint.serverName().equals(result.getServerName())) {
+        List<EndpointTlsProbeResponse.Address> addresses = Objects.requireNonNullElse(result.getAddresses(), List.of());
+        // An agent from before these fields asks for the host's default certificate, or looks at one address only.
+        if (endpoint.serverName() != null && !endpoint.serverName().equals(result.getServerName())
+                || addresses.isEmpty() && "HANDSHAKE_COMPLETED".equals(result.getOutcome())) {
             return endpoint.found(NOT_CHECKED, "VERIFY_AGENT_UNSUPPORTED", at, null);
         }
-        return switch (Objects.requireNonNullElse(result.getOutcome(), "")) {
-            case "HANDSHAKE_COMPLETED" -> {
-                EndpointTlsProbeResponse.Certificate leaf = result.getCertificates() == null
-                        || result.getCertificates().isEmpty() ? null : result.getCertificates().getFirst();
-                String expiresAt = leaf == null ? null : leaf.getNotAfter();
-                yield leaf != null && hex(expected).equals(hex(leaf.getSha256Fingerprint()))
-                        ? endpoint.found(VERIFIED, null, at, expiresAt)
-                        : endpoint.found(OTHER_CERTIFICATE, "VERIFY_OTHER_CERTIFICATE", at, expiresAt);
-            }
+        if (addresses.isEmpty()) {
+            return judge(endpoint, result.getOutcome(), null, null, at, expected);
+        }
+        List<Endpoint> found = addresses.stream()
+                .map(a -> judge(endpoint, a.getOutcome(), a.getSha256Fingerprint(), a.getNotAfter(), at, expected)
+                        .at(addresses.size() > 1 ? a.getAddress() : null)).toList();
+        Endpoint worst = worst(found);
+        if (worst != null) {
+            return worst;
+        }
+        boolean allSeen = result.getAddressesSkipped() == null || result.getAddressesSkipped() == 0;
+        return endpoint.found(VERIFIED, allSeen ? null : "VERIFY_ADDRESSES_SKIPPED", at, found.getFirst().servedExpiresAt());
+    }
+
+    private static Endpoint judge(Endpoint endpoint, String outcome, String served, String expiresAt, String at,
+                                  String expected) {
+        return switch (Objects.requireNonNullElse(outcome, "")) {
+            case "HANDSHAKE_COMPLETED" -> hex(expected).equals(hex(served))
+                    ? endpoint.found(VERIFIED, null, at, expiresAt)
+                    : endpoint.found(OTHER_CERTIFICATE, "VERIFY_OTHER_CERTIFICATE", at, expiresAt);
             case "NO_ADDRESS" -> endpoint.found(UNREACHABLE, "VERIFY_NO_ADDRESS", at, null);
             case "UNREACHABLE" -> endpoint.found(UNREACHABLE, "VERIFY_UNREACHABLE", at, null);
             case "HANDSHAKE_FAILED" -> endpoint.found(UNREACHABLE, "VERIFY_TLS_FAILED", at, null);
             case "NOT_ALLOWED" -> endpoint.found(NOT_CHECKED, "VERIFY_ADDRESS_NOT_ALLOWED", at, null);
             default -> endpoint.found(NOT_CHECKED, "VERIFY_NOT_RUN", at, null);
         };
+    }
+
+    /** The job's name for the key of the deployed certificate; null for one the agent need not tell apart. */
+    private static String keyAlgorithm(String publicKeyAlgorithm) {
+        String name = publicKeyAlgorithm == null ? "" : publicKeyAlgorithm.toUpperCase(Locale.ROOT);
+        return name.startsWith("RSA") ? "RSA" : name.startsWith("EC") ? "ECDSA" : null;
     }
 
     private void notifyNotServed(Notice notice) {
