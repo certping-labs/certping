@@ -5,6 +5,7 @@ package com.certping.agent.tlsprobe;
 
 import com.certping.agent.model.message.EndpointTlsProbeResult;
 import com.certping.agent.model.message.EndpointTlsProbeResult.Acceptance;
+import com.certping.agent.model.message.EndpointTlsProbeResult.AddressResult;
 import com.certping.agent.model.message.EndpointTlsProbeResult.FollowUp;
 import com.certping.agent.model.message.EndpointTlsProbeResult.Outcome;
 import lombok.extern.slf4j.Slf4j;
@@ -25,8 +26,10 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.BindException;
 import java.net.ConnectException;
 import java.net.Inet4Address;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
@@ -50,6 +53,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -84,12 +88,35 @@ public class EndpointTlsProber {
     static final List<String> TLS12_GROUPS = List.of(
             "x25519", "secp256r1", "secp384r1", "secp521r1", "ffdhe2048", "ffdhe3072", "ffdhe4096");
     static final int MAX_ERROR_MESSAGE = 300;
+    /** Addresses of one host a certificate probe looks at. */
+    static final int MAX_ADDRESSES = 16;
     /** A follow-up with less time left than this is not started. */
     private static final long MIN_FOLLOW_UP_NANOS = TimeUnit.MILLISECONDS.toNanos(200);
 
     private static final String[] TLS_12_13 = {"TLSv1.3", "TLSv1.2"};
     private static final String[] TLS_13 = {"TLSv1.3"};
     private static final String[] TLS_12 = {"TLSv1.2"};
+
+    private static final KeyOffer ANY_KEY = new KeyOffer(TLS_12_13, null, null);
+    /**
+     * What to offer, in turn, to be shown a certificate with an RSA or an ECDSA key. JSSE says the same schemes for
+     * the key and for the signatures in the chain, and a server may hold back a certificate whose issuer signed with
+     * another. So ECDSA also names PKCS#1, which TLS 1.3 allows only in a chain and the suites rule out for the key in
+     * TLS 1.2. RSA has no such scheme for an ECDSA issuer, so it is asked for again over TLS 1.2, by suite alone.
+     */
+    private static final Map<String, List<KeyOffer>> KEY_OFFERS = Map.of(
+            "RSA", List.of(
+                    new KeyOffer(TLS_12_13, "TLS_(ECDHE_|DHE_)?RSA_WITH_.*", List.of(
+                            "rsa_pss_rsae_sha256", "rsa_pss_rsae_sha384", "rsa_pss_rsae_sha512",
+                            "rsa_pss_pss_sha256", "rsa_pss_pss_sha384", "rsa_pss_pss_sha512",
+                            "rsa_pkcs1_sha256", "rsa_pkcs1_sha384", "rsa_pkcs1_sha512")),
+                    new KeyOffer(TLS_12, "TLS_(ECDHE_|DHE_)?RSA_WITH_.*", null),
+                    ANY_KEY),
+            "ECDSA", List.of(
+                    new KeyOffer(TLS_12_13, "TLS_ECDHE_ECDSA_WITH_.*", List.of(
+                            "ecdsa_secp256r1_sha256", "ecdsa_secp384r1_sha384", "ecdsa_secp521r1_sha512",
+                            "rsa_pkcs1_sha256", "rsa_pkcs1_sha384", "rsa_pkcs1_sha512")),
+                    ANY_KEY));
 
     private static final Set<InetAddress> METADATA = Set.of(
             InetAddress.ofLiteral("100.100.100.200"), InetAddress.ofLiteral("fd00:ec2::254"));
@@ -116,6 +143,19 @@ public class EndpointTlsProber {
 
     public record Budgets(Duration firstHandshake, Duration followUp, Duration host) {
         public static final Budgets DEFAULT = new Budgets(Duration.ofSeconds(6), Duration.ofSeconds(2), Duration.ofSeconds(12));
+    }
+
+    /** @param tls12Suites the TLS 1.2 suites to offer; it and {@code signatureSchemes} are null for JSSE's own */
+    private record KeyOffer(String[] protocols, String tls12Suites, List<String> signatureSchemes) {
+        void applyTo(SSLParameters parameters) {
+            if (signatureSchemes != null) {
+                parameters.setSignatureSchemes(signatureSchemes.toArray(String[]::new));
+            }
+            if (tls12Suites != null) {
+                parameters.setCipherSuites(Arrays.stream(parameters.getCipherSuites())
+                        .filter(suite -> !suite.contains("_WITH_") || suite.matches(tls12Suites)).toArray(String[]::new));
+            }
+        }
     }
 
     private final Clock clock;
@@ -187,19 +227,23 @@ public class EndpointTlsProber {
 
     /** Never throws: not reaching the server is an outcome. */
     public EndpointTlsProbeResult probe(String endpointXref, String host, int port) {
-        return probe(endpointXref, host, port, null, false);
+        return probe(endpointXref, host, port, null, false, null);
     }
 
     /**
-     * One handshake, to read the certificate served; never throws.
+     * One handshake with every address of the host, at most {@value #MAX_ADDRESSES}, to read the certificate each
+     * serves; never throws. A server that refuses to show a certificate of {@code keyAlgorithm} is asked again for
+     * any, so the one it does serve is reported.
      *
-     * @param sni the name to ask for when it is not the host, or null
+     * @param sni          the name to ask for when it is not the host, or null
+     * @param keyAlgorithm {@code RSA} or {@code ECDSA}, for a server that holds one of each; otherwise any is taken
      */
-    public EndpointTlsProbeResult probeCertificate(String endpointXref, String host, int port, String sni) {
-        return probe(endpointXref, host, port, sni, true);
+    public EndpointTlsProbeResult probeCertificate(String endpointXref, String host, int port, String sni, String keyAlgorithm) {
+        return probe(endpointXref, host, port, sni, true, keyAlgorithm);
     }
 
-    private EndpointTlsProbeResult probe(String endpointXref, String host, int port, String sni, boolean certificateOnly) {
+    private EndpointTlsProbeResult probe(String endpointXref, String host, int port, String sni, boolean certificateOnly,
+                                         String keyAlgorithm) {
         long hostDeadline = System.nanoTime() + budgets.host().toNanos();
         Instant checkedAt = clock.instant().truncatedTo(ChronoUnit.SECONDS);
         EndpointTlsProbeResult.EndpointTlsProbeResultBuilder result = EndpointTlsProbeResult.builder()
@@ -244,6 +288,12 @@ public class EndpointTlsProber {
                     "Every address of the host is the agent's own, link-local, unspecified, multicast or a cloud metadata address");
         }
 
+        if (certificateOnly) {
+            List<AddressLook> looks = lookAtEach(allowed.stream().distinct().limit(MAX_ADDRESSES).toList(), port, name,
+                    keyAlgorithm, hostDeadline);
+            return certificates(result, looks, (int) Arrays.stream(addresses).distinct().count() - looks.size(), name, checkedAt);
+        }
+
         long firstDeadline = Math.min(System.nanoTime() + budgets.firstHandshake().toNanos(), hostDeadline);
         Socket raw = null;
         InetAddress reached = null;
@@ -264,38 +314,16 @@ public class EndpointTlsProber {
             }
         }
         if (raw == null) {
-            String code = connectError instanceof SocketTimeoutException ? "CONNECT_TIMEOUT"
-                    : connectError instanceof ConnectException ? "CONNECTION_REFUSED" : "CONNECT_FAILED";
-            return failed(result, Outcome.UNREACHABLE, code, describe(connectError));
+            return failed(result, Outcome.UNREACHABLE, connectErrorCode(connectError), describe(connectError));
         }
 
-        List<String> firstGroups = new ArrayList<>();
-        if (NamedGroupSupport.offers(HYBRID)) {
-            firstGroups.add(HYBRID);
-        }
-        firstGroups.addAll(CLASSIC_GROUPS);
-        Handshake first = handshake(raw, name, port, firstDeadline, TLS_12_13, firstGroups);
+        Handshake first = handshake(raw, name, port, firstDeadline, TLS_12_13, browserGroups(), ANY_KEY);
         InetSocketAddress at = new InetSocketAddress(reached, port);
         if (!first.completed()) {
-            if (first.timedOut() || !refusedByServer(first.error())) {
-                return failed(result, Outcome.HANDSHAKE_FAILED, first.timedOut() ? "HANDSHAKE_TIMEOUT" : "HANDSHAKE_ERROR",
-                        describe(first.error()));
-            }
-            return certificateOnly ? failed(result, Outcome.HANDSHAKE_FAILED, "TLS_REFUSED", describe(first.error()))
-                    : refused(result, first, at, name, hostDeadline);
+            return first.refused() ? refused(result, first, at, name, hostDeadline)
+                    : failed(result, Outcome.HANDSHAKE_FAILED, first.errorCode(), describe(first.error()));
         }
-
-        String sniName = serverName(name);
-        result.outcome(Outcome.HANDSHAKE_COMPLETED)
-                .tlsVersion(versionName(first.protocol()))
-                .cipherSuite(first.cipherSuite())
-                .certificates(ChainInspector.describe(first.chain()))
-                .chainTruncated(first.chain().size() > ChainInspector.MAX_CHAIN)
-                .chainTrust(ChainInspector.judge(first.chain(), sniName == null ? name : sniName, checkedAt, trustAnchors.get()));
-
-        if (certificateOnly) {
-            return result.build();
-        }
+        completed(result, first, name, checkedAt);
         List<Attempt> followUps = inParallel(List.of(
                 () -> NamedGroupSupport.offers(HYBRID)
                         ? followUp(at, name, hostDeadline, TLS_13, List.of(HYBRID)) : Attempt.NOT_TESTED,
@@ -309,6 +337,100 @@ public class EndpointTlsProber {
         return result.pqKeyExchange(followUps.get(0).followUp().getAcceptance())
                 .otherPqGroups(followUps.get(1).followUp().getAcceptance()).otherPqGroup(followUps.get(1).group())
                 .tls12(followUps.get(2).followUp()).legacyTls(followUps.get(3).followUp()).build();
+    }
+
+    private void completed(EndpointTlsProbeResult.EndpointTlsProbeResultBuilder result, Handshake first, String name, Instant checkedAt) {
+        String sniName = serverName(name);
+        result.outcome(Outcome.HANDSHAKE_COMPLETED)
+                .tlsVersion(versionName(first.protocol()))
+                .cipherSuite(first.cipherSuite())
+                .certificates(ChainInspector.describe(first.chain()))
+                .chainTruncated(first.chain().size() > ChainInspector.MAX_CHAIN)
+                .chainTrust(ChainInspector.judge(first.chain(), sniName == null ? name : sniName, checkedAt, trustAnchors.get()));
+    }
+
+    /** What one address showed; {@code handshake} is null when no connection was made, and {@code error} says why. */
+    private record AddressLook(InetAddress address, Handshake handshake, IOException error) {
+
+        /** An IPv6 address of a name seen by an agent without IPv6: true for every dual-stack name there. */
+        boolean withoutNetwork() {
+            return address instanceof Inet6Address && error != null && (error instanceof BindException
+                    || String.valueOf(error.getMessage()).matches("(?i)network (is )?unreachable.*"));
+        }
+
+        boolean completed() {
+            return handshake != null && handshake.completed();
+        }
+
+        AddressResult result() {
+            if (!completed()) {
+                return handshake == null
+                        ? new AddressResult(address.getHostAddress(), Outcome.UNREACHABLE, connectErrorCode(error), null, null)
+                        : new AddressResult(address.getHostAddress(), Outcome.HANDSHAKE_FAILED, handshake.errorCode(), null, null);
+            }
+            X509Certificate leaf = handshake.chain().getFirst();
+            return new AddressResult(address.getHostAddress(), Outcome.HANDSHAKE_COMPLETED, null,
+                    ChainInspector.fingerprint(leaf), leaf.getNotAfter().toInstant().toString());
+        }
+    }
+
+    private List<AddressLook> lookAtEach(List<InetAddress> addresses, int port, String name, String keyAlgorithm, long hostDeadline) {
+        List<Future<AddressLook>> running = new ArrayList<>();
+        try (ExecutorService tasks = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (InetAddress address : addresses) {
+                running.add(tasks.submit(() -> look(address, port, name, keyAlgorithm, hostDeadline)));
+            }
+        }
+        List<AddressLook> looks = running.stream().map(Future::resultNow).toList();
+        List<AddressLook> withNetwork = looks.stream().filter(look -> !look.withoutNetwork()).toList();
+        return withNetwork.isEmpty() ? looks : withNetwork;
+    }
+
+    private AddressLook look(InetAddress address, int port, String name, String keyAlgorithm, long hostDeadline) {
+        List<KeyOffer> offers = KEY_OFFERS.getOrDefault(String.valueOf(keyAlgorithm), List.of(ANY_KEY));
+        try {
+            Handshake handshake = null;
+            for (int i = 0; i < offers.size() && (handshake == null || !handshake.completed() && handshake.refused()); i++) {
+                handshake = connectAndShake(address, port, name, offers.get(i), hostDeadline);
+            }
+            return new AddressLook(address, handshake, null);
+        } catch (IOException e) {
+            return new AddressLook(address, null, e);
+        }
+    }
+
+    private Handshake connectAndShake(InetAddress address, int port, String name, KeyOffer offer, long hostDeadline) throws IOException {
+        long deadline = Math.min(System.nanoTime() + budgets.firstHandshake().toNanos(), hostDeadline);
+        Socket raw = connector.connect(new InetSocketAddress(address, port), millisLeft(deadline));
+        return handshake(raw, name, port, deadline, offer.protocols(), browserGroups(), offer);
+    }
+
+    /** The result's own fields are those of the first address that answered. */
+    private EndpointTlsProbeResult certificates(EndpointTlsProbeResult.EndpointTlsProbeResultBuilder result,
+                                                List<AddressLook> looks, int skipped, String name, Instant checkedAt) {
+        result.addresses(looks.stream().map(AddressLook::result).toList()).addressesSkipped(skipped);
+        AddressLook shown = looks.stream().filter(AddressLook::completed).findFirst().orElse(looks.getFirst());
+        if (shown.completed()) {
+            completed(result, shown.handshake(), name, checkedAt);
+            return result.build();
+        }
+        AddressResult failure = shown.result();
+        return failed(result, failure.getOutcome(), failure.getErrorCode(),
+                describe(shown.handshake() == null ? shown.error() : shown.handshake().error()));
+    }
+
+    private static String connectErrorCode(IOException error) {
+        return error instanceof SocketTimeoutException ? "CONNECT_TIMEOUT"
+                : error instanceof ConnectException ? "CONNECTION_REFUSED" : "CONNECT_FAILED";
+    }
+
+    private static List<String> browserGroups() {
+        List<String> groups = new ArrayList<>();
+        if (NamedGroupSupport.offers(HYBRID)) {
+            groups.add(HYBRID);
+        }
+        groups.addAll(CLASSIC_GROUPS);
+        return groups;
     }
 
     /**
@@ -380,7 +502,7 @@ public class EndpointTlsProber {
         if (raw == null) {
             return Attempt.NOT_TESTED;
         }
-        Handshake handshake = handshake(raw, name, at.getPort(), deadline, protocols, groups);
+        Handshake handshake = handshake(raw, name, at.getPort(), deadline, protocols, groups, ANY_KEY);
         if (handshake.completed()) {
             return new Attempt(new FollowUp(Acceptance.ACCEPTED, handshake.cipherSuite()), false);
         }
@@ -460,8 +582,11 @@ public class EndpointTlsProber {
      * when the server's certificate arrives. A chain the JVM trusts for the name lets the handshake finish,
      * which proves the server holds the key; any other is refused there, so no connection to an unverified
      * server is ever completed, and its trust is judged afterwards so it is still reported.
+     *
+     * @param offer the kind of server key to ask for
      */
-    private static Handshake handshake(Socket raw, String name, int port, long deadline, String[] protocols, List<String> groups) {
+    private static Handshake handshake(Socket raw, String name, int port, long deadline, String[] protocols, List<String> groups,
+                                       KeyOffer offer) {
         AtomicBoolean expired = new AtomicBoolean();
         ScheduledFuture<?> alarm = closeAt(raw, deadline, expired);
         CaptureThenVerify capture = new CaptureThenVerify();
@@ -475,6 +600,7 @@ public class EndpointTlsProber {
             SSLParameters parameters = ssl.getSSLParameters();
             parameters.setProtocols(protocols);
             parameters.setNamedGroups(groups.toArray(String[]::new));
+            offer.applyTo(parameters);
             parameters.setEndpointIdentificationAlgorithm("HTTPS");
             String serverName = serverName(name);
             parameters.setServerNames(serverName == null ? List.of() : List.<SNIServerName>of(new SNIHostName(serverName)));
@@ -518,6 +644,14 @@ public class EndpointTlsProber {
     private record Handshake(String protocol, String cipherSuite, List<X509Certificate> chain, Exception error, boolean timedOut) {
         boolean completed() {
             return protocol != null;
+        }
+
+        boolean refused() {
+            return !timedOut && refusedByServer(error);
+        }
+
+        String errorCode() {
+            return timedOut ? "HANDSHAKE_TIMEOUT" : refused() ? "TLS_REFUSED" : "HANDSHAKE_ERROR";
         }
     }
 

@@ -43,6 +43,12 @@ public class EndpointTlsProbeResult {
     List<PresentedCertificate> certificates;
     String errorCode;
     String errorMessage;
+    /** Only for {@code certificateOnly}: what each address of the host showed. The fields above are one address's. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    List<AddressResult> addresses;
+    /** With {@code addresses}: how many more the host has, over the cap, refused, or IPv6 without a network for it. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    Integer addressesSkipped;
 
     /** {@code NOT_PROBED}: the job ran out of time before this host's probe finished. */
     public enum Outcome { HANDSHAKE_COMPLETED, NO_ADDRESS, NOT_ALLOWED, UNREACHABLE, HANDSHAKE_FAILED, NOT_PROBED }
@@ -60,6 +66,16 @@ public class EndpointTlsProbeResult {
         Acceptance acceptance;
         /** Set when accepted. */
         String cipherSuite;
+    }
+
+    /** The fingerprint and expiry are the leaf's, and null unless the handshake completed. */
+    @Value
+    public static class AddressResult {
+        String address;
+        Outcome outcome;
+        String errorCode;
+        String sha256Fingerprint;
+        String notAfter;
     }
 
     @Value
