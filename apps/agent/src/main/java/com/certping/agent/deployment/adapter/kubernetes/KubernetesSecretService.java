@@ -42,6 +42,8 @@ public class KubernetesSecretService {
 
     private static final String TLS_SECRET_TYPE = "kubernetes.io/tls";
     private static final String FIELD_MANAGER = "certping-agent";
+    private static final String MANAGED_BY_LABEL = "app.kubernetes.io/managed-by";
+    private static final String CERT_MANAGER_CERTIFICATE_ANNOTATION = "cert-manager.io/certificate-name";
     private static final String DNS_SUBDOMAIN_PATTERN = "[a-z0-9]([-a-z0-9.]*[a-z0-9])?";
     private static final String ALL_NAMESPACES_KEY = "all_namespaces";
     private static final String DRY_RUN_ALL = "All";
@@ -72,7 +74,8 @@ public class KubernetesSecretService {
             Map<String, String> namespaceSecretOverrides,
             boolean allNamespaces,
             String organizationId,
-            String certificateXref) {
+            String certificateXref,
+            boolean allowTakeover) {
         KubeApis.Core api = getOrCreateCoreV1Api(authConfigSupplier.get());
         ApiExecutionResult<Map<String, String>> namespaceResolution = executeWithAuthRefreshRetry(
                 api,
@@ -93,7 +96,7 @@ public class KubernetesSecretService {
             String namespace = entry.getKey();
             String stableSecretName = entry.getValue();
             String stagedSecretName = stagedNamespaceSecrets.get(namespace);
-            rolloutTargets.add(new RolloutTarget(namespace, stableSecretName, stagedSecretName, domain));
+            rolloutTargets.add(new RolloutTarget(namespace, stableSecretName, stagedSecretName, domain, allowTakeover));
         }
 
         // Preflight every staged and live write before mutating the cluster so RBAC/admission failures stop the
@@ -150,7 +153,8 @@ public class KubernetesSecretService {
             String namespace,
             Map<String, String> secretDomainMap,
             String organizationId,
-            String certificateXref) {
+            String certificateXref,
+            boolean allowTakeover) {
         String cleanedNamespace = cleanRequiredValue(namespace, "namespace");
         validateNamespaceName(cleanedNamespace);
 
@@ -178,7 +182,7 @@ public class KubernetesSecretService {
             String secretName = entry.getKey();
             String domain = entry.getValue();
             String stagedSecretName = buildStagedSecretName(secretName, rolloutId);
-            rolloutTargets.add(new RolloutTarget(cleanedNamespace, secretName, stagedSecretName, domain));
+            rolloutTargets.add(new RolloutTarget(cleanedNamespace, secretName, stagedSecretName, domain, allowTakeover));
         }
 
         // Preflight every staged and live write before mutating the cluster so RBAC/admission failures stop the
@@ -361,7 +365,7 @@ public class KubernetesSecretService {
                         clusterName,
                         Map.of(
                             "certping.net/staged-rollout-id", extractRolloutId(stagedSecretName),
-                            "certping.net/stable-secret-name", stableSecretName)));
+                            "certping.net/stable-secret-name", stableSecretName)), false);
                 return true;
                 });
             currentApi = stagedPreflight.api();
@@ -384,7 +388,7 @@ public class KubernetesSecretService {
                         organizationId,
                         certificateXref,
                         domain,
-                        clusterName));
+                        clusterName), target.allowTakeover());
                 return true;
                 });
             currentApi = stablePreflight.api();
@@ -429,7 +433,7 @@ public class KubernetesSecretService {
                         clusterName,
                         Map.of(
                             "certping.net/staged-rollout-id", extractRolloutId(stagedSecretName),
-                            "certping.net/stable-secret-name", stableSecretName)));
+                            "certping.net/stable-secret-name", stableSecretName)), false);
                 return true;
                 });
             currentApi = stageWrite.api();
@@ -472,7 +476,7 @@ public class KubernetesSecretService {
                             organizationId,
                             certificateXref,
                             domain,
-                            clusterName)));
+                            clusterName), target.allowTakeover()));
             currentApi = liveWrite.api();
             deployedSecretRefs.add(namespace + "/" + stableSecretName);
 
@@ -521,7 +525,8 @@ public class KubernetesSecretService {
     private V1Secret upsertTlsSecret(KubeApis.Core api,
             String namespace,
             String secretName,
-            V1Secret desiredSecret) throws ApiException {
+            V1Secret desiredSecret,
+            boolean allowTakeover) throws ApiException {
         V1Secret existing;
         try {
             existing = api.readSecret(secretName, namespace);
@@ -543,6 +548,8 @@ public class KubernetesSecretService {
             throw e;
         }
 
+        // Checked again after the preflight: another tool may have created the Secret in between.
+        requireReplaceable(existing, namespace, secretName, allowTakeover);
         V1Secret replacement = desiredSecret;
         if (existing != null && existing.getMetadata() != null) {
             replacement.getMetadata().setResourceVersion(existing.getMetadata().getResourceVersion());
@@ -554,6 +561,46 @@ public class KubernetesSecretService {
         return response;
     }
 
+    /**
+     * Refuses a Secret that CertPing did not write or that another controller also manages, unless the target
+     * allows takeover. Replacing it drops its labels, annotations and owner references, so a Secret taken over
+     * once counts as CertPing's from then on. A Secret of another type is refused even then: Kubernetes never
+     * changes a Secret's type, and deleting it could lose data that is not a certificate.
+     */
+    private void requireReplaceable(V1Secret existing, String namespace, String secretName, boolean allowTakeover) {
+        if (existing == null) {
+            return;
+        }
+        if (!allowTakeover) {
+            requireOwned(existing, namespace, secretName);
+        }
+        if (existing.getType() != null && !TLS_SECRET_TYPE.equals(existing.getType())) {
+            throw new PermanentAgentException("DEPLOY_K8S_SECRET_TYPE_MISMATCH",
+                    "Secret " + namespace + "/" + secretName + " has type " + existing.getType() + ", not "
+                            + TLS_SECRET_TYPE + ", and Kubernetes cannot change it. Use another secret name");
+        }
+    }
+
+    private void requireOwned(V1Secret existing, String namespace, String secretName) {
+        V1ObjectMeta metadata = existing.getMetadata() == null ? new V1ObjectMeta() : existing.getMetadata();
+        Map<String, String> labels = metadata.getLabels() == null ? Map.of() : metadata.getLabels();
+        Map<String, String> annotations = metadata.getAnnotations() == null ? Map.of() : metadata.getAnnotations();
+        String owner;
+        if (metadata.getOwnerReferences() != null && !metadata.getOwnerReferences().isEmpty()) {
+            owner = metadata.getOwnerReferences().getFirst().getKind() + " "
+                    + metadata.getOwnerReferences().getFirst().getName();
+        } else if (annotations.containsKey(CERT_MANAGER_CERTIFICATE_ANNOTATION)) {
+            owner = "cert-manager Certificate " + annotations.get(CERT_MANAGER_CERTIFICATE_ANNOTATION);
+        } else if (FIELD_MANAGER.equals(labels.get(MANAGED_BY_LABEL))) {
+            return;
+        } else {
+            owner = labels.containsKey(MANAGED_BY_LABEL) ? labels.get(MANAGED_BY_LABEL) : "no known owner";
+        }
+        throw new PermanentAgentException("DEPLOY_K8S_SECRET_NOT_OWNED",
+                "Secret " + namespace + "/" + secretName + " already exists and is not managed by CertPing (" + owner
+                        + "). Use another secret name, or allow takeover on this target to replace it");
+    }
+
     private V1Secret createTlsSecret(KubeApis.Core api, String namespace, V1Secret secret) throws ApiException {
         V1Secret response = api.createSecret(namespace, secret, null, FIELD_MANAGER);
         log.info("Created Kubernetes TLS secret namespace={} secretName={}", namespace, secret.getMetadata().getName());
@@ -563,9 +610,11 @@ public class KubernetesSecretService {
     private void verifySecretWriteAccess(KubeApis.Core api,
             String namespace,
             String secretName,
-            V1Secret desiredSecret) throws ApiException {
+            V1Secret desiredSecret,
+            boolean allowTakeover) throws ApiException {
         try {
             V1Secret existing = api.readSecret(secretName, namespace);
+            requireReplaceable(existing, namespace, secretName, allowTakeover);
             V1Secret dryRunReplacement = desiredSecret;
             if (existing != null && existing.getMetadata() != null) {
                 dryRunReplacement.getMetadata().setResourceVersion(existing.getMetadata().getResourceVersion());
@@ -705,7 +754,7 @@ public class KubernetesSecretService {
             String clusterName,
             Map<String, String> extraAnnotations) {
         Map<String, String> labels = new LinkedHashMap<>();
-        labels.put("app.kubernetes.io/managed-by", FIELD_MANAGER);
+        labels.put(MANAGED_BY_LABEL, FIELD_MANAGER);
 
         Map<String, String> annotations = new LinkedHashMap<>();
         if (organizationId != null && !organizationId.isBlank()) {
@@ -894,7 +943,8 @@ public class KubernetesSecretService {
     private record ApiExecutionResult<T>(KubeApis.Core api, T value) {
     }
 
-    private record RolloutTarget(String namespace, String stableSecretName, String stagedSecretName, String domain) {
+    private record RolloutTarget(String namespace, String stableSecretName, String stagedSecretName, String domain,
+            boolean allowTakeover) {
     }
 
     @FunctionalInterface

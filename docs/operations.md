@@ -117,11 +117,15 @@ docker exec certping tar czf - -C /var/lib/certping config.env secrets > certpin
 
 This restores a dump into the same installation, with the same `config.env`. Stop the three
 application programs, replace the `public` schema, restore without `--clean`, and start them
-again. `pg_restore --clean` does not work here: it fails on the primary keys that the
+again. The commands read the whole dump before they change anything and stop at the first failure.
+`pg_restore --clean` does not work here: it fails on the primary keys that the
 `audit_events` partitions inherit. The database and its `public` schema belong to the `certping`
 role, which the entrypoint creates.
 
 ```sh
+(
+set -e
+docker exec -i certping pg_restore -f /dev/null < certping.dump
 docker exec certping supervisorctl stop server agent notifier
 docker exec -i certping gosu postgres psql -v ON_ERROR_STOP=1 -d certping <<'SQL'
 DROP SCHEMA public CASCADE;
@@ -130,6 +134,7 @@ GRANT USAGE ON SCHEMA public TO PUBLIC;
 SQL
 docker exec -i certping gosu postgres pg_restore -d certping < certping.dump
 docker exec certping supervisorctl start server notifier agent
+)
 ```
 
 `DROP SCHEMA` prints a long `drop cascades to ...` list; that is expected. `pg_restore` should
@@ -138,8 +143,9 @@ exit with status 0. The server is ready again about a minute later.
 If you also lost `secrets/`, restore it before starting the programs:
 
 ```sh
-docker exec -i certping tar xzf - -C /var/lib/certping secrets < certping-secrets.tgz
-docker exec certping chown -R certping:certping /var/lib/certping/secrets
+tar tzf certping-secrets.tgz secrets > /dev/null &&
+  docker exec -i certping tar xzf - -C /var/lib/certping secrets < certping-secrets.tgz &&
+  docker exec certping chown -R certping:certping /var/lib/certping/secrets
 ```
 
 ### Back up and restore the Compose kit
@@ -155,9 +161,15 @@ cp .env env.backup
 ```
 
 Restore, with the `.env` of the same installation in place. As on the all-in-one, replace the
-`public` schema and restore without `--clean`:
+`public` schema and restore without `--clean`. Run this in the root of the repository; it reads both
+archives before it changes anything and stops at the first failure:
 
 ```sh
+(
+set -e
+cd deploy/compose
+docker compose exec -T postgres pg_restore -f /dev/null < certping.dump
+tar tzf agent-secrets.tgz > /dev/null
 docker compose stop server notifier agent
 docker compose exec -T postgres psql -U certping -d certping -v ON_ERROR_STOP=1 <<'SQL'
 DROP SCHEMA public CASCADE;
@@ -167,6 +179,7 @@ SQL
 docker compose exec -T postgres pg_restore -U certping -d certping < certping.dump
 docker run --rm -i -v certping_agent-secrets:/data busybox tar xzf - -C /data < agent-secrets.tgz
 docker compose start server notifier agent
+)
 ```
 
 The volume names start with `certping_` because the Compose project is named `certping`. For a
@@ -185,7 +198,8 @@ kubectl -n certping get secret certping -o yaml > certping-secret.yaml
 ```
 
 That file holds every generated secret; store it encrypted. A dump made with `pg_dump` restores
-the same way as for Compose: replace the `public` schema, then `pg_restore` without `--clean`.
+the same way as for Compose: check it with `pg_restore -f /dev/null certping.dump`, replace the
+`public` schema, then `pg_restore` without `--clean`.
 
 ## Check that the server is healthy
 
@@ -294,7 +308,7 @@ certificates.
 
 | Limit | Default | Setting | Answer |
 | --- | --- | --- | --- |
-| Sign-in, MFA, forgot and reset password, SSO code exchange | 20 requests per endpoint per client address per 5 minutes | `CERTPING_RATE_LIMIT_AUTH_*` | `429`, code `RATE_LIMITED`, `Retry-After` |
+| Sign-in, MFA, forgot and reset password, SSO code exchange, first-run setup | 20 requests per endpoint per client address per 5 minutes | `CERTPING_RATE_LIMIT_AUTH_*` | `429`, code `RATE_LIMITED`, `Retry-After` |
 | Failed sign-ins per account | 5, then locked 15 minutes | `APP_AUTH_LOCKOUT_MAX_FAILED_ATTEMPTS`, `APP_AUTH_LOCKOUT_DURATION` | Sign-in refused, audit reason `ACCOUNT_LOCKED` |
 | Open long polls per agent token, per server | 8 | `CERTPING_TRANSPORT_MAX_CONCURRENT_POLLS_PER_TOKEN` | `429` |
 | Polls per agent token per minute | 1200 | `CERTPING_TRANSPORT_MAX_REQUESTS_PER_TOKEN_PER_MINUTE` | `429` with `Retry-After` |

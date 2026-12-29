@@ -6,9 +6,10 @@ package com.certmanagement.service.deployment.verification;
 import com.certmanagement.messaging.CertAgentPublisher;
 import com.certmanagement.messaging.NotificationPublisher;
 import com.certmanagement.messaging.model.EndpointTlsProbeCommand;
+import com.certmanagement.constants.FeatureFlags;
 import com.certmanagement.service.AlertService;
+import com.certmanagement.service.FeatureFlagService;
 import com.certmanagement.service.OrgTypeResolver;
-import com.certmanagement.service.scheduler.SchedulerExecutionPolicy;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,6 +40,8 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -51,6 +54,7 @@ import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -125,7 +129,7 @@ class DeploymentVerificationPostgresTest {
     @MockitoBean private OrgTypeResolver orgTypeResolver;
     @MockitoBean private AlertService alertService;
     @MockitoBean private NotificationPublisher notificationPublisher;
-    @MockitoBean private SchedulerExecutionPolicy executionPolicy;
+    @MockitoBean private FeatureFlagService featureFlags;
 
     @Autowired private DeploymentVerificationService service;
     @Autowired private DeploymentVerificationCron cron;
@@ -140,7 +144,7 @@ class DeploymentVerificationPostgresTest {
     @BeforeEach
     void setUp() {
         jdbc.update("DELETE FROM deployment_verification");
-        when(executionPolicy.canProcessForOrg(anyString(), anyLong())).thenReturn(true);
+        when(featureFlags.isEnabled(eq(FeatureFlags.CERTIFICATE_DEPLOYMENT), anyLong())).thenReturn(true);
         when(orgTypeResolver.resolve(anyLong())).thenReturn("B2B");
         org = jdbc.queryForObject("INSERT INTO organizations (name, domain, slug, org_type, is_deleted) VALUES "
                 + "('Org ' || md5(random()::text), md5(random()::text) || '.test', 'org-' || md5(random()::text), 'B2B', false) "
@@ -153,7 +157,7 @@ class DeploymentVerificationPostgresTest {
 
     @Test
     void aTargetWithoutTheSettingIsNotChecked() {
-        jdbc.update("UPDATE cert_deployment_config SET verification = NULL WHERE organization_id = ?", org);
+        turnOff();
 
         service.start(deployed(NEW), org);
         run();
@@ -369,7 +373,7 @@ class DeploymentVerificationPostgresTest {
     void turningTheSettingOffStillEndsTheOlderCheck() {
         String first = deployed(NEW);
         service.start(first, org);
-        jdbc.update("UPDATE cert_deployment_config SET verification = NULL WHERE organization_id = ?", org);
+        turnOff();
 
         service.start(deployed(NEW), org);
 
@@ -392,15 +396,257 @@ class DeploymentVerificationPostgresTest {
     }
 
     @Test
-    void anOrganizationWithDeploymentOffWaits() {
-        when(executionPolicy.canProcessForOrg(anyString(), eq(org))).thenReturn(false);
-        String deployment = deployed(NEW);
-        service.start(deployment, org);
+    void switchingDeploymentOffEndsTheCheckAndADroppedNotice() {
+        String waiting = deployed(NEW);
+        service.start(waiting, org);
+        switchDeployment(false);
 
         run();
 
-        assertThat(status(deployment)).isEqualTo("PENDING");
+        assertThat(checks()).isZero();
         verify(agentPublisher, never()).publishEndpointTlsProbe(any(), any());
+
+        switchDeployment(true);
+        String finished = finishedWithoutNotice();
+        switchDeployment(false);
+        run();
+        switchDeployment(true);
+        run();
+        assertThat(status(finished)).isEqualTo("OTHER_CERTIFICATE");
+        verify(notificationPublisher, never()).publish(any(), any(), any(), any());
+        verify(alertService, never()).saveAlert(any());
+    }
+
+    @Test
+    void aFlagThatCannotBeReadEndsNothing() {
+        String deployment = deployed(NEW);
+        service.start(deployment, org);
+        when(featureFlags.isEnabled(FeatureFlags.CERTIFICATE_DEPLOYMENT, org)).thenThrow(new IllegalStateException("db down"));
+        run();
+        assertThat(status(deployment)).isEqualTo("PENDING");
+
+        reset(featureFlags);
+        switchDeployment(true);
+        run();
+        answer(lastProbe(), served("0", NEW_AS_PROBED));
+        assertThat(status(deployment)).isEqualTo("VERIFIED");
+    }
+
+    @Test
+    void aSettingThatIsTurnedOffEndsTheCheckBeforeItsNextAttempt() {
+        service.start(deployed(NEW), org);
+        run();
+        answer(lastProbe(), served("0", OLD_AS_PROBED));
+
+        turnOff();
+        run();
+
+        assertThat(checks()).isZero();
+        assertThat(cron.nothingToDo()).isTrue();
+        verify(agentPublisher, times(1)).publishEndpointTlsProbe(any(), any());
+    }
+
+    @Test
+    void anAnswerForARemovedTargetNeitherReopensTheCheckNorAlerts() {
+        service.start(deployed(NEW), org);
+        run();
+        answer(lastProbe(), served("0", OLD_AS_PROBED));
+        clock.advance(Duration.ofMinutes(3));
+        run();
+        EndpointTlsProbeCommand last = lastProbe();
+        turnOff();
+
+        answer(last, served("0", OLD_AS_PROBED));
+        assertThat(checks()).isZero();
+        answer(last, served("0", OLD_AS_PROBED));
+        service.agentFailed(last.getRequestId(), org, "UNKNOWN_MESSAGE_TYPE");
+        run();
+
+        assertThat(checks()).isZero();
+        verify(notificationPublisher, never()).publish(any(), any(), any(), any());
+        verify(alertService, never()).saveAlert(any());
+    }
+
+    @Test
+    void anAnswerAfterTheJobEndedTheCheckChangesNothing() {
+        service.start(deployed(NEW), org);
+        run();
+        turnOff();
+        run();
+        assertThat(checks()).isZero();
+
+        answer(lastProbe(), served("0", OLD_AS_PROBED));
+        run();
+
+        assertThat(checks()).isZero();
+        verify(notificationPublisher, never()).publish(any(), any(), any(), any());
+    }
+
+    @Test
+    void aFailedCheckWhoseTargetIsRemovedBeforeTheNoticeSendsNone() {
+        String deployment = finishedWithoutNotice();
+        turnOff();
+
+        run();
+
+        assertThat(status(deployment)).isEqualTo("OTHER_CERTIFICATE");
+        assertThat(cron.nothingToDo()).isTrue();
+        verify(notificationPublisher, never()).publish(any(), any(), any(), any());
+        verify(alertService, never()).saveAlert(any());
+    }
+
+    @Test
+    void anEndpointRemovedFromTheSettingNoLongerCounts() {
+        configure(endpoints("a.example.com", "b.example.com", "c.example.com"));
+        String deployment = deployed(NEW);
+        service.start(deployment, org);
+        run();
+        EndpointTlsProbeCommand inFlight = lastProbe();
+        setEndpoints(endpoints("b.example.com", "c.example.com"));
+        answer(inFlight, served("0", OLD_AS_PROBED) + "," + served("1", NEW_AS_PROBED) + "," + served("2", OLD_AS_PROBED));
+        assertThat(status(deployment)).isEqualTo("PENDING");
+
+        clock.advance(DeploymentVerificationService.FIRST_RETRY);
+        run();
+        assertThat(lastProbe().getProbes()).extracting(EndpointTlsProbeCommand.Probe::host).containsExactly("c.example.com");
+        answer(lastProbe(), served("1", NEW_AS_PROBED));
+
+        assertThat(status(deployment)).isEqualTo("VERIFIED");
+    }
+
+    @Test
+    void removingTheOnlyEndpointNotYetVerifiedVerifiesTheRest() {
+        configure(endpoints("a.example.com", "b.example.com"));
+        String deployment = deployed(NEW);
+        service.start(deployment, org);
+        run();
+        answer(lastProbe(), served("0", OLD_AS_PROBED) + "," + served("1", NEW_AS_PROBED));
+        setEndpoints(endpoints("b.example.com", "new.example.com"));
+        clock.advance(DeploymentVerificationService.FIRST_RETRY);
+        run();
+
+        assertThat(status(deployment)).isEqualTo("VERIFIED");
+        verify(agentPublisher, times(1)).publishEndpointTlsProbe(any(), any());
+    }
+
+    @Test
+    void aNoticeAboutARemovedEndpointIsNotSent() {
+        configure(endpoints("a.example.com", "b.example.com"));
+        String deployment = deployed(NEW);
+        service.start(deployment, org);
+        clock.advance(Duration.ofMinutes(3));
+        run();
+        answer(lastProbe(), served("0", OLD_AS_PROBED) + "," + served("1", NEW_AS_PROBED));
+        assertThat(status(deployment)).isEqualTo("OTHER_CERTIFICATE");
+        setEndpoints(endpoints("b.example.com"));
+
+        run();
+
+        verify(notificationPublisher, never()).publish(any(), any(), any(), any());
+        assertThat(cron.nothingToDo()).isTrue();
+    }
+
+    @Test
+    void theNoticeIsAboutTheEndpointThatIsStillWanted() {
+        configure(endpoints("a.example.com", "b.example.com"));
+        String deployment = deployed(NEW);
+        service.start(deployment, org);
+        clock.advance(Duration.ofMinutes(3));
+        run();
+        answer(lastProbe(), served("0", OLD_AS_PROBED) + ",{\"endpointXref\":\"1\",\"outcome\":\"UNREACHABLE\"}");
+        assertThat(status(deployment)).isEqualTo("OTHER_CERTIFICATE");
+        setEndpoints(endpoints("b.example.com"));
+
+        run();
+
+        ArgumentCaptor<Map<String, Object>> details = ArgumentCaptor.captor();
+        verify(notificationPublisher).publish(any(), any(), any(), details.capture());
+        assertThat(details.getValue().get("errorMessage").toString()).contains("could not connect");
+    }
+
+    /** The agent sends no server name for a probe it had no time for. */
+    @Test
+    void aProbeThatDidNotRunIsNotTakenForAnOldAgent() {
+        configure("{\"endpoints\":[{\"host\":\"a.example.com\",\"port\":443,\"serverName\":\"b.example.com\"}],"
+                + "\"retryMinutes\":2}");
+        String deployment = deployed(NEW);
+        service.start(deployment, org);
+        clock.advance(Duration.ofMinutes(3));
+        run();
+        answer(lastProbe(), "{\"endpointXref\":\"0\",\"outcome\":\"NOT_PROBED\"}");
+
+        assertThat(status(deployment)).isEqualTo("NOT_CHECKED");
+        assertThat(service.views(List.of(id(deployment))).get(id(deployment)).toString()).doesNotContain("too old");
+    }
+
+    @Test
+    void everyAddressMustServeTheCertificate() {
+        String deployment = deployed(NEW);
+        service.start(deployment, org);
+        run();
+        answer(lastProbe(), served("0", null, 0, address("192.0.2.1", NEW_AS_PROBED), address("192.0.2.2", OLD_AS_PROBED)));
+        assertThat(status(deployment)).isEqualTo("PENDING");
+        assertThat(service.views(List.of(id(deployment))).get(id(deployment)).toString())
+                .contains("userMessage=Address 192.0.2.2: The endpoint still serves a different certificate.");
+
+        clock.advance(Duration.ofMinutes(1));
+        run();
+        answer(lastProbe(), served("0", null, 0, address("192.0.2.1", NEW_AS_PROBED),
+                "{\"address\":\"192.0.2.2\",\"outcome\":\"UNREACHABLE\",\"errorCode\":\"CONNECT_TIMEOUT\"}"));
+        assertThat(status(deployment)).isEqualTo("PENDING");
+
+        clock.advance(Duration.ofMinutes(3));
+        run();
+        answer(lastProbe(), served("0", null, 0, address("192.0.2.1", NEW_AS_PROBED), address("192.0.2.2", NEW_AS_PROBED)));
+        assertThat(status(deployment)).isEqualTo("VERIFIED");
+    }
+
+    @Test
+    void anAddressThatStaysUnreachableAmongGoodOnesIsReported() {
+        String deployment = deployed(NEW);
+        service.start(deployment, org);
+        clock.advance(Duration.ofMinutes(3));
+        run();
+        answer(lastProbe(), served("0", null, 0, address("192.0.2.1", NEW_AS_PROBED),
+                "{\"address\":\"192.0.2.2\",\"outcome\":\"UNREACHABLE\"}"));
+
+        assertThat(status(deployment)).isEqualTo("UNREACHABLE");
+        assertThat(service.views(List.of(id(deployment))).get(id(deployment)).toString())
+                .contains("Address 192.0.2.2: The agent could not connect");
+    }
+
+    @Test
+    void aVerifiedEndpointSaysWhenAddressesWereLeftOut() {
+        String deployment = deployed(NEW);
+        service.start(deployment, org);
+        run();
+        answer(lastProbe(), served("0", null, 2, address("192.0.2.1", NEW_AS_PROBED)));
+
+        assertThat(status(deployment)).isEqualTo("VERIFIED");
+        assertThat(service.views(List.of(id(deployment))).get(id(deployment)).toString())
+                .contains("Not every address of this name was checked");
+    }
+
+    @Test
+    void anAgentThatLooksAtOneAddressOnlyIsTooOldToVerify() {
+        String deployment = deployed(NEW);
+        service.start(deployment, org);
+        clock.advance(Duration.ofMinutes(3));
+        run();
+        answer(lastProbe(), "{\"endpointXref\":\"0\",\"outcome\":\"HANDSHAKE_COMPLETED\",\"certificates\":"
+                + "[{\"sha256Fingerprint\":\"" + NEW_AS_PROBED + "\"}]}");
+
+        assertThat(status(deployment)).isEqualTo("NOT_CHECKED");
+        assertThat(service.views(List.of(id(deployment))).get(id(deployment)).toString()).contains("too old");
+    }
+
+    @Test
+    void theAgentIsToldTheKeyOfTheDeployedCertificate() {
+        assertThat(keyAskedFor("RSA")).isEqualTo("RSA");
+        assertThat(keyAskedFor("EC")).isEqualTo("ECDSA");
+        assertThat(keyAskedFor("ECDSA")).isEqualTo("ECDSA");
+        assertThat(keyAskedFor("Ed25519")).isNull();
+        assertThat(keyAskedFor(null)).isNull();
     }
 
     @Test
@@ -408,6 +654,47 @@ class DeploymentVerificationPostgresTest {
         assertThat(List.of(1, 2, 3, 4, 5, 60)).extracting(DeploymentVerificationService::backoff).containsExactly(
                 Duration.ofSeconds(30), Duration.ofMinutes(1), Duration.ofMinutes(2), Duration.ofMinutes(4),
                 Duration.ofMinutes(5), Duration.ofMinutes(5));
+    }
+
+    private String keyAskedFor(String publicKeyAlgorithm) {
+        String deployment = deployed(NEW);
+        jdbc.update("UPDATE certificates SET public_key_algorithm = ? WHERE certificate_xref = "
+                + "(SELECT certificate_xref FROM deployments WHERE request_id = ?)", publicKeyAlgorithm, deployment);
+        service.start(deployment, org);
+        run();
+        return lastProbe().getKeyAlgorithm();
+    }
+
+    /** A check that ended as OTHER_CERTIFICATE and whose notice the job has not sent yet. */
+    private String finishedWithoutNotice() {
+        String deployment = deployed(NEW);
+        service.start(deployment, org);
+        clock.advance(Duration.ofMinutes(3));
+        run();
+        answer(lastProbe(), served("0", OLD_AS_PROBED));
+        assertThat(status(deployment)).isEqualTo("OTHER_CERTIFICATE");
+        return deployment;
+    }
+
+    private void switchDeployment(boolean on) {
+        when(featureFlags.isEnabled(FeatureFlags.CERTIFICATE_DEPLOYMENT, org)).thenReturn(on);
+    }
+
+    private void turnOff() {
+        jdbc.update("UPDATE cert_deployment_config SET verification = NULL WHERE organization_id = ?", org);
+    }
+
+    private void setEndpoints(String verification) {
+        jdbc.update("UPDATE cert_deployment_config SET verification = ?::jsonb WHERE organization_id = ?", verification, org);
+    }
+
+    private static String endpoints(String... hosts) {
+        return "{\"endpoints\":[" + Stream.of(hosts).map(h -> "{\"host\":\"" + h + "\",\"port\":443}")
+                .collect(Collectors.joining(",")) + "],\"retryMinutes\":2}";
+    }
+
+    private long checks() {
+        return jdbc.queryForObject("SELECT count(*) FROM deployment_verification", Long.class);
     }
 
     private void neverSwitches(String fingerprint) {
@@ -449,10 +736,22 @@ class DeploymentVerificationPostgresTest {
     }
 
     private static String served(String endpoint, String fingerprint, String serverName) {
+        return served(endpoint, serverName, 0, address("192.0.2.1", fingerprint));
+    }
+
+    /** The result's own certificate is the first address's, as the agent sends it. */
+    private static String served(String endpoint, String serverName, int skipped, String... addresses) {
+        String first = addresses[0].replaceAll(".*sha256Fingerprint\":\"([^\"]+)\".*", "$1");
         return "{\"endpointXref\":\"" + endpoint + "\",\"outcome\":\"HANDSHAKE_COMPLETED\","
                 + (serverName == null ? "" : "\"serverName\":\"" + serverName + "\",")
-                + "\"certificates\":[{\"sha256Fingerprint\":\"" + fingerprint
-                + "\",\"notAfter\":\"2027-01-30T00:00:00Z\"},{\"sha256Fingerprint\":\"ee\"}]}";
+                + "\"certificates\":[{\"sha256Fingerprint\":\"" + first
+                + "\",\"notAfter\":\"2027-01-30T00:00:00Z\"},{\"sha256Fingerprint\":\"ee\"}],"
+                + "\"addresses\":[" + String.join(",", addresses) + "],\"addressesSkipped\":" + skipped + "}";
+    }
+
+    private static String address(String address, String fingerprint) {
+        return "{\"address\":\"" + address + "\",\"outcome\":\"HANDSHAKE_COMPLETED\",\"sha256Fingerprint\":\"" + fingerprint
+                + "\",\"notAfter\":\"2027-01-30T00:00:00Z\"}";
     }
 
     private void configure(String verification) {

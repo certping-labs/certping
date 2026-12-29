@@ -57,4 +57,7 @@ public class CertDeployRequest {
      * {@code endpoints} list turns the check off.
      */
     private DeploymentVerificationConfig verification;
+
+    /** For KUBERNETES_SECRETS: lets the agent replace a Secret that CertPing does not manage. Off unless true. */
+    private Boolean allowTakeover;
 }

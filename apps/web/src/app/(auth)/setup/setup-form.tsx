@@ -32,6 +32,7 @@ export function SetupForm() {
     retry: 1,
     staleTime: 0,
   });
+  const [setupToken, setSetupToken] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -85,6 +86,7 @@ export function SetupForm() {
       username: username.trim(),
       email: email.trim(),
       password,
+      setupToken: setupToken.trim(),
     });
   };
 
@@ -130,6 +132,23 @@ export function SetupForm() {
         className="space-y-5"
         aria-label="First-run setup"
       >
+        <div className="space-y-2">
+          <Label htmlFor="setupToken">Setup token</Label>
+          <Input
+            id="setupToken"
+            autoComplete="off"
+            spellCheck={false}
+            value={setupToken}
+            onChange={(e) => setSetupToken(e.target.value)}
+            required
+            aria-describedby="setupToken-help"
+            className="h-11 font-mono"
+          />
+          <p id="setupToken-help" className="text-xs text-muted-foreground">
+            Find it in the CertPing server log, on the line with &quot;Setup
+            token&quot;. It works once.
+          </p>
+        </div>
         <div className="space-y-2">
           <Label htmlFor="displayName">Display name</Label>
           <Input

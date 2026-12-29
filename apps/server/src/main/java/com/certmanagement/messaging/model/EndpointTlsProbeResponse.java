@@ -49,6 +49,22 @@ public class EndpointTlsProbeResponse {
         private List<Certificate> certificates;
         private String errorCode;
         private String errorMessage;
+        /** For a certificate-only job, what each address of the host showed; null from agents before it was sent. */
+        private List<Address> addresses;
+        /** How many addresses of the host the agent left out. */
+        private Integer addressesSkipped;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Address {
+        private String address;
+        private String outcome;
+        private String errorCode;
+        private String sha256Fingerprint;
+        private String notAfter;
     }
 
     @Data

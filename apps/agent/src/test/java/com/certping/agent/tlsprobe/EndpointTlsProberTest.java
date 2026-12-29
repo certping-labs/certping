@@ -5,6 +5,7 @@ package com.certping.agent.tlsprobe;
 
 import com.certping.agent.model.message.EndpointTlsProbeResult;
 import com.certping.agent.model.message.EndpointTlsProbeResult.Acceptance;
+import com.certping.agent.model.message.EndpointTlsProbeResult.AddressResult;
 import com.certping.agent.model.message.EndpointTlsProbeResult.ChainTrust;
 import com.certping.agent.model.message.EndpointTlsProbeResult.KeyAlgorithm;
 import com.certping.agent.model.message.EndpointTlsProbeResult.Outcome;
@@ -19,7 +20,10 @@ import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLHandshakeException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.BindException;
+import java.net.ConnectException;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.SocketException;
@@ -39,6 +43,7 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.function.IntPredicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -203,7 +208,7 @@ class EndpointTlsProberTest {
                 EndpointTlsProber.Budgets.DEFAULT);
         Identity app = TestTls.leaf(ca, "app.example");
         try (TlsServer server = new TlsServer(app, TLS_12_13)) {
-            EndpointTlsProbeResult result = prober.probeCertificate("ept_1", "10.0.0.5", server.port(), "app.example");
+            EndpointTlsProbeResult result = prober.probeCertificate("ept_1", "10.0.0.5", server.port(), "app.example", null);
 
             assertThat(result.getOutcome()).isEqualTo(Outcome.HANDSHAKE_COMPLETED);
             assertThat(result.getChainTrust()).isEqualTo(ChainTrust.TRUSTED);
@@ -218,9 +223,149 @@ class EndpointTlsProberTest {
     @Test
     void aCertificateProbeKeepsTheAddressRules() {
         EndpointTlsProbeResult result = new EndpointTlsProber(Clock.systemUTC())
-                .probeCertificate("ept_1", "127.0.0.1", 443, "app.example");
+                .probeCertificate("ept_1", "127.0.0.1", 443, "app.example", null);
 
         assertThat(result.getOutcome()).isEqualTo(Outcome.NOT_ALLOWED);
+    }
+
+    @Test
+    void aServerWithBothKeyTypesShowsTheOneOfTheDeployedKey() throws Exception {
+        Instant expiry = Instant.now().plus(Duration.ofDays(5));
+        Identity rsaCa = TestTls.ca("Probe RSA CA", TestTls.rsa());
+        Identity rsa = TestTls.leaf(rsaCa, TestTls.rsa(), expiry, "localhost");
+        Identity ecdsaFromRsaCa = TestTls.leaf(rsaCa, expiry, "localhost");
+        for (String[] protocols : List.of(TLS_13, TLS_12, TLS_12_13)) {
+            assertEachDeployedKeyIsShown(List.of(rsa, localhost), protocols);
+            assertEachDeployedKeyIsShown(List.of(rsa, ecdsaFromRsaCa), protocols);
+        }
+        // Over TLS 1.3 alone an RSA certificate from an ECDSA CA cannot be told apart this way.
+        Identity rsaFromEcdsaCa = TestTls.leaf(ca, TestTls.rsa(), expiry, "localhost");
+        for (String[] protocols : List.of(TLS_12, TLS_12_13)) {
+            assertEachDeployedKeyIsShown(List.of(rsaFromEcdsaCa, localhost), protocols);
+        }
+    }
+
+    private static void assertEachDeployedKeyIsShown(List<Identity> held, String[] protocols) throws Exception {
+        try (TlsServer server = new TlsServer(held, protocols, false)) {
+            for (KeyAlgorithm deployed : List.of(KeyAlgorithm.RSA, KeyAlgorithm.ECDSA)) {
+                EndpointTlsProbeResult result = trustingTheTestCa()
+                        .probeCertificate("0", "localhost", server.port(), null, deployed.name());
+
+                assertThat(result.getOutcome()).isEqualTo(Outcome.HANDSHAKE_COMPLETED);
+                assertThat(result.getCertificates().getFirst().getKeyAlgorithm())
+                        .as("%s over %s", deployed, String.join(",", protocols)).isEqualTo(deployed);
+            }
+        }
+    }
+
+    @Test
+    void aServerWithOnlyTheOtherKeyTypeStillShowsItsCertificate() throws Exception {
+        for (String[] protocols : List.of(TLS_13, TLS_12)) {
+            try (TlsServer server = new TlsServer(localhost, protocols)) {
+                EndpointTlsProbeResult result = trustingTheTestCa()
+                        .probeCertificate("0", "localhost", server.port(), null, "RSA");
+
+                assertThat(result.getOutcome()).isEqualTo(Outcome.HANDSHAKE_COMPLETED);
+                assertThat(result.getCertificates().getFirst().getKeyAlgorithm()).isEqualTo(KeyAlgorithm.ECDSA);
+            }
+        }
+    }
+
+    @Test
+    void aCertificateProbeLooksAtEveryAddressOfTheName() throws Exception {
+        Identity old = TestTls.leaf(ca, "localhost");
+        InetAddress first = InetAddress.getByName("192.0.2.1");
+        InetAddress stale = InetAddress.getByName("192.0.2.2");
+        InetAddress down = InetAddress.getByName("192.0.2.3");
+        InetAddress refused = InetAddress.getByName("169.254.169.254");
+        try (TlsServer current = new TlsServer(localhost, TLS_12_13); TlsServer other = new TlsServer(old, TLS_12_13)) {
+            List<InetAddress> dialed = new java.util.concurrent.CopyOnWriteArrayList<>();
+            EndpointTlsProbeResult result = resolvingTo((address, timeout) -> {
+                dialed.add(address.getAddress());
+                if (address.getAddress().equals(down)) {
+                    throw new ConnectException("Connection refused");
+                }
+                return EndpointTlsProber.connectSocket(new InetSocketAddress(InetAddress.getLoopbackAddress(),
+                        address.getAddress().equals(stale) ? other.port() : current.port()), timeout);
+            }, first, refused, stale, down, first).probeCertificate("0", "www.example.com", 443, null, null);
+
+            assertThat(result.getOutcome()).isEqualTo(Outcome.HANDSHAKE_COMPLETED);
+            assertThat(result.getAddresses()).extracting(AddressResult::getAddress, AddressResult::getOutcome,
+                    AddressResult::getErrorCode, AddressResult::getSha256Fingerprint).containsExactly(
+                    tuple("192.0.2.1", Outcome.HANDSHAKE_COMPLETED, null, ChainInspector.fingerprint(localhost.chain()[0])),
+                    tuple("192.0.2.2", Outcome.HANDSHAKE_COMPLETED, null, ChainInspector.fingerprint(old.chain()[0])),
+                    tuple("192.0.2.3", Outcome.UNREACHABLE, "CONNECTION_REFUSED", null));
+            assertThat(result.getAddressesSkipped()).isEqualTo(1);
+            assertThat(dialed).containsExactlyInAnyOrder(first, stale, down);
+        }
+    }
+
+    @Test
+    void aCertificateProbeStopsAtTheAddressCapAndSaysSo() throws Exception {
+        InetAddress[] many = new InetAddress[EndpointTlsProber.MAX_ADDRESSES + 3];
+        for (int i = 0; i < many.length; i++) {
+            many[i] = InetAddress.getByName("192.0.2." + (i + 1));
+        }
+        try (TlsServer server = new TlsServer(localhost, TLS_12_13)) {
+            EndpointTlsProbeResult result = resolvingTo(toLoopback(server.port()), many)
+                    .probeCertificate("0", "www.example.com", 443, null, null);
+
+            assertThat(result.getAddresses()).hasSize(EndpointTlsProber.MAX_ADDRESSES);
+            assertThat(result.getAddressesSkipped()).isEqualTo(3);
+        }
+    }
+
+    @Test
+    void anIpv6AddressTheAgentHasNoNetworkForIsLeftOutUnlessItIsTheOnlyOne() throws Exception {
+        InetAddress ipv4 = InetAddress.getByName("192.0.2.1");
+        InetAddress ipv6 = InetAddress.getByName("2001:db8::1");
+        for (IOException noNetwork : List.of(new SocketException("Network is unreachable"),
+                new SocketException("Network unreachable"), new BindException("Cannot assign requested address"))) {
+            try (TlsServer server = new TlsServer(localhost, TLS_12_13)) {
+                EndpointTlsProber.Connector ipv4Only = (address, timeout) -> {
+                    if (address.getAddress().equals(ipv6)) {
+                        throw noNetwork;
+                    }
+                    return toLoopback(server.port()).connect(address, timeout);
+                };
+                EndpointTlsProbeResult both = resolvingTo(ipv4Only, ipv6, ipv4)
+                        .probeCertificate("0", "www.example.com", 443, null, null);
+                assertThat(both.getAddresses()).extracting(AddressResult::getAddress).containsExactly("192.0.2.1");
+                assertThat(both.getAddressesSkipped()).isEqualTo(1);
+
+                EndpointTlsProbeResult alone = resolvingTo(ipv4Only, ipv6)
+                        .probeCertificate("0", "www.example.com", 443, null, null);
+                assertThat(alone.getOutcome()).isEqualTo(Outcome.UNREACHABLE);
+                assertThat(alone.getAddresses()).extracting(AddressResult::getOutcome).containsExactly(Outcome.UNREACHABLE);
+            }
+        }
+    }
+
+    @Test
+    void theFullProbeStillLooksAtTheFirstAddressThatAnswers() throws Exception {
+        try (TlsServer server = new TlsServer(localhost, TLS_12_13)) {
+            List<InetAddress> dialed = new java.util.concurrent.CopyOnWriteArrayList<>();
+            EndpointTlsProbeResult result = resolvingTo((address, timeout) -> {
+                dialed.add(address.getAddress());
+                return toLoopback(server.port()).connect(address, timeout);
+            }, InetAddress.getByName("192.0.2.1"), InetAddress.getByName("192.0.2.2")).probe("ept_1", "www.example.com", 443);
+
+            assertThat(result.getOutcome()).isEqualTo(Outcome.HANDSHAKE_COMPLETED);
+            assertThat(result.getAddresses()).isNull();
+            assertThat(result.getAddressesSkipped()).isNull();
+            assertThat(dialed).containsOnly(InetAddress.getByName("192.0.2.1"));
+        }
+    }
+
+    private static EndpointTlsProber.Connector toLoopback(int port) {
+        return (address, timeout) -> EndpointTlsProber.connectSocket(
+                new InetSocketAddress(InetAddress.getLoopbackAddress(), port), timeout);
+    }
+
+    /** The default address rules over a name with these addresses. */
+    private static EndpointTlsProber resolvingTo(EndpointTlsProber.Connector connector, InetAddress... addresses) {
+        return new EndpointTlsProber(Clock.systemUTC(), host -> addresses, connector, EndpointTlsProber::dialable,
+                () -> ChainInspector.Anchors.only(Set.of()), EndpointTlsProber.Budgets.DEFAULT);
     }
 
     @Test
