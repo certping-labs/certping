@@ -6,6 +6,10 @@ package com.certmanagement.security;
 import com.certmanagement.service.FixedWindowRateLimiter;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.http.server.PathContainer;
+import org.springframework.web.util.pattern.PathPatternParser;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -37,8 +41,34 @@ class AuthRateLimitFilterTest {
         assertThat(AuthRateLimitFilter.endpointOf("/api/auth/forgot-password/")).isEqualTo("forgot-password");
         assertThat(AuthRateLimitFilter.endpointOf("/api/auth/reset-password/abc.def")).isEqualTo("reset-password");
         assertThat(AuthRateLimitFilter.endpointOf("/api/auth/sso/exchange")).isEqualTo("sso-exchange");
+        assertThat(AuthRateLimitFilter.endpointOf("/api/auth/setup")).isEqualTo("setup");
+        assertThat(AuthRateLimitFilter.endpointOf("/api/auth/setup/status")).isNull();
         assertThat(AuthRateLimitFilter.endpointOf("/api/auth/me")).isNull();
         assertThat(AuthRateLimitFilter.endpointOf("/api/v1/certs")).isNull();
+    }
+
+    /** Spring routes on the decoded path, so every spelling it routes to an endpoint counts on its counter. */
+    @ParameterizedTest
+    @CsvSource({
+        "/api/auth/login,                /api/auth/%6Cogin,               login",
+        "/api/auth/login,                /%61pi/auth/login,               login",
+        "/api/auth/login,                /api/auth/login;x=1,             login",
+        "/api/v1/admin/login,            /api/v1/%61dmin/login,           admin-login",
+        "/api/auth/login/mfa,            /api/auth/login/%6Dfa,           login-mfa",
+        "/api/auth/forgot-password,      /api/auth/forgot%2Dpassword,     forgot-password",
+        "/api/auth/reset-password/{t},   /api/auth/%72eset-password/abc,  reset-password",
+        "/api/auth/sso/exchange,         /api/auth/sso/%65xchange,        sso-exchange",
+        "/api/auth/setup,                /api/auth/%73etup,               setup",
+    })
+    void anEncodedPathCountsLikeThePlainOne(String route, String path, String counter) throws Exception {
+        when(limiter.tryAcquire(anyString(), anyInt(), any())).thenReturn(OptionalLong.empty());
+        assertThat(PathPatternParser.defaultInstance.parse(route).matches(PathContainer.parsePath(path))).isTrue();
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", path);
+        req.setRemoteAddr("203.0.113.9");
+
+        filter.doFilter(req, new MockHttpServletResponse(), mock(FilterChain.class));
+
+        verify(limiter).tryAcquire(eq("auth-rate:" + counter + ":203.0.113.9"), eq(20), eq(Duration.ofMinutes(5)));
     }
 
     @Test

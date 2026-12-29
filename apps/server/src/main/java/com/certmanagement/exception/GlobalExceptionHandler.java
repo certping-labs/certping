@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
+import com.certmanagement.security.RequestBodyLimitFilter;
 import com.certmanagement.utils.RequestContextLogger;
 import org.slf4j.Logger;
 
@@ -376,8 +377,16 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleHttpMessageNotReadable(
             HttpMessageNotReadableException ex, HttpServletRequest request) {
         auditRefusedRequest(request, ex);
+        if (RequestBodyLimitFilter.causedByTooLarge(ex)) {
+            return bodyTooLarge(request);
+        }
         return buildErrorResponse(HttpStatus.BAD_REQUEST,
                 "Malformed or invalid request body", request);
+    }
+
+    /** Shared with controllers that handle unreadable bodies themselves. */
+    public static ResponseEntity<ErrorResponse> bodyTooLarge(HttpServletRequest request) {
+        return buildErrorResponse(HttpStatus.CONTENT_TOO_LARGE, "request body is too large", request);
     }
 
     /**
@@ -536,12 +545,12 @@ public class GlobalExceptionHandler {
         }
     }
 
-    private ResponseEntity<ErrorResponse> buildErrorResponse(
+    private static ResponseEntity<ErrorResponse> buildErrorResponse(
             HttpStatus status, String message, HttpServletRequest request) {
         return buildErrorResponse(status, message, request, new HttpHeaders());
     }
 
-    private ResponseEntity<ErrorResponse> buildErrorResponse(
+    private static ResponseEntity<ErrorResponse> buildErrorResponse(
             HttpStatus status, String message, HttpServletRequest request, HttpHeaders headers) {
         ErrorResponse response = ErrorResponse.builder()
             .status(status.value())

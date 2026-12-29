@@ -27,6 +27,7 @@ public record AgentView(
         String os,
         String javaVersion,
         String secretStore,
+        Boolean separateKeyStore,
         Integer maxConcurrentJobs,
         Boolean proxyConfigured,
         boolean bundled,

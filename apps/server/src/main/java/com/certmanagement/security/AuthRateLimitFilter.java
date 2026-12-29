@@ -50,6 +50,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             Paths.ADMIN_LOGIN, "admin-login",
             Paths.AUTH_LOGIN_MFA, "login-mfa",
             Paths.AUTH_FORGOT_PASSWORD, "forgot-password",
+            Paths.AUTH_SETUP, "setup",
             SSO_EXCHANGE, "sso-exchange");
 
     private final FixedWindowRateLimiter limiter;
@@ -89,13 +90,13 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !enabled || HttpMethod.OPTIONS.matches(request.getMethod()) || endpointOf(request.getRequestURI()) == null;
+        return !enabled || HttpMethod.OPTIONS.matches(request.getMethod()) || endpointOf(RoutedPath.of(request)) == null;
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String endpoint = endpointOf(request.getRequestURI());
+        String endpoint = endpointOf(RoutedPath.of(request));
         String client = clientAddressResolver.resolve(request);
         String key = KEY_PREFIX + endpoint + ":" + (client == null ? "unknown" : client);
         OptionalLong retryAfter = limiter.tryAcquire(key, maxRequests, window);

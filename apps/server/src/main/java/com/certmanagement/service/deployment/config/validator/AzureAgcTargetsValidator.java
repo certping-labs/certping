@@ -76,6 +76,9 @@ public class AzureAgcTargetsValidator implements DeploymentTargetsValidator {
 
         ObjectNode root = objectMapper.createObjectNode();
         root.set("secrets", normalizedSecrets);
+        if (requestedTargets.path("allowTakeover").asBoolean(false)) {
+            root.put("allowTakeover", true);
+        }
         return root;
     }
 

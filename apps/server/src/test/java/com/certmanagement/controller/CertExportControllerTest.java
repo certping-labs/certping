@@ -9,7 +9,9 @@ import com.certmanagement.dto.cert.CertExportRequest;
 import com.certmanagement.exception.CertExportException;
 import com.certmanagement.exception.FeatureDisabledException;
 import com.certmanagement.exception.GlobalExceptionHandler;
+import com.certmanagement.messaging.transport.TransportProperties;
 import com.certmanagement.security.GatewayRequestContext;
+import com.certmanagement.security.RequestBodyLimitFilter;
 import com.certmanagement.service.FeatureFlagService;
 import com.certmanagement.service.cert.export.CertificateExportService;
 import com.certmanagement.service.cert.export.ExportedCertificateFile;
@@ -123,6 +125,31 @@ class CertExportControllerTest {
                 .containsEntry("code", "EXPORT_KEY_NOT_PERMITTED")
                 .containsEntry("message", "You can download the certificate and chain, but not the private key.")
                 .doesNotContainKey("reason");
+    }
+
+    /** A chunked body that the caching filter did not buffer, so Spring MVC reads past the limit itself. */
+    @Test
+    void aBodyOverTheLimitGets413InsteadOfTheUnreadableBodyError() throws Exception {
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new GlobalExceptionHandler(JsonMapper.builderWithJackson2Defaults().build()))
+                .addFilters(new RequestBodyLimitFilter(new TransportProperties(), 16))
+                .build();
+
+        mvc.perform(post("/api/v1/certs/cert-1/export").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"format\":\"PKCS12\",\"password\":\"Secret-pass-123\"}")
+                        .with(request -> new MockHttpServletRequest(request.getServletContext(), "POST", request.getRequestURI()) {
+                            {
+                                setContentType(request.getContentType());
+                                setContent(request.getContentAsByteArray());
+                            }
+
+                            @Override
+                            public long getContentLengthLong() {
+                                return -1;
+                            }
+                        }))
+                .andExpect(status().isContentTooLarge());
+        verifyNoInteractions(exportService);
     }
 
     @ParameterizedTest

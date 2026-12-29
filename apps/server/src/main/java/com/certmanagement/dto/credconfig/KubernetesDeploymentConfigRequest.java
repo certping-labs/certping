@@ -10,4 +10,6 @@ import lombok.Data;
 public class KubernetesDeploymentConfigRequest {
     private Boolean useDefault;
     private JsonNode nsSecretMap;
+    /** Lets the agent replace a Secret of the same name that CertPing does not manage. Off unless true. */
+    private Boolean allowTakeover;
 }

@@ -30,7 +30,11 @@ import {
 import { useAgents } from "@/hooks/agents";
 import { useAuth } from "@/hooks/use-auth";
 import { canManageAgents } from "@/lib/authz";
-import { secretStoreLabel, type Agent } from "@/lib/backend/agents";
+import {
+  keyAccessLabel,
+  secretStoreLabel,
+  type Agent,
+} from "@/lib/backend/agents";
 
 const COLUMNS = [
   "Name",
@@ -111,6 +115,11 @@ function AgentsTable({
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 {agent.secretStore ? secretStoreLabel(agent.secretStore) : "-"}
+                {keyAccessLabel(agent) ? (
+                  <div className="text-xs text-muted-foreground">
+                    {keyAccessLabel(agent)}
+                  </div>
+                ) : null}
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 {formatTokenExpiry(agent)}

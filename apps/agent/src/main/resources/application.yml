@@ -3,6 +3,9 @@
 
 server:
   port: 8080
+  # Tomcat reads a form itself, so RequestBodyLimitFilter does not see it. Same limit.
+  tomcat:
+    max-http-form-post-size: 512KB
 
 spring:
   application:
@@ -13,6 +16,15 @@ spring:
   threads:
     virtual:
       enabled: ${CERTPING_VIRTUAL_THREADS:true}
+  # The agent takes no PUT, PATCH or DELETE forms, and this filter would read a whole one into memory on any
+  # path. It takes no multipart bodies either.
+  servlet:
+    multipart:
+      enabled: false
+  mvc:
+    formcontent:
+      filter:
+        enabled: false
   # Keep Jackson 2's JSON conventions so messages between services read the same on both
   # sides of the Jackson 3 upgrade.
   jackson:
@@ -82,6 +94,11 @@ agent:
     local:
       directory: ${CERTPING_LOCAL_SECRET_DIR:/var/lib/certping/secrets}
       key: ${CERTPING_LOCAL_SECRET_KEY:}
+      # true: the agent's own keys go to key-directory, encrypted with key-store-key. The server gets
+      # neither; the directory above then holds only the credentials the server writes.
+      separate-keys: ${CERTPING_SEPARATE_AGENT_KEYS:false}
+      key-directory: ${CERTPING_AGENT_KEY_STORE_DIR:/var/lib/certping/agent-keys}
+      key-store-key: ${CERTPING_AGENT_KEY_STORE_KEY:}
   # Device-source profiles are local to the agent. Configure list entries through Helm/YAML or
   # Spring indexed env vars such as AGENT_DEVICE_SOURCES_PROFILES_0_CREDENTIALS_JSON.
   device-sources:

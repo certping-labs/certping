@@ -201,6 +201,7 @@ interface KubernetesDeploymentTargetDraft {
   mapMode: "explicit" | "all_namespaces";
   pairs: NamespaceSecretPair[];
   allNamespacesSecret: string;
+  allowTakeover?: boolean;
 }
 
 type DeploymentTargetDraft =
@@ -811,6 +812,7 @@ export function CertificateRequestForm({
             config: {
               useDefault: false,
               nsSecretMap: buildAllNamespacesSecretMap(secretName),
+              ...(draft.allowTakeover ? { allowTakeover: true } : {}),
             },
           });
           continue;
@@ -843,6 +845,7 @@ export function CertificateRequestForm({
           config: {
             useDefault: false,
             nsSecretMap: buildNsSecretMapFromPairs(pairs),
+            ...(draft.allowTakeover ? { allowTakeover: true } : {}),
           },
         });
       }
@@ -1563,6 +1566,20 @@ export function CertificateRequestForm({
 
                                   {!draft.useDefault ? (
                                     <KubernetesNsMapEditor
+                                      allowTakeover={
+                                        draft.allowTakeover ?? false
+                                      }
+                                      onAllowTakeoverChange={(value) =>
+                                        setKubernetesTargetDrafts(
+                                          (previous) => ({
+                                            ...previous,
+                                            [credentialXref]: {
+                                              ...draft,
+                                              allowTakeover: value,
+                                            },
+                                          }),
+                                        )
+                                      }
                                       allNamespacesSecret={
                                         draft.allNamespacesSecret
                                       }

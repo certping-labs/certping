@@ -42,7 +42,7 @@ import static com.certmanagement.service.scheduler.JobTier.PLATFORM_OBLIGATION;
  *   <tr><td>trigger-iot-fleet-health-check</td><td>FEATURE_WORK</td><td>-</td><td>IOT_DEVICE_MANAGEMENT</td></tr>
  *   <tr><td>endpoint-tls-daily-recheck</td><td>FEATURE_WORK</td><td>-</td><td>PQC_READINESS</td></tr>
  *   <tr><td>crypto-policy-evaluation</td><td>FEATURE_WORK</td><td>-</td><td>PQC_READINESS</td></tr>
- *   <tr><td>deployment-verification</td><td>FEATURE_WORK</td><td>-</td><td>CERTIFICATE_DEPLOYMENT</td></tr>
+ *   <tr><td>deployment-verification</td><td>PLATFORM_OBLIGATION</td><td>-</td><td>-</td></tr>
  *   <tr><td>expiry-cleanup</td><td>PLATFORM_OBLIGATION</td><td>EXPIRED_CERT_SOFT_DELETE</td><td>-</td></tr>
  *   <tr><td>soft-delete-purge</td><td>PLATFORM_OBLIGATION</td><td>SOFT_DELETE_PURGE</td><td>-</td></tr>
  *   <tr><td>queue-alert</td><td>PLATFORM_OBLIGATION</td><td>QUEUE_DEPTH_ALERTS</td><td>-</td></tr>
@@ -72,7 +72,8 @@ import static com.certmanagement.service.scheduler.JobTier.PLATFORM_OBLIGATION;
  * switch. {@code audit-retention} drops the audit months older than the
  * retention setting: keeping personal data (IP addresses) no longer than promised is an obligation whatever
  * the product flags say, but deleting is irreversible, so ops can hold it with {@code AUDIT_RETENTION_PURGE}
- * during an incident or a legal hold.
+ * during an incident or a legal hold. {@code deployment-verification} ends the waiting endpoint checks of an
+ * organization whose deployments are switched off, so it runs then too; it reads that flag itself.
  */
 public enum JobPolicy {
 
@@ -97,8 +98,7 @@ public enum JobPolicy {
             null, Set.of(FeatureFlags.PQC_READINESS)),
     CRYPTO_POLICY_EVALUATION("crypto-policy-evaluation", FEATURE_WORK,
             null, Set.of(FeatureFlags.PQC_READINESS)),
-    DEPLOYMENT_VERIFICATION("deployment-verification", FEATURE_WORK,
-            null, Set.of(FeatureFlags.CERTIFICATE_DEPLOYMENT)),
+    DEPLOYMENT_VERIFICATION("deployment-verification", PLATFORM_OBLIGATION, null, Set.of()),
 
     EXPIRY_CLEANUP("expiry-cleanup", PLATFORM_OBLIGATION, FeatureFlags.EXPIRED_CERT_SOFT_DELETE, Set.of()),
     SOFT_DELETE_PURGE("soft-delete-purge", PLATFORM_OBLIGATION, FeatureFlags.SOFT_DELETE_PURGE, Set.of()),

@@ -42,6 +42,8 @@ interface PqcReadinessApiCertificate {
   remediationAdvice: string;
   source?: PqcReadinessCertificate["source"];
   action?: PqcReadinessCertificate["action"];
+  keyStatus?: PqcReadinessCertificate["keyStatus"];
+  signatureStatus?: PqcReadinessCertificate["signatureStatus"];
 }
 
 interface PqcReadinessApiResponse {
@@ -159,9 +161,8 @@ function toPqcReadinessCertificate(
     certificateId: null,
     certificateXref: certificate.certificateXref,
     commonName: certificate.commonName,
-    keyAlgorithm:
-      labelAlgorithm(certificate.publicKeyAlgorithm) ??
-      inferKeyAlgorithm(signatureAlgorithm),
+    // Never guessed from the signature: that is the issuer's algorithm, not this key's.
+    keyAlgorithm: labelAlgorithm(certificate.publicKeyAlgorithm) ?? "",
     keySize: certificate.keySize,
     curve: certificate.curve ?? "",
     signatureAlgorithm,
@@ -173,6 +174,8 @@ function toPqcReadinessCertificate(
     remediationAdvice: certificate.remediationAdvice,
     source: certificate.source,
     action: certificate.action ?? null,
+    keyStatus: certificate.keyStatus ?? null,
+    signatureStatus: certificate.signatureStatus ?? null,
   };
 }
 
@@ -189,30 +192,4 @@ function labelAlgorithm(publicKeyAlgorithm: string | null): string | null {
   return (
     ALGORITHM_LABELS[publicKeyAlgorithm.toUpperCase()] ?? publicKeyAlgorithm
   );
-}
-
-function inferKeyAlgorithm(signatureAlgorithm: string): string {
-  const normalized = signatureAlgorithm.toUpperCase();
-
-  if (normalized.includes("RSA")) {
-    return "RSA";
-  }
-
-  if (normalized.includes("ECDSA")) {
-    return "ECDSA";
-  }
-
-  if (normalized.includes("ED25519")) {
-    return "Ed25519";
-  }
-
-  if (normalized.includes("ED448")) {
-    return "Ed448";
-  }
-
-  if (normalized.includes("DSA")) {
-    return "DSA";
-  }
-
-  return "";
 }
