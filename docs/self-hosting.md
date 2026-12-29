@@ -48,7 +48,8 @@ agent connect to the server over HTTPS. The diagram is in [architecture.md](arch
   and the bundled agent, the server host can read every key the bundled agent holds. For
   certificates whose keys must not be readable there, run a separate agent in the target network
   with its own cloud secret manager, and do not use export or the bundled agent for those
-  certificates. [Key custody and trust](architecture.md#key-custody-and-trust) has the details.
+  certificates. To only stop the server process from reading keys, give the bundled agent
+  [a key store of its own](architecture.md#keep-the-bundled-agents-keys-away-from-the-server). [Key custody and trust](architecture.md#key-custody-and-trust) has the details.
 
 ## First start
 
@@ -140,12 +141,15 @@ can be used to recover other secrets:
 - `.env` (Compose) and the `certping` Secret (Helm) hold the database password, the JWT
   signing key, the password pepper that protects password hashes, the mail and reset-token
   secrets, the internal and agent tokens and `CERTPING_LOCAL_SECRET_KEY`, which decrypts every
-  credential and private key in the local secret store.
+  credential and private key in the local secret store. `CERTPING_AGENT_KEY_STORE_KEY` does the same
+  for the bundled agent's [separate key store](architecture.md#keep-the-bundled-agents-keys-away-from-the-server); in Helm it is in a
+  Secret of its own, `certping-agent-keys`.
 - Database backups contain password hashes, agent token hashes, credential references and
   the audit log. Together with the pepper and the local secret key from `.env`, a backup
   reconstructs the whole installation, keys included.
 - The secrets volume (`agent-secrets` in Compose, the `*-agent-secrets` PVC in Helm) holds
-  the encrypted private keys and credentials of the bundled agent.
+  the encrypted private keys and credentials of the bundled agent. With separate agent keys, the
+  private keys are in `agent-keys` (`*-agent-keys` in Helm).
 
 So:
 
@@ -166,14 +170,14 @@ So:
 ## Pin the version you run
 
 Run a release tag, never `latest`. `latest` changes under you and cannot be audited later. The
-current release is `0.1.0-beta.1`. The kits default to it: the Helm charts use the chart's
-`appVersion`, and Compose uses `CERTPING_VERSION` from `.env`, which defaults to `0.1.0-beta.1`. For local
+current release is `0.1.0-beta.2`. The kits default to it: the Helm charts use the chart's
+`appVersion`, and Compose uses `CERTPING_VERSION` from `.env`, which defaults to `0.1.0-beta.2`. For local
 development builds use the tag `dev` (`CERTPING_VERSION=dev docker compose build`, and
 `--build-arg CERTPING_VERSION=dev` for the all-in-one image) so they never mix with a release.
 For a server you keep:
 
 - Set `CERTPING_VERSION` in `.env` (Compose) or `image.tag` in `values.yaml` (Helm) to a release
-  tag such as `0.1.0-beta.1`, and upgrade deliberately with `docker compose pull && docker
+  tag such as `0.1.0-beta.2`, and upgrade deliberately with `docker compose pull && docker
   compose up -d` or `helm upgrade`.
 - Pinning by digest (`ghcr.io/certping-labs/certping-server@sha256:...`) is stricter. Take the
   digest from the release notes or `release-metadata.json` of the release you verified.
@@ -299,7 +303,7 @@ telemetry anywhere.
   name.
 - Health endpoints (`/actuator/health` on each service) answer callers
   inside the installation; the kits do not route them through the public URL,
-  and nothing is pushed. 0.1.0-beta.1 has no Prometheus endpoint.
+  and nothing is pushed. 0.1.0-beta.2 has no Prometheus endpoint.
 - Agents connect outbound to your CertPing server only (plus the CA, DNS
   and deployment systems they work with). They call Seaionl Inc. only when you
   choose the CertPing DNS provider: then the agent sends the validation

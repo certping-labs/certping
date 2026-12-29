@@ -118,6 +118,21 @@ class CertificateExportServiceTest {
     }
 
     @Test
+    void separateAgentKeyStore_isRefusedWithTheReasonAndNoRead() {
+        when(store.agentKeysAreSeparate()).thenReturn(true);
+
+        for (String format : new String[] {"PRIVATE_KEY_PEM", "FULLCHAIN_PEM"}) {
+            assertThatThrownBy(() -> service.export(ORG_ID, USER_ID, DEPLOYER, XREF, request(format)))
+                    .isInstanceOfSatisfying(CertExportException.class, e -> {
+                        assertThat(e.getStatus().value()).isEqualTo(409);
+                        assertThat(e.getReason()).isEqualTo("KEPT_BY_AGENT");
+                        assertThat(e).hasMessageContaining("bundled agent");
+                    });
+        }
+        verify(store, never()).read(anyString());
+    }
+
+    @Test
     void fingerprintMismatch_is502AndAuditedAsARefusalOnly() {
         cert.setFingerprintSha256(fingerprint(chainFor("other.example.com", RSA_LEAF_KEYS).leaf()));
 

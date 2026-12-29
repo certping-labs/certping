@@ -221,7 +221,8 @@ secret store. Changes to `apps/agent/src/main/java/com/certping/agent/secrets` g
 
 Keeping keys at the agent means a compromised server database does not hand out private keys. It
 also means the agent's store is the one thing you cannot lose: with the default `LOCAL` store,
-the secrets directory and `CERTPING_LOCAL_SECRET_KEY` are as important to back up as the database
+the secrets directory and `CERTPING_LOCAL_SECRET_KEY` (and the separate key store and its key, if
+you [turned that on](#keep-the-bundled-agents-keys-away-from-the-server)) are as important to back up as the database
 ([operations.md](operations.md#back-up-and-restore)).
 
 ## Build and test
@@ -302,14 +303,14 @@ The agent keeps keys in its secret store, chosen with `AGENT_SECRET_STORE_PROVID
 
 | Store | Value | Where the key ends up |
 | --- | --- | --- |
-| Local encrypted files | `LOCAL` | AES-256-GCM encrypted files, mode 0660, in `CERTPING_LOCAL_SECRET_DIR` (default `/var/lib/certping/secrets`), encrypted with `CERTPING_LOCAL_SECRET_KEY` |
+| Local encrypted files | `LOCAL` | AES-256-GCM encrypted files, mode 0660, in `CERTPING_LOCAL_SECRET_DIR` (default `/var/lib/certping/secrets`), encrypted with `CERTPING_LOCAL_SECRET_KEY`. With [separate agent keys](#keep-the-bundled-agents-keys-away-from-the-server), in `CERTPING_AGENT_KEY_STORE_DIR` with `CERTPING_AGENT_KEY_STORE_KEY` |
 | AWS Secrets Manager | `AWS_SECRETS_MANAGER` | Your AWS account, secrets named `certping/*` |
 | Azure Key Vault | `AZURE_KV` | Your vault |
 | Google Secret Manager | `GCP_SECRET_MANAGER` | Your Google Cloud project |
 
 During an order the agent first writes the key and the CSR to a staging slot in the same store
 (`<reference>-key-staging`). After issuance it stores the certificate chain and the key together
-under one handle and removes the staging slot. Removal is best effort in 0.1.0-beta.1: a crash in the
+under one handle and removes the staging slot. Removal is best effort in 0.1.0-beta.2: a crash in the
 middle of an order can leave a staging slot behind, in plaintext inside the store. There is no
 sweeper for old slots yet.
 
@@ -322,19 +323,86 @@ The server reads a private key in one case: the export feature. When a user with
 server reads the bundle through the agent store and serves it. The download is rate-limited and
 audited. For the duration of the request the server holds the plaintext key in memory.
 
-Whether the server can reach the store depends on the install:
+Whether the server can reach the store depends on the install. This is the default; the option in
+[the next section](#keep-the-bundled-agents-keys-away-from-the-server) changes the first three rows:
 
-| Install | Can the server host read keys? | Why |
+| Install | Can the server read keys? | Why |
 | --- | --- | --- |
 | All-in-one container | Yes | The server and the bundled agent share one `LOCAL` store, the same `CERTPING_LOCAL_SECRET_KEY`, the same volume and the same user ID. |
 | Docker Compose | Yes | Same as above: the server and the bundled agent mount the same secrets volume and get the same key from `.env`. |
 | Helm `certping` chart with the bundled agent | Yes, for the bundled agent's store | The bundled agent runs in the server pod and mounts the same `*-agent-secrets` volume, with the same `CERTPING_LOCAL_SECRET_KEY` from the `certping` Secret. |
 | A separate agent with its own cloud secret manager | No, unless you use export | The server has no credentials for that secret manager and no copy of a local key. |
 
-So on a single-box install, the server can read every key the bundled agent holds, and anyone with root on the host, or with access to the container, the
+So by default on a single-box install, the server can read every key the bundled agent holds, and anyone with root on the host, or with access to the container, the
 secrets volume and `.env`, can decrypt every key. Treat that host like a key store.
 
-#### How to keep keys away from the server
+#### Keep the bundled agent's keys away from the server
+
+`CERTPING_SEPARATE_AGENT_KEYS=true` (Helm: `bundledAgent.separateKeyStore.enabled`) gives the bundled
+agent a key store of its own. It is off by default. How to turn it on:
+[all-in-one](../deploy/all-in-one/README.md#keep-keys-away-from-the-server),
+[Compose](../deploy/compose/README.md#keep-keys-away-from-the-server),
+[Helm](../deploy/charts/certping/README.md#keep-keys-away-from-the-server).
+
+| Store | Holds | Who can read it |
+| --- | --- | --- |
+| The agent's own (`agent-keys`, `CERTPING_AGENT_KEY_STORE_KEY`) | Everything the agent writes: certificates with their private keys, keys staged during an order, ACME account keys, records of running orders | The agent |
+| Shared (`secrets`, `CERTPING_LOCAL_SECRET_KEY`) | What the server writes: pasted credentials and the secrets of the Slack, Teams, PagerDuty and ServiceNow integrations | The server and the agent |
+
+What keeps the server out:
+
+- All-in-one: the agent runs as its own user (`certping-agent`). Its directory is mode 0700 and its
+  environment file 0600, and the server's user no longer owns the data directory.
+- Compose: the `agent-keys` volume is not mounted in the server, and the key is blanked in the
+  server's and the notifier's environment.
+- Helm: the volume, the key (from a Secret of its own) and a separate `/tmp` are given to the agent
+  container only. The server container of the same pod gets none of them.
+
+The secret's name decides the store, not where a file is found, so a key that the server puts in the
+shared directory is never used as one of the agent's keys.
+
+What changes:
+
+- **Certificate download does not work**, for any format: the server would have to read the agent's
+  store, where the certificate and its key are one secret. The web app hides **Download**. The API
+  answers 409 with the reason `KEPT_BY_AGENT`.
+- Nothing else changes. Issue, renew, deploy, revoke, discovery, pasted credentials and integrations
+  work as before.
+- The **Agents** page shows **Separate from the server** or **Shared with the server**.
+
+What happens to keys you already have, at the agent's first start with the option on:
+
+1. The agent copies each of its secrets to its own store, encrypts it with the new key and reads it
+   back. If one of them fails, the agent does not start and says why. Nothing has been deleted, and
+   you can turn the option off again.
+2. Only when all of them read back does it delete them from the shared store. A start that was
+   interrupted here is finished by the next one.
+
+Certificates keep working and nothing is issued again. But the server could read those keys until
+then, and backups, snapshots and deleted disk blocks may still hold them. Renew the certificates
+whose keys should never have been readable by the server; a renewal makes a new key.
+
+It cannot be turned off again. An agent started without the option, after it was on, refuses to
+start, because it could not find its keys. The keys stay where they are: turn the option on again.
+Keep `CERTPING_AGENT_KEY_STORE_KEY` as safe as `CERTPING_LOCAL_SECRET_KEY`: without it the keys cannot be
+read. Do not go back to a release without this option. The only way back is a backup from before the
+change, restored [into emptied key stores](operations.md#go-back-to-a-backup-from-before-separate-agent-keys);
+everything issued since then is lost.
+
+What it does not protect against:
+
+- Root on the host, access to the Docker socket, `.env` or `config.env`, or a cluster administrator.
+- A server that an attacker controls. The agent does the jobs the server sends, so such a server
+  can have a certificate deployed, key included, to a target of the attacker's choosing. The option
+  stops the server from reading keys; it does not make the server untrusted.
+- Pasted credentials. The server writes them and can read them.
+- In Helm, a service account that can read Secrets or start pods. With
+  `bundledAgent.automountServiceAccountToken: true` the server container has the same token as the
+  agent, so do not let that account read the agent's Secret or run commands in pods.
+
+For a stronger boundary, run a separate agent, as follows.
+
+#### How to keep keys away from the server host
 
 For certificates whose keys must not be readable from the server host:
 
@@ -352,8 +420,7 @@ For certificates whose keys must not be readable from the server host:
    credential**, because pasted credentials are written to the server's own store
    ([Credentials](#credentials)).
 
-Planned: a separate user ID and key for the bundled agent on single-box installs, and export
-through the agent, encrypted to the requester and off by default per organization.
+Planned: export through the agent, encrypted to the requester and off by default per organization.
 
 ### What never contains private keys
 
@@ -367,7 +434,7 @@ through the agent, encrypted to the requester and off by default per organizatio
 
 ### Trust model of agent tokens
 
-An agent token is trusted for its whole organization. In 0.1.0-beta.1:
+An agent token is trusted for its whole organization. In 0.1.0-beta.2:
 
 - Every agent of an organization takes jobs from one queue, and any agent may receive any job of
   that organization. Jobs carry credential handles for DNS providers, CAs and deployment
@@ -447,7 +514,7 @@ The obvious reason to create a second organization is a team or customer that mu
 another's certificates. The less obvious reason is networks. Every agent belongs to one
 organization and takes jobs from that organization's queue, so the organization is also the
 boundary of where work can run (see [agents](#agents)). Two networks that cannot reach each other
-need two organizations in 0.1.0-beta.1.
+need two organizations in 0.1.0-beta.2.
 
 ### Users and roles
 
@@ -483,8 +550,9 @@ server touches: it holds records and decides what should happen, but it never ca
 providers, clusters or cloud accounts, and it does not keep the private keys. It reads a key from
 the agent's store only when a user with `certificate:deploy` downloads a format that includes
 the key, and that download is rate-limited and audited. On the single-server kits the server and
-the bundled agent share one key store, so the server host can read the keys; a separate agent
-with its own cloud secret manager avoids that ([Key custody and trust](#key-custody-and-trust)). The cost of the
+the bundled agent share one key store by default, so the server can read the keys; an option
+gives the bundled agent its own store, and a separate agent with its own cloud secret manager keeps
+keys off the server host ([Key custody and trust](#key-custody-and-trust)). The cost of the
 split is one more process to run in each network, and work only moves when an agent asks for
 it. A waiting agent gets a new job in about half a second.
 
@@ -494,7 +562,7 @@ runs a bundled agent next to the server, with a token generated at install time,
 first organization.
 
 All agents of one organization share one queue, and any of them may take any job. There is no way
-in 0.1.0-beta.1 to send a job to a particular agent. That keeps the queue simple and lets you add an
+in 0.1.0-beta.2 to send a job to a particular agent. That keeps the queue simple and lets you add an
 agent for throughput without configuring anything, but it means every agent of an organization
 needs the same reach. An agent that cannot see a cluster will still take that cluster's jobs and
 fail them. It also means an agent token is trusted for its whole organization: any agent can
@@ -695,14 +763,15 @@ recognised is `UNKNOWN` too, unless its signature is already disallowed.
 | `DISALLOWED_NOW` | Already below NIST minimums: RSA under 2048 bits, ECDSA on P-192, DSA (FIPS 186-5 no longer approves it for signing), and signatures with MD2, MD5 or SHA-1 |
 | `DEPRECATED_2030` | Every other classical key or signature: RSA (2048 bits and more, including RSASSA-PSS), ECDSA on P-224 to P-521 and other named curves, Ed25519, Ed448, X25519, X448, finite-field DH. Deprecated after 2030, disallowed after 2035. Also a post-quantum key signed by a classical issuer key |
 | `DISALLOWED_2035` | Kept for a schedule with no deprecation step; the final IR 8547 gives every classical algorithm one, so nothing gets this status today |
-| `PQC_COMPLIANT` | ML-DSA-44/65/87 (FIPS 204), SLH-DSA (FIPS 205), ML-KEM-512/768/1024 (FIPS 203), LMS/HSS and XMSS/XMSS^MT (SP 800-208) |
+| `PQC_COMPLIANT` | ML-DSA-44/65/87 (FIPS 204), SLH-DSA (FIPS 205), ML-KEM-512/768/1024 (FIPS 203), LMS/HSS, and XMSS/XMSS^MT only by an OID listed below (SP 800-208) |
 | `HYBRID_COMPOSITE` | Composite ML-DSA keys (an ML-DSA key paired with RSA, ECDSA or EdDSA, IETF LAMPS draft); IR 8547 section 3.2.2 accepts them while one component is approved |
 | `PQC_DRAFT` | FN-DSA (Falcon), until FIPS 206 is final |
 | `UNKNOWN` | Anything else, or no algorithm recorded. Pre-standard names such as Dilithium, Kyber and SPHINCS+ are `UNKNOWN`: their round-3 parameters differ from the standards |
 
 Names and OIDs of approved algorithms are matched exactly, so `NOT-ML-DSA` is `UNKNOWN`. Two groups are
-matched by how they start: composite ML-DSA names and OID arcs (`HYBRID_COMPOSITE`), and the
-pre-standard Falcon and BouncyCastle XMSS OID arcs. These are the approved post-quantum OIDs:
+matched by how they start, and neither is ever `PQC_COMPLIANT`: composite ML-DSA names and OID arcs
+(`HYBRID_COMPOSITE`), and the pre-standard Falcon OID arcs (`PQC_DRAFT`). These are the approved
+post-quantum OIDs:
 
 | Algorithm | OIDs |
 | --- | --- |
@@ -712,6 +781,13 @@ pre-standard Falcon and BouncyCastle XMSS OID arcs. These are the approved post-
 | ML-KEM-512, -768, -1024 | `2.16.840.1.101.3.4.4.1` to `.3` |
 | HSS/LMS | `1.2.840.113549.1.9.16.3.17` |
 | XMSS, XMSS^MT | `1.3.6.1.5.5.7.6.34`, `1.3.6.1.5.5.7.6.35` |
+| XMSS, XMSS^MT with SHA-256, BouncyCastle's own OIDs | `1.3.6.1.4.1.22554.2.2.5`, `1.3.6.1.4.1.22554.2.3.5` |
+
+SP 800-208 approves XMSS only with SHA-256 and with two SHAKE256 variants, not with SHA-512 or SHAKE128.
+BouncyCastle's other XMSS OIDs name an unapproved set or, like its pre-hash OIDs and the name XMSS without
+an OID, do not say which set the key uses, so they are `UNKNOWN`. The two standard OIDs (RFC 9802) do not
+name the set either, and CertPing does not read it from the key: a certificate that uses one of them with an
+unapproved set, such as SHA-512, is still shown as `PQC_COMPLIANT`.
 
 An RSA or DSA key whose size is not recorded is not assumed to be 2048 bits: it is
 `DEPRECATED_2030` and its advice says it may already be disallowed. NIST's 2030 milestone is a

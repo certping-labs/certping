@@ -4,6 +4,7 @@
 package com.certping.agent.health;
 
 import com.certping.agent.config.InboundConsumerLifecycle;
+import com.certping.agent.filter.RequestBodyLimitFilter;
 import com.certping.agent.transport.GatewayClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,9 +28,15 @@ import org.springframework.boot.webmvc.autoconfigure.DispatcherServletAutoConfig
 import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.filter.FormContentFilter;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Optional;
 
@@ -62,6 +69,8 @@ class StatusHealthGroupTest {
             AvailabilityProbesAutoConfiguration.class,
             ManagementContextAutoConfiguration.class,
             ServletManagementContextAutoConfiguration.class})
+    // Found by scanning, as in the agent, so a filter that is no longer a component fails the test.
+    @ComponentScan(basePackageClasses = RequestBodyLimitFilter.class)
     static class Actuator {
 
         @Bean
@@ -89,6 +98,30 @@ class StatusHealthGroupTest {
     @Autowired private InboundConsumerLifecycle inboundConsumer;
     @Autowired private HealthEndpointGroups groups;
     @Autowired private GatewayClient gatewayClient;
+
+    /** Spring reads a JSON body for a health check, even though it takes none. */
+    @Test
+    void aHealthCheckWithAnOversizedBodyIsRefused() throws Exception {
+        byte[] body = ("{\"a\":\"" + "x".repeat(RequestBodyLimitFilter.MAX_BODY_BYTES) + "\"}").getBytes(StandardCharsets.UTF_8);
+        mvc.perform(get("/actuator/health").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isContentTooLarge());
+
+        MockHttpServletRequest chunked = new MockHttpServletRequest("GET", "/actuator/health") {
+            @Override
+            public long getContentLengthLong() {
+                return -1;
+            }
+        };
+        chunked.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        chunked.setContent(body);
+        mvc.perform(context -> chunked).andExpect(status().isBadRequest());
+    }
+
+    /** It would read a PUT form of any size into memory, on any path. */
+    @Test
+    void theFormContentFilterIsOff(@Autowired ApplicationContext context) {
+        assertThat(context.getBeansOfType(FormContentFilter.class)).isEmpty();
+    }
 
     @BeforeEach
     void resetRegistry() {

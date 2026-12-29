@@ -10,12 +10,12 @@
 # Built from the per-application images (not from source), so a release's all-in-one carries the
 # same, signed application layers as its separate images. Build context: the repository root.
 #
-#   docker build -f deploy/all-in-one/Dockerfile --build-arg CERTPING_VERSION=0.1.0-beta.1 -t certping .
+#   docker build -f deploy/all-in-one/Dockerfile --build-arg CERTPING_VERSION=0.1.0-beta.2 -t certping .
 #   docker run -d --name certping -p 80:80 -v certping:/var/lib/certping certping
 #
 # The application images default to the release named by CERTPING_VERSION (never :latest). The
 # release workflow passes each image by digest (SERVER_IMAGE=...@sha256:...) instead.
-ARG CERTPING_VERSION=0.1.0-beta.1
+ARG CERTPING_VERSION=0.1.0-beta.2
 ARG SERVER_IMAGE=ghcr.io/certping-labs/certping-server:${CERTPING_VERSION}
 ARG WEB_IMAGE=ghcr.io/certping-labs/certping-web:${CERTPING_VERSION}
 ARG AGENT_IMAGE=ghcr.io/certping-labs/certping-agent:${CERTPING_VERSION}
@@ -57,15 +57,18 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*; \
     ln -s /usr/lib/postgresql/18 /usr/lib/postgresql/current; \
     # One account per service, so none can read another's environment file or data. The server
-    # and the bundled agent share one, as they share the encrypted secrets directory. postgres
-    # and valkey keep the accounts their packages create.
-    for svc in certping:185 certping-notifier:186 certping-web:187 certping-caddy:188; do \
+    # and the bundled agent share one, as they share the encrypted secrets directory; with
+    # CERTPING_SEPARATE_AGENT_KEYS=true the agent runs as certping-agent, whose membership of the
+    # certping group opens only that directory. postgres and valkey keep the accounts their
+    # packages create.
+    for svc in certping:185 certping-notifier:186 certping-web:187 certping-caddy:188 certping-agent:189; do \
         name="${svc%%:*}"; id="${svc##*:}"; \
         groupadd --system --gid "$id" "$name"; \
         useradd --system --uid "$id" --gid "$id" --home /nonexistent --no-create-home \
             --shell /usr/sbin/nologin "$name"; \
     done; \
     usermod --home /var/lib/certping certping; \
+    usermod --append --groups certping certping-agent; \
     mkdir -p /opt/certping /var/lib/certping /var/log/certping; \
     chown certping:certping /var/lib/certping /var/log/certping
 

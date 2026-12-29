@@ -21,7 +21,6 @@ import com.certping.agent.ssl.smallstep.SmallstepRevocationService;
 import tools.jackson.databind.ObjectMapper;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.StringUtils;
@@ -91,15 +90,6 @@ public class ScepConfiguration {
     @Bean
     PkiMessageCodec pkiMessageCodec() {
         return new PkiMessageCodec();
-    }
-
-    /** Bounds the unauthenticated SCEP body before Spring buffers it into a byte[]. */
-    @Bean
-    FilterRegistrationBean<ScepRequestSizeFilter> scepRequestSizeFilter() {
-        FilterRegistrationBean<ScepRequestSizeFilter> registration =
-                new FilterRegistrationBean<>(new ScepRequestSizeFilter());
-        registration.addUrlPatterns("/scep/*");
-        return registration;
     }
 
     @Bean

@@ -32,6 +32,7 @@ volume, Compose in `deploy/compose/.env`, Helm in the `certping` Secret.
 | `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL user and password | **No**, not by editing the file. The database user was created with this password. Change it in PostgreSQL first (`ALTER ROLE`), then in the file. |
 | `PASSWORD_PEPPER_ACTIVE_VERSION`, `PASSWORD_PEPPER_V1` | AES-256 key that seals every password hash and TOTP secret | **Never** replace `V1`. Without it nobody can sign in. Rotate by adding `PASSWORD_PEPPER_V2`, making it active and running the password-hash rotation job ([self-hosting.md](self-hosting.md#protect-the-secrets-of-the-installation)). |
 | `CERTPING_LOCAL_SECRET_KEY` | AES-256 key of the `LOCAL` secret store | **Never.** It decrypts every stored credential, ACME account key and private key. It cannot be rotated in place. |
+| `CERTPING_AGENT_KEY_STORE_KEY` | AES-256 key of the bundled agent's [separate key store](architecture.md#keep-the-bundled-agents-keys-away-from-the-server). In Helm, in the Secret `certping-agent-keys`. | **Never** once the option is on. It decrypts the agent's private keys. |
 | `JWT_SIGNING_KEY_ID`, `JWT_SIGNING_PRIVATE_KEY`, `JWT_PUBLISHED_KEYS`, `JWT_ISSUER`, `JWT_AUDIENCE` | RS256 key that signs access tokens | Rotate with [JWT signing keys](operations.md#jwt-signing-keys). Replacing it signs everyone out. |
 | `PASSWORD_RESET_TOKEN_SECRET` | HMAC key for password-reset links | Yes. Links already sent stop working. |
 | `REDIS_PASSWORD` | Valkey password | Yes, on the server and Valkey together. |
@@ -51,7 +52,7 @@ Back these up separately from the database, and protect them like private keys.
 | `CERTPING_EXTRA_CA_CERTS` | empty | A PEM file of extra CA certificates that the server, notifier and agent trust: a private ACME CA, a TLS-inspecting proxy, an internal SMTP relay or OIDC provider. All-in-one: a path inside the container (mount the file). Compose: a path on the host in `.env`; `deploy/compose/java-entrypoint.sh` mounts and adds it. Helm: `extraCaCerts.configMap` or `extraCaCerts.secret` (key `extraCaCerts.key`, default `ca.crt`) in both charts. The web app is not affected. |
 | `CERTPING_CLIENT_IP_SOURCE` | `LAST_PROXY_HOP` | Which address the audit log and rate limits use. `LAST_PROXY_HOP`: the rightmost `X-Forwarded-For` entry when the request came from a private address. `FRONT_DOOR`: Azure Front Door's `X-Azure-ClientIP` when `X-Azure-FDID` matches. `PEER`: the connection's address. |
 | `CERTPING_CLIENT_IP_FRONT_DOOR_ID` | empty | Your Azure Front Door ID, for `FRONT_DOOR`. |
-| `CERTPING_VERSION` | Compose: `0.1.0-beta.1`. Server: set by the release image | Compose: the image tag; Helm uses `image.tag`. Server (property `certping.version`): the version shown as the image tag in the agent command of **Add agent**. Values that name no published image (`dev`, `latest`, a snapshot) are skipped; then the server's build version is used, else `0.1.0-beta.1`. |
+| `CERTPING_VERSION` | Compose: `0.1.0-beta.2`. Server: set by the release image | Compose: the image tag; Helm uses `image.tag`. Server (property `certping.version`): the version shown as the image tag in the agent command of **Add agent**. Values that name no published image (`dev`, `latest`, a snapshot) are skipped; then the server's build version is used, else `0.1.0-beta.2`. |
 | `CERTPING_IMAGE_PREFIX` | `ghcr.io/certping-labs` | Registry path of the images. Compose only; Helm uses `image.registry`. |
 
 ## Database (PostgreSQL)
@@ -135,6 +136,7 @@ SAML, SCIM and group-to-role mapping are not available in CertPing and have no s
 | `CERTPING_RATE_LIMIT_AUTH_ENABLED` | `true` | Per-address limit on sign-in, MFA, forgot-password, reset-password and the SSO code exchange. |
 | `CERTPING_RATE_LIMIT_AUTH_MAX_REQUESTS` | `20` | Requests per endpoint per address per window. Over it: `429` with `Retry-After`. |
 | `CERTPING_RATE_LIMIT_AUTH_WINDOW` | `PT5M` | The window. |
+| `CERTPING_MAX_REQUEST_BODY_BYTES` | `2097152` (2 MiB) | Largest request body; `413` over it. The agent gateway and multipart uploads have their own limits. |
 | `APP_AUTH_LOCKOUT_MAX_FAILED_ATTEMPTS` | `5` | Failed sign-ins before an account is locked. |
 | `APP_AUTH_LOCKOUT_DURATION` | `PT15M` | How long the lock lasts. |
 | `JWT_EXPIRATION` | `3600000` (1 hour) | Access token lifetime, milliseconds. |
@@ -177,6 +179,9 @@ SAML, SCIM and group-to-role mapping are not available in CertPing and have no s
 | `AGENT_SECRET_STORE_PROVIDER` | `LOCAL` | `LOCAL`, `AZURE_KV`, `AWS_SECRETS_MANAGER` or `GCP_SECRET_MANAGER`. |
 | `CERTPING_LOCAL_SECRET_DIR` | `/var/lib/certping/secrets` | Directory of the `LOCAL` store. |
 | `CERTPING_LOCAL_SECRET_KEY` | empty | Key of the `LOCAL` store; the same value as the server's. |
+| `CERTPING_SEPARATE_AGENT_KEYS` | `false` | `LOCAL` store only. `true` keeps the agent's private keys in a store the server cannot read ([how it works](architecture.md#keep-the-bundled-agents-keys-away-from-the-server)). In Helm, set `bundledAgent.separateKeyStore.enabled`. |
+| `CERTPING_AGENT_KEY_STORE_DIR` | `/var/lib/certping/agent-keys` | Directory of that store. The kits set it. |
+| `CERTPING_AGENT_KEY_STORE_KEY` | generated | Key of that store: base64 of 32 random bytes, different from `CERTPING_LOCAL_SECRET_KEY`. Never give it to the server. |
 | `CLIENT_KV_URI`, `AZURE_KV_AUTH_MODE` | empty, `DEFAULT` | Azure Key Vault URI and auth mode (`WORKLOAD_IDENTITY`, `CLIENT_SECRET`, `CLIENT_CERTIFICATE`, `DEFAULT`). |
 | `AWS_REGION`, `AWS_SM_AUTH_MODE` | empty, `DEFAULT` | AWS Secrets Manager region and auth mode (`WEB_IDENTITY_TOKEN`, `INSTANCE_PROFILE`, `PROFILE`, `STATIC`, `DEFAULT`). |
 | `GCP_PROJECT_ID`, `GCP_SM_AUTH_MODE` | empty, `ADC` | Google Secret Manager project and auth mode (`ADC`, `WORKLOAD_IDENTITY_FEDERATION`, `SA_JSON`). |
@@ -287,6 +292,7 @@ integrations are kept in the same store; only the server reads those.
 | `CERTPING_AGENT_SECRET_STORE_PROVIDER` | `LOCAL` | `LOCAL`, `AZURE_KV`, `AWS_SECRETS_MANAGER` or `GCP_SECRET_MANAGER`. |
 | `CERTPING_LOCAL_SECRET_DIR` | `/var/lib/certping/secrets` | Directory shared with the bundled agent. |
 | `CERTPING_LOCAL_SECRET_KEY` | generated | Base64 of 32 random bytes. Same value on the server and the bundled agent. |
+| `CERTPING_SEPARATE_AGENT_KEYS` | `false` | `true` tells the server that the bundled agent keeps its private keys in its own store, so certificate download is unavailable. The kits set it on both. |
 
 The cloud stores' properties are under `certping.agent-secret-store.*`
 (`AgentSecretStoreProperties` in the server). The kits only configure `LOCAL`.
@@ -316,7 +322,7 @@ before it retries the whole attempt later.
 | `CERTPING_URL` | `http://localhost` | Runtime | Public URL. With `same-origin`, the web app's Node.js server uses it to render API links, so they match what the browser uses. Every kit sets it; change it and restart, no rebuild. |
 | `NEXT_PUBLIC_API_URL` | `same-origin` (Dockerfile default) | Build | Where the browser calls the API. `same-origin` means the page's own origin, with `/api` routed to the server by Caddy or the Ingress, as every kit does. Released images use it, so one image serves any domain and no build argument is needed. A custom build can set an absolute `http(s)` URL, or a path such as `/api-proxy`. |
 | `NEXT_PUBLIC_APP_MODE` | images: `enterprise` | Build | Which sign-in pages are built. |
-| `NEXT_DEPLOYMENT_ID` | empty | Build | Build identifier for Next.js version-skew handling, usually the release version. Dots become hyphens (`0.1.0-beta.1` becomes `0-1-0-beta-1`). |
+| `NEXT_DEPLOYMENT_ID` | empty | Build | Build identifier for Next.js version-skew handling, usually the release version. Dots become hyphens (`0.1.0-beta.2` becomes `0-1-0-beta-2`). |
 | `CERTPING_API_TARGET` | unset | Development only | Origin that `/api-proxy/*` forwards to, with `NEXT_PUBLIC_API_URL=/api-proxy` (`pnpm dev`). It is read when `next build` runs, so setting it on a released image's container does nothing. |
 | `NEXT_PUBLIC_NAMECHEAP_OUTBOUND_IP` | empty | Build | The IP shown in the Namecheap form as the address to allowlist. |
 

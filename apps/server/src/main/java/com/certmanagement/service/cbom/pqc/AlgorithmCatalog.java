@@ -32,7 +32,8 @@ import static com.certmanagement.service.cbom.pqc.AlgorithmFamily.XMSS;
  * <p>Sources: FIPS 204 and 205 and the NIST CSOR registry (ML-DSA, SLH-DSA, ML-KEM and their categories,
  * which NIST IR 8547 Tables 3 and 5 repeat), RFC 8017 and RFC 4055 (RSA), RFC 5480 and RFC 5758 (ECDSA),
  * RFC 8410 (Ed25519, Ed448, X25519, X448), RFC 8708 (HSS/LMS), SEC 2 and SP 800-186 (curves), and the
- * BouncyCastle 1.87 identifiers for composite ML-DSA and Falcon, whose IETF and NIST OIDs are not final.
+ * BouncyCastle 1.87 identifiers for XMSS, and for composite ML-DSA and Falcon, whose IETF and NIST OIDs are not
+ * final.
  */
 public final class AlgorithmCatalog {
 
@@ -44,7 +45,6 @@ public final class AlgorithmCatalog {
     /** BouncyCastle and Open Quantum Safe Falcon arcs; Falcon hybrids there are still FN-DSA drafts. */
     private static final String FALCON_ARC = "1.3.9999.3.";
     private static final String BC_FALCON = "1.3.6.1.4.1.22554.2.7";
-    private static final List<String> BC_XMSS_ARCS = List.of("1.3.6.1.4.1.22554.2.2", "1.3.6.1.4.1.22554.2.3");
 
     private static final Map<String, AlgorithmInfo> BY_OID = new HashMap<>();
     private static final Map<String, Curve> CURVES = new HashMap<>();
@@ -92,6 +92,10 @@ public final class AlgorithmCatalog {
         publicKey("1.2.840.113549.1.9.16.3.17", AlgorithmInfo.postQuantum(LMS, "HSS/LMS", null, null));
         publicKey("1.3.6.1.5.5.7.6.34", AlgorithmInfo.postQuantum(XMSS, "XMSS", null, null));
         publicKey("1.3.6.1.5.5.7.6.35", AlgorithmInfo.postQuantum(XMSS, "XMSS^MT", null, null));
+        // Of BouncyCastle's own XMSS OIDs, SP 800-208 section 5 approves only plain SHA-256: it rules out SHA-512
+        // and SHAKE128, and .8 (SHAKE256) and the pre-hash OIDs do not say whether the key's set is approved.
+        publicKey("1.3.6.1.4.1.22554.2.2.5", AlgorithmInfo.postQuantum(XMSS, null, null, null));
+        publicKey("1.3.6.1.4.1.22554.2.3.5", AlgorithmInfo.postQuantum(XMSS, null, null, null));
         // FN-DSA (Falcon): FIPS 206 not final; BouncyCastle 1.87 identifiers.
         publicKey("1.3.9999.3.6", AlgorithmInfo.postQuantum(FN_DSA, "Falcon-512", 1, 128));
         publicKey("1.3.9999.3.9", AlgorithmInfo.postQuantum(FN_DSA, "Falcon-1024", 5, 256));
@@ -208,9 +212,6 @@ public final class AlgorithmCatalog {
         }
         if (id.startsWith(FALCON_ARC) || id.startsWith(BC_FALCON)) {
             return AlgorithmInfo.postQuantum(FN_DSA, null, null, null);
-        }
-        for (String arc : BC_XMSS_ARCS) {
-            if (id.equals(arc) || id.startsWith(arc + ".")) return AlgorithmInfo.postQuantum(XMSS, null, null, null);
         }
         return AlgorithmInfo.UNKNOWN;
     }

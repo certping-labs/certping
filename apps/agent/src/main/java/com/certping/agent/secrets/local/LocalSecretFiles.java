@@ -8,18 +8,24 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Secrets as AES-256-GCM encrypted files in one directory, the no-cloud secret store.
@@ -35,6 +41,8 @@ public final class LocalSecretFiles {
 
     public static final String HANDLE_PREFIX = "local:";
     private static final Pattern NAME = Pattern.compile("^[A-Za-z0-9_-]{1,160}$");
+    private static final String SHARED_KEY_SETTING = "CERTPING_LOCAL_SECRET_KEY";
+    private static final String SUFFIX = ".secret";
     private static final byte VERSION = 1;
     private static final int IV_BYTES = 12;
     private static final int TAG_BITS = 128;
@@ -42,20 +50,28 @@ public final class LocalSecretFiles {
 
     private final Path directory;
     private final SecretKeySpec key;
+    private final String keySetting;
 
     public LocalSecretFiles(Path directory, String base64Key) {
+        this(directory, base64Key, SHARED_KEY_SETTING);
+    }
+
+    /** {@code keySetting}: the environment variable the key comes from, for error messages. */
+    LocalSecretFiles(Path directory, String base64Key, String keySetting) {
+        this.keySetting = keySetting;
         if (base64Key == null || base64Key.isBlank()) {
-            throw new IllegalStateException("The LOCAL secret store needs a key: set CERTPING_LOCAL_SECRET_KEY to "
-                    + "the base64 of 32 random bytes (openssl rand -base64 32), the same on server and agent");
+            throw new IllegalStateException("The LOCAL secret store needs a key: set " + keySetting + " to "
+                    + "the base64 of 32 random bytes (openssl rand -base64 32)"
+                    + (SHARED_KEY_SETTING.equals(keySetting) ? ", the same on server and agent" : ""));
         }
         byte[] raw;
         try {
             raw = Base64.getDecoder().decode(base64Key.trim());
         } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("CERTPING_LOCAL_SECRET_KEY is not valid base64", e);
+            throw new IllegalStateException(keySetting + " is not valid base64", e);
         }
         if (raw.length != 32) {
-            throw new IllegalStateException("CERTPING_LOCAL_SECRET_KEY must decode to 32 bytes, got " + raw.length);
+            throw new IllegalStateException(keySetting + " must decode to 32 bytes, got " + raw.length);
         }
         this.key = new SecretKeySpec(raw, "AES");
         this.directory = directory;
@@ -133,8 +149,8 @@ public final class LocalSecretFiles {
             byte[] plain = cipher.doFinal(data, 1 + IV_BYTES, data.length - 1 - IV_BYTES);
             return Optional.of(new String(plain, StandardCharsets.UTF_8));
         } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Secret '" + name + "' does not decrypt with this key: the server "
-                    + "and agent must share CERTPING_LOCAL_SECRET_KEY", e);
+            throw new IllegalStateException("Secret '" + name + "' does not decrypt with " + keySetting
+                    + (SHARED_KEY_SETTING.equals(keySetting) ? ": the server and agent must share it" : ""), e);
         }
     }
 
@@ -148,8 +164,41 @@ public final class LocalSecretFiles {
         return Files.deleteIfExists(file(name));
     }
 
+    Path directory() {
+        return directory;
+    }
+
+    List<String> names() throws IOException {
+        try (Stream<Path> files = Files.list(directory)) {
+            return files.map(file -> file.getFileName().toString())
+                    .filter(file -> file.endsWith(SUFFIX))
+                    .map(file -> file.substring(0, file.length() - SUFFIX.length()))
+                    .filter(LocalSecretFiles::isName).sorted().toList();
+        }
+    }
+
+    /** Forces a written secret and its directory entry to disk. */
+    void flush(String name) throws IOException {
+        for (Path path : List.of(file(name), directory)) {
+            try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ)) {
+                channel.force(true);
+            }
+        }
+    }
+
+    /** Removes what a write that never finished left behind; no handle was ever returned for it. */
+    void deleteUnfinishedWrites(Predicate<String> name) throws IOException {
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(directory, ".*.tmp")) {
+            for (Path file : files) {
+                if (name.test(file.getFileName().toString().substring(1))) {
+                    Files.deleteIfExists(file);
+                }
+            }
+        }
+    }
+
     private Path file(String name) {
-        return directory.resolve(name + ".secret");
+        return directory.resolve(name + SUFFIX);
     }
 
     private static void requireName(String name) {

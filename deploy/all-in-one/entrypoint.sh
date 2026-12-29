@@ -9,6 +9,8 @@
 # one environment file per service with only the values that service needs, then hands over to
 # supervisord, which runs every service as an unprivileged user:
 #   certping (185)           server and bundled agent (they share the encrypted secrets volume)
+#   certping-agent (189)     bundled agent when CERTPING_SEPARATE_AGENT_KEYS=true: its private keys
+#                            are in agent-keys/, which the server's account cannot open
 #   certping-notifier (186)  notifier
 #   certping-web (187)       web app
 #   certping-caddy (188)     Caddy (TLS certificates in caddy/)
@@ -37,6 +39,13 @@ admin_domain="${url#*://}"; admin_domain="${admin_domain%%/*}"; admin_domain="${
 [[ "$admin_domain" == "localhost" || "$admin_domain" == "127.0.0.1" ]] && admin_domain="certping.local"
 first_start=0
 
+separate="${CERTPING_SEPARATE_AGENT_KEYS:-false}"
+case "$separate" in
+  true)  agent_user=certping-agent ;;
+  false) agent_user=certping ;;
+  *) echo "CERTPING_SEPARATE_AGENT_KEYS must be true or false (got '$separate')" >&2; exit 2 ;;
+esac
+
 # Earlier images ran Redis 8 with its data in redis/. Valkey replaced it and cannot read the
 # RDB format 12 that Redis 8 writes. The store holds only short-lived state (revoked access tokens,
 # rate-limit counters, the feature flag version), so Valkey starts empty and the old files are
@@ -57,6 +66,14 @@ mkdir -p "$data/secrets" "$data/valkey" "$data/caddy" /var/run/postgresql /var/l
   /var/cache/certping-web "$run"
 chown certping:certping "$data" "$data/secrets" /var/log/certping
 chmod 0770 "$data/secrets"
+if [[ "$separate" == true ]]; then
+  # The server's account must not own the parent directory: it could swap what is in it.
+  chown root:root "$data"
+  chmod 0755 "$data"
+  mkdir -p "$data/agent-keys"
+  chown -R certping-agent:certping-agent "$data/agent-keys"
+  chmod 0700 "$data/agent-keys"
+fi
 # Earlier images ran the store and Caddy as certping; each now has its own account.
 chown -R valkey:valkey "$data/valkey"
 chmod 0700 "$data/valkey"
@@ -88,6 +105,7 @@ if [[ ! -f "$config" ]]; then
     echo "CERTPING_BOOTSTRAP_AGENT_TOKEN='cpa_$(token 43)'"
     echo "CERTPING_BOOTSTRAP_AGENT_ORG=''"
     echo "CERTPING_LOCAL_SECRET_KEY='$(rand 32)'"
+    echo "CERTPING_AGENT_KEY_STORE_KEY='$(rand 32)'"
     # The first Platform Super Admin, created by the server at its first start. The password is
     # random per installation and must be changed at the first sign-in.
     # Values given to the container win over the generated ones.
@@ -103,6 +121,10 @@ fi
 # Volumes from before the store had a password: add one.
 if ! grep -q '^REDIS_PASSWORD=' "$config"; then
   echo "REDIS_PASSWORD='$(token 40)'" >> "$config"
+fi
+# Volumes from before the agent could keep its keys apart from the server.
+if ! grep -q '^CERTPING_AGENT_KEY_STORE_KEY=' "$config"; then
+  echo "CERTPING_AGENT_KEY_STORE_KEY='$(rand 32)'" >> "$config"
 fi
 
 # The public URL comes from the container's environment on every start, so it can change.
@@ -129,13 +151,18 @@ write_env() {
   chmod 0600 "$file.next"
   mv "$file.next" "$file"
 }
-# The server needs nearly every key (database, Valkey, pepper, JWT, tokens, secret store).
-mapfile -t all_keys < <(grep -oE '^[A-Z0-9_]+=' "$config" | tr -d '=' | grep -v '^CERTPING_SITE_ADDRESS$')
+# The server needs nearly every key (database, Valkey, pepper, JWT, tokens, secret store), but never
+# the key of the agent's own store.
+mapfile -t all_keys < <(grep -oE '^[A-Z0-9_]+=' "$config" | tr -d '=' \
+  | grep -vx -e CERTPING_SITE_ADDRESS -e CERTPING_AGENT_KEY_STORE_KEY)
 write_env server.env   certping          "${all_keys[@]}"
 # The release this image is (ENV CERTPING_VERSION from the build); the server shows it as the
 # agent image tag in the "Add agent" command. Written on every start, so an upgrade updates it.
 printf 'CERTPING_VERSION=%q\n' "${CERTPING_VERSION:-}" >> "$run/server.env"
-write_env agent.env    certping          CERTPING_URL CERTPING_BOOTSTRAP_AGENT_TOKEN CERTPING_LOCAL_SECRET_KEY
+agent_keys=(CERTPING_URL CERTPING_BOOTSTRAP_AGENT_TOKEN CERTPING_LOCAL_SECRET_KEY)
+# Only while the agent has its own account: otherwise the server's account can read agent.env.
+[[ "$separate" != true ]] || agent_keys+=(CERTPING_AGENT_KEY_STORE_KEY)
+write_env agent.env    "$agent_user"     "${agent_keys[@]}"
 write_env notifier.env certping-notifier CERTPING_URL DB_USERNAME DB_PASSWORD CERTPING_INTERNAL_TOKEN BOOTSTRAP_SUPER_ADMIN_EMAIL
 write_env web.env      certping-web      CERTPING_URL
 write_env caddy.env    certping-caddy    CERTPING_SITE_ADDRESS
@@ -223,4 +250,6 @@ if [[ -n "${CERTPING_EXTRA_CA_CERTS:-}" ]]; then
   log "trusting $count extra CA certificate(s) from $CERTPING_EXTRA_CA_CERTS"
 fi
 
+# supervisord.conf reads both; the server and the agent inherit the switch.
+export CERTPING_AGENT_USER="$agent_user" CERTPING_SEPARATE_AGENT_KEYS="$separate"
 exec /usr/bin/supervisord -c /etc/certping/supervisord.conf
