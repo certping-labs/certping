@@ -63,6 +63,7 @@ describe("toCertificateExportError", () => {
       { code: "CERT_NOT_EXPORTABLE", reason: "NOT_PLATFORM_STORED" },
       "your own key vault",
     ],
+    [409, { reason: "KEPT_BY_AGENT" }, "where the CertPing server can't read"],
     [409, { error: { reason: "EXPIRED" } }, "has expired, so"],
     [409, { reason: "KEY_HELD_EXTERNALLY" }, "held outside CertPing"],
     [409, { reason: "NO_MATERIAL" }, "doesn't hold the files"],

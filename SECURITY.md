@@ -71,7 +71,7 @@ rating. Hardening suggestions are welcome as normal issues or pull requests.
 
 ## Supported versions
 
-CertPing is pre-1.0. v0.1.0-beta.1 is a public beta. There is no long-term support
+CertPing is pre-1.0. v0.1.0-beta.2 is a public beta. There is no long-term support
 branch.
 
 | Version | Security fixes |
@@ -200,16 +200,23 @@ are known and are good starting places for a researcher:
   agent groups, or use one organization per trust zone. Groups cover the jobs
   of the credentials put in them, not a secret store that several agents can
   read ([docs/architecture.md#key-custody-and-trust](docs/architecture.md#trust-model-of-agent-tokens)).
-- In the all-in-one and Compose installs, and in Helm with the bundled agent,
-  the server and the bundled agent share one local key store and its key, so
-  the server host can read the private keys
+- By default, in the all-in-one and Compose installs, and in Helm with the
+  bundled agent, the server and the bundled agent share one local key store and
+  its key, so the server can read the private keys
   ([docs/architecture.md#key-custody-and-trust](docs/architecture.md#when-the-server-can-read-a-key)).
-- First-run setup has no setup token. With no bootstrap admin configured,
-  whoever reaches the setup screen first becomes the admin
+  An option gives the agent a store the server process cannot read. It does not
+  protect against root on the host or a cluster administrator, and a server
+  under an attacker's control can still order the agent to deploy a certificate
+  with its key to a target the attacker chose
+  ([how it works and its limits](docs/architecture.md#keep-the-bundled-agents-keys-away-from-the-server)).
+- Release 0.1.0-beta.1 has no setup token for first-run setup. With no bootstrap admin
+  configured, whoever reaches the setup screen first becomes the admin. Later releases
+  ask for a one-time token from the server log
   ([docs/architecture.md#key-custody-and-trust](docs/architecture.md#first-run-setup)).
-- Kubernetes deployment replaces a Secret of the same name even when another
-  tool manages it, and the all namespaces option copies the private key into
-  every namespace.
+- The Kubernetes all namespaces option copies the private key into every
+  namespace. Release 0.1.0-beta.1 also replaces a Secret of the same name even
+  when another tool manages it; later releases refuse unless the target allows
+  takeover.
 - Agents connect to hosts that operators configure (F5, EJBCA, Smallstep and
   others), often on private networks. Do not share one agent's network
   position between organizations that should not reach each other's systems.

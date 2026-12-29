@@ -21,6 +21,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -49,7 +50,7 @@ class KubernetesDeploymentAdapterTest {
                 eq(java.util.Map.of("dev", "example-dev-tls", "prod", "example-prod-tls")),
                 eq(false),
                 eq("42"),
-                eq("cert-0001")))
+                eq("cert-0001"), anyBoolean()))
                 .thenReturn(new KubernetesSecretService.KubernetesDeploymentSummary(
                         2, List.of("dev/example-dev-tls", "prod/example-prod-tls"), List.of()));
         DeploymentResult result = adapter.deploy(buildBundle(), buildMessage("""
@@ -74,7 +75,7 @@ class KubernetesDeploymentAdapterTest {
                 eq(java.util.Map.of("dev", "example-dev-tls", "prod", "example-prod-tls")),
                 eq(false),
                 eq("42"),
-                eq("cert-0001"));
+                eq("cert-0001"), eq(false));
     }
 
     @Test
@@ -88,11 +89,11 @@ class KubernetesDeploymentAdapterTest {
                 eq(java.util.Map.of("all_namespaces", "shared-prod-tls")),
                 eq(true),
                 eq("42"),
-                eq("cert-0001")))
+                eq("cert-0001"), eq(true)))
                 .thenReturn(new KubernetesSecretService.KubernetesDeploymentSummary(
                         3, List.of("a/shared-prod-tls"), List.of()));
         DeploymentResult result = adapter.deploy(buildBundle(), buildMessage("""
-                { "authProvider": "SA_INCLUSTER", "clusterName": "prod-cluster", "nsMaps": { "all_namespaces": "shared-prod-tls" } }
+                { "authProvider": "SA_INCLUSTER", "clusterName": "prod-cluster", "nsMaps": { "all_namespaces": "shared-prod-tls" }, "allowTakeover": true }
                 """));
 
         assertThat(result.targetResourceId()).isEqualTo("k8s://prod-cluster/tls-secrets/3");
@@ -270,7 +271,7 @@ class KubernetesDeploymentAdapterTest {
         when(kubernetesSecretService.deployTlsSecrets(
                 any(), eq("prod-cluster"), eq("api.example.com"), any(),
                 eq(false), eq(java.util.Map.of("ns1", "s1", "ns2", "s2")),
-                eq(false), eq("42"), eq("cert-0001")))
+                eq(false), eq("42"), eq("cert-0001"), anyBoolean()))
                 .thenReturn(new KubernetesSecretService.KubernetesDeploymentSummary(
                         2, List.of("ns1/s1", "ns2/s2"), List.of()));
         DeploymentResult r = adapter.deploy(buildBundle(), buildMessage("""
@@ -304,7 +305,7 @@ class KubernetesDeploymentAdapterTest {
         when(kubernetesSecretService.deployTlsSecrets(
                 any(), eq("prod-cluster"), eq("api.example.com"), any(),
                 eq(true), eq(java.util.Map.of("all_namespaces", "shared")),
-                eq(true), eq("42"), eq("cert-0001")))
+                eq(true), eq("42"), eq("cert-0001"), anyBoolean()))
                 .thenReturn(new KubernetesSecretService.KubernetesDeploymentSummary(1, List.of(), List.of()));
         DeploymentResult r = adapter.deploy(buildBundle(), buildMessage("""
                 { "authProvider": "AWS", "clusterName": "prod-cluster",
@@ -317,7 +318,7 @@ class KubernetesDeploymentAdapterTest {
     void deploy_gcpAuthProvider_supportsAuthRefresh() {
         when(kubernetesSecretService.deployTlsSecrets(
                 any(), eq("prod-cluster"), eq("api.example.com"), any(),
-                eq(true), any(), eq(true), eq("42"), eq("cert-0001")))
+                eq(true), any(), eq(true), eq("42"), eq("cert-0001"), anyBoolean()))
                 .thenReturn(new KubernetesSecretService.KubernetesDeploymentSummary(1, List.of(), List.of()));
         DeploymentResult r = adapter.deploy(buildBundle(), buildMessage("""
                 { "authProvider": "GCP", "clusterName": "prod-cluster",
@@ -330,7 +331,7 @@ class KubernetesDeploymentAdapterTest {
     void deploy_azureAuthProvider_supportsAuthRefresh() {
         when(kubernetesSecretService.deployTlsSecrets(
                 any(), eq("prod-cluster"), eq("api.example.com"), any(),
-                eq(true), any(), eq(true), eq("42"), eq("cert-0001")))
+                eq(true), any(), eq(true), eq("42"), eq("cert-0001"), anyBoolean()))
                 .thenReturn(new KubernetesSecretService.KubernetesDeploymentSummary(1, List.of(), List.of()));
         DeploymentResult r = adapter.deploy(buildBundle(), buildMessage("""
                 { "authProvider": "AZURE", "clusterName": "prod-cluster",
@@ -343,7 +344,7 @@ class KubernetesDeploymentAdapterTest {
     void deploy_saTokenAuthProvider_supportsAuthRefresh() {
         when(kubernetesSecretService.deployTlsSecrets(
                 any(), eq("prod-cluster"), eq("api.example.com"), any(),
-                eq(true), any(), eq(true), eq("42"), eq("cert-0001")))
+                eq(true), any(), eq(true), eq("42"), eq("cert-0001"), anyBoolean()))
                 .thenReturn(new KubernetesSecretService.KubernetesDeploymentSummary(1, List.of(), List.of()));
         DeploymentResult r = adapter.deploy(buildBundle(), buildMessage("""
                 { "authProvider": "SA_TOKEN", "clusterName": "prod-cluster",

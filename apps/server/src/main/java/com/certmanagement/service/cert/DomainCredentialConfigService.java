@@ -15,6 +15,7 @@ import com.certmanagement.repository.RenewalScheduleRepository;
 import com.certmanagement.repository.UserDomainCertRepository;
 import com.certmanagement.service.audit.CredentialAuditRecorder;
 import com.certmanagement.service.deployment.CertDeploymentConfigService;
+import com.certmanagement.service.deployment.KubernetesDeploymentConfigResolver;
 import com.certmanagement.repository.CredentialReferenceRepository;
 import com.certmanagement.service.lifecycle.FeatureLifecycleLock;
 import com.certmanagement.service.agent.AgentGroupService;
@@ -149,6 +150,8 @@ public class DomainCredentialConfigService {
             if (!isK8s) {
                 throw new BadRequestException("config (kubernetes) is supported only for provider KUBERNETES_SECRETS");
             }
+            KubernetesDeploymentConfigResolver.requireExplicitConfigForTakeover(
+                    request.getConfig().getUseDefault(), request.getConfig().getAllowTakeover());
             boolean useDefault = Boolean.TRUE.equals(request.getConfig().getUseDefault());
             if (useDefault) {
                 if (request.getConfig().getNsSecretMap() != null) {
@@ -161,7 +164,7 @@ public class DomainCredentialConfigService {
                         organizationId,
                         config.getUserDomainCertId(),
                         cred,
-                        request.getConfig().getNsSecretMap());
+                        request.getConfig().getNsSecretMap(), Boolean.TRUE.equals(request.getConfig().getAllowTakeover()));
             }
         } else if (request.getTargets() != null) {
             if (isK8s) {
@@ -223,7 +226,8 @@ public class DomainCredentialConfigService {
         boolean onlyVerification = request.getVerification() != null
                 && request.getConfig() == null && request.getTargets() == null;
         if (onlyVerification) {
-            log.debug("Only the verification of the target changes: domain={}, credXref={}", domain, credXref);
+            log.debug("Only the verification of the target changes: domain={}, credXref={}",
+                    sanitizeForLog(domain), sanitizeForLog(credXref));
         } else if (isK8s) {
             if (request.getConfig() == null || Boolean.TRUE.equals(request.getConfig().getUseDefault())) {
                 throw new BadRequestException(
@@ -233,7 +237,7 @@ public class DomainCredentialConfigService {
                     organizationId,
                     config.getUserDomainCertId(),
                     cred,
-                    request.getConfig().getNsSecretMap());
+                    request.getConfig().getNsSecretMap(), Boolean.TRUE.equals(request.getConfig().getAllowTakeover()));
         } else {
             if (request.getTargets() == null) {
                 throw new BadRequestException("targets is required when editing a non-Kubernetes deployment target");
@@ -246,7 +250,8 @@ public class DomainCredentialConfigService {
                 organizationId, config.getUserDomainCertId(), cred, request.getVerification());
 
         credentialAudit.deploymentTargetUpdated(cred, domain);
-        log.info("Deployment target edited: domain={}, credXref={}", domain, credXref);
+        log.info("Deployment target edited: domain={}, credXref={}",
+                sanitizeForLog(domain), sanitizeForLog(credXref));
         return config;
     }
 
@@ -266,8 +271,19 @@ public class DomainCredentialConfigService {
             credentialAudit.deploymentTargetRemoved(organizationId, credXref,
                     credentialRepository.findByCredentialXrefAndOrganizationId(credXref, organizationId).orElse(null),
                     domain);
-            log.info("Deployment target removed: domain={}, credXref={}", domain, credXref);
+            log.info("Deployment target removed: domain={}, credXref={}",
+                    sanitizeForLog(domain), sanitizeForLog(credXref));
         }
         return config;
+    }
+
+    private String sanitizeForLog(String value) {
+        if (value == null) {
+            return null;
+        }
+        return value
+                .replace('\n', '_')
+                .replace('\r', '_')
+                .replace('\t', '_');
     }
 }

@@ -80,6 +80,8 @@ class CryptoPolicyRulesTest {
         CryptoPolicyParams family = normalize(CERT_ALLOWED_KEY_ALGORITHMS, CryptoPolicyParams.anyOf("ml-dsa", "p-384"));
 
         assertThat(exact.values()).containsExactly("ML-DSA-87");
+        assertThat(normalize(CERT_ALLOWED_KEY_ALGORITHMS, CryptoPolicyParams.anyOf("XMSS", "XMSSMT")).values())
+                .containsExactly("XMSS", "XMSS^MT");
         assertThat(family.values()).containsExactly("ML_DSA", "P-384");
         assertThat(cert(CERT_ALLOWED_KEY_ALGORITHMS, exact, ML_DSA_87)).isEmpty();
         assertThat(cert(CERT_ALLOWED_KEY_ALGORITHMS, exact, RSA_3072)).contains("RSA key");
@@ -95,6 +97,17 @@ class CryptoPolicyRulesTest {
         assertThat(cert(CERT_ALLOWED_SIGNATURE_ALGORITHMS, p, ML_DSA_87)).isEmpty();
         assertThat(cert(CERT_ALLOWED_SIGNATURE_ALGORITHMS, p, RSA_2048)).contains("Signed with SHA256withRSA");
         assertThat(cert(CERT_ALLOWED_SIGNATURE_ALGORITHMS, p, NOTHING)).contains("Signature algorithm not recorded");
+    }
+
+    @Test
+    void aSignatureNamedByItsOidReadsAsInTheReport() {
+        CertificateAlgorithms cert = new CertificateAlgorithms("2.16.840.1.101.3.4.3.20", null, null, null, null,
+                null, "2.16.840.1.101.3.4.3.20", null);
+
+        assertThat(cert(CERT_ALLOWED_SIGNATURE_ALGORITHMS,
+                normalize(CERT_ALLOWED_SIGNATURE_ALGORITHMS, CryptoPolicyParams.anyOf("SLH-DSA")), cert)).isEmpty();
+        assertThat(cert(CERT_ALLOWED_SIGNATURE_HASHES,
+                normalize(CERT_ALLOWED_SIGNATURE_HASHES, CryptoPolicyParams.anyOf("SHA-512")), cert)).isEmpty();
     }
 
     @Test

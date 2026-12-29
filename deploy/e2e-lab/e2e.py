@@ -311,6 +311,17 @@ def agents_page(token):
     return agent
 
 
+@step("Agent keeps its keys apart: the Agents page says so and the server refuses a download")
+def keys_apart(token, xref):
+    agent = next(a for a in http("GET", "/api/v1/agents", token)["agents"] if a.get("bundled"))
+    if agent.get("separateKeyStore") is not True:
+        raise RuntimeError(f"the bundled agent does not report a separate key store: {agent}")
+    for fmt in ("PRIVATE_KEY_PEM", "FULLCHAIN_PEM"):
+        refused = http("POST", f"/api/v1/certs/{xref}/export", token, {"format": fmt}, ok=(409,))
+        if refused.get("reason") != "KEPT_BY_AGENT":
+            raise RuntimeError(f"download of {fmt} was not refused as expected: {refused}")
+
+
 @step("Kubernetes discovery finds the deployed certificate and marks it managed")
 def discover(token, k8s_xref, serial):
     http("POST", "/api/v1/discovery/trigger", token,
@@ -429,6 +440,46 @@ def renew(token, xref, old_serial):
     new = wait_for("the renewed certificate in Kubernetes",
                    lambda: (s := secret_serial()) != old_serial and s, timeout=420)
     return new
+
+
+@step("A Secret another tool manages is refused, and replaced only with explicit takeover")
+def secret_ownership(token, xref, k8s_xref, serial):
+    name = "foreign-tls"
+    made = subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                           "-subj", "/CN=other-tool", "-keyout", "-", "-out", "-"],
+                          capture_output=True, text=True, check=True).stdout
+    kubectl("apply", "-f", "-", stdin=json.dumps({
+        "apiVersion": "v1", "kind": "Secret", "type": "kubernetes.io/tls",
+        "metadata": {"name": name, "namespace": NAMESPACE,
+                     "annotations": {"cert-manager.io/certificate-name": "web"}},
+        "stringData": {"tls.crt": made[made.index("-----BEGIN CERTIFICATE"):],
+                       "tls.key": made[:made.index("-----BEGIN CERTIFICATE")]}}))
+
+    def held():
+        raw = kubectl("-n", NAMESPACE, "get", "secret", name, "-o", "jsonpath={.data.tls\\.crt}")
+        return serial_of_pem(base64.b64decode(raw).decode())
+
+    before = held()
+
+    def deploy(**extra):
+        http("POST", f"/api/v1/certs/{xref}/deploy", token, {
+            "deploymentCredentialXref": k8s_xref, "targetType": "KUBERNETES_SECRETS", "useDefault": False,
+            "config": [{NAMESPACE: name}], **extra})
+
+    deploy()
+    wait_for("the refusal in the deployment history",
+             lambda: "CertPing does not manage it" in json.dumps(
+                 http("GET", f"/api/v1/deployments?certificateXref={xref}&size=20", token)), timeout=180)
+    if held() != before:
+        raise RuntimeError("the refused deployment changed the other tool's Secret")
+
+    deploy(allowTakeover=True)
+    wait_for("the issued certificate in the Secret after takeover", lambda: held() == serial, timeout=180)
+
+    # Later renewals go to the lab's own Secret again.
+    http("POST", f"/api/v1/certs/{xref}/deploy", token, {
+        "deploymentCredentialXref": k8s_xref, "targetType": "KUBERNETES_SECRETS", "useDefault": False,
+        "config": [{NAMESPACE: SECRET_NAME}]})
 
 
 # Two TLS servers on the cluster node that serve the deployed Secret. nginx reads a certificate only when it
@@ -590,7 +641,6 @@ def endpoint_not_switched(token, k8s_xref, first_serial):
         raise RuntimeError(f"expected one email about the endpoint, got {len(notices())}")
     check_endpoint(token, k8s_xref)
 
-
 def psql(sql):
     return compose("exec", "-T", "certping", "su", "postgres", "-c",
                    f"psql -d certping -v ON_ERROR_STOP=1 -tAc \"{sql}\"").strip()
@@ -696,8 +746,11 @@ def main():
     xref, serial = issue(token, dns_xref, k8s_xref)
     certificate_authorities(token)
     bundled = agents_page(token)
+    if os.environ.get("CERTPING_SEPARATE_AGENT_KEYS") == "true":
+        keys_apart(token, xref)
     discover(token, k8s_xref, serial)
     agent_groups(token, bundled["agentId"], k8s_xref)
+    secret_ownership(token, xref, k8s_xref, serial)
     serve_secret(token, k8s_xref, serial)
     discover_endpoints(token, serial)
     renewed = renew(token, xref, serial)

@@ -12,6 +12,7 @@ import com.certmanagement.exception.GlobalExceptionHandler;
 import com.certmanagement.security.CallerPermissions;
 import com.certmanagement.security.GatewayRequestContext;
 import com.certmanagement.security.OrgResolver;
+import com.certmanagement.security.RequestBodyLimitFilter;
 import com.certmanagement.service.cert.export.CertificateExportService;
 import com.certmanagement.service.cert.export.ExportedCertificateFile;
 import io.swagger.v3.oas.annotations.Operation;
@@ -74,7 +75,10 @@ public class CertExportController {
      * instead of the generic 400 body.
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<Object> handleUnreadableBody(HttpMessageNotReadableException ex, HttpServletRequest request) {
+    public ResponseEntity<?> handleUnreadableBody(HttpMessageNotReadableException ex, HttpServletRequest request) {
+        if (RequestBodyLimitFilter.causedByTooLarge(ex)) {
+            return GlobalExceptionHandler.bodyTooLarge(request);
+        }
         return GlobalExceptionHandler.certExportErrorResponse(
                 CertExportException.invalidRequest(UNREADABLE_BODY_MESSAGE), request);
     }

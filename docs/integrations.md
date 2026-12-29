@@ -79,7 +79,7 @@ nameserver, and deletes the records afterwards.
 | Namecheap | `NAMECHEAP` | `apiUser`, `username`, `apiKey` | API key, plus `NAMECHEAP_CLIENT_IP` on the agent set to the allowlisted IP. The agent rewrites the full host record set, as Namecheap's API requires ([apps/agent/README.md](../apps/agent/README.md#namecheap-dns)). | Beta (mocks) |
 | CertPing DNS | `CERTPING` | `apiKey` (`cpk_live_...`) | Token for domains on CertPing's hosted nameservers; base URL `CERTPING_DNS_API_URL` | End to end, against a local stand-in of the API |
 
-Azure DNS and Google Cloud DNS are not supported in 0.1.0-beta.1. With any other DNS host, use manual
+Azure DNS and Google Cloud DNS are not supported in 0.1.0-beta.2. With any other DNS host, use manual
 issuance (**I'll add a DNS record**), which does not renew automatically.
 
 ## Deployment targets
@@ -153,8 +153,20 @@ of these requests:
 An agent connects to each endpoint and compares the SHA-256 fingerprint of the certificate it
 serves with the one deployed. It does not check the chain or the name. An endpoint that does not
 serve it yet is checked again after 30 seconds, then with pauses that grow to 5 minutes, until
-`retryMinutes` have passed. Behind a load balancer one connection reaches one server, so name each
-server as an endpoint of its own to check them all.
+`retryMinutes` have passed.
+
+When a name has several A or AAAA records, the agent checks every address at the same time, up to 16,
+and the endpoint is verified only when all of them serve the certificate. An address that does not
+answer counts as not reachable, and the result names it. Addresses the agent may not connect to are
+left out, and so are IPv6 addresses when the agent has no IPv6 network and another address can be
+checked; a verified endpoint says when addresses were left out. An agent whose IPv6 network is set up
+but has no working route reports IPv6 addresses as not reachable. Behind a load balancer one address
+can still stand for several servers, so name each server as an endpoint of its own to check them all.
+
+A server can hold an RSA and an ECDSA certificate for the same name. The agent asks for the one with
+the key type of the deployed certificate, over TLS 1.2 and 1.3. One case cannot be told apart: a server
+that speaks only TLS 1.3 and whose RSA certificate comes from an ECDSA CA can show its ECDSA
+certificate, which is then reported as another certificate.
 
 The deployment stays successful whatever the check finds. Its result is separate, in **Deployments**
 and as `verification.status` in `GET /api/v1/deployments`:
@@ -167,6 +179,11 @@ and as `verification.status` in `GET /api/v1/deployments`:
 | `UNREACHABLE` | Endpoint not reachable | Time is up and an endpoint could not be reached over TLS |
 | `NOT_CHECKED` | Could not be checked | No agent could do the check, for example because it is too old |
 | `SUPERSEDED` | Replaced by newer deployment | A newer deployment to the same target succeeded first |
+
+A check that is still running ends without a result or a notice when its target, its setting, the
+certificate or the domain is removed, or when deployments are switched off for the organization. The
+deployment then shows no check. An endpoint taken out of the setting is no longer checked; one that
+is added or changed is checked from the next deployment on.
 
 When a check ends as `OTHER_CERTIFICATE`, `UNREACHABLE` or `NOT_CHECKED`, CertPing raises an alert
 and sends one notice for that deployment, by email and to the connected apps.
@@ -318,9 +335,32 @@ Prefer namespace-scoped `Role` and `RoleBinding` objects. Use a `ClusterRole` on
 deploys to all namespaces or a cluster-wide deployment is deliberate.
 
 Deploying to all namespaces writes the private key into every namespace of the cluster, including
-`kube-system`. List the namespaces you need instead. The agent also replaces an existing Secret of
-the same name, even one that cert-manager or another tool manages, so do not target such a Secret
+`kube-system`. List the namespaces you need instead
 ([Kubernetes namespace scope](architecture.md#kubernetes-scope-to-the-namespaces-you-need)).
+
+The agent only updates Secrets that CertPing wrote, which carry the label
+`app.kubernetes.io/managed-by: certping-agent`. If a Secret of the same name exists without that
+label, or has an owner reference or a `cert-manager.io/certificate-name` annotation, the deployment
+fails with `DEPLOY_K8S_SECRET_NOT_OWNED` before anything is written. Application Gateway for
+Containers is checked one namespace at a time, so namespaces before the refused one may already have
+the new certificate. To replace such a Secret:
+
+1. Stop the other tool from managing it (for cert-manager, delete the `Certificate` or the ingress
+   annotation). Otherwise both tools keep overwriting each other.
+2. Choose "Replace Secrets that CertPing does not manage" on the target, or send
+   `"allowTakeover": true` in the API: next to `nsSecretMap` in a target's config, or next to
+   `config` in a deploy request. For Application Gateway for Containers, send it next to
+   `targets.secrets`; the web app has no switch for it there but keeps a saved one. It cannot be
+   combined with `useDefault`: send the namespaces and Secret names with it.
+
+Taking a Secret over drops its other labels, annotations and owner references. Only a
+`kubernetes.io/tls` Secret can be taken over, because Kubernetes cannot change a Secret's type; any
+other type fails with `DEPLOY_K8S_SECRET_TYPE_MISMATCH` and is left unchanged.
+
+The agent makes this check, so it needs the upgraded agent. Agents up to release 0.1.0-beta.1 replace
+any Secret of the same name, also when the server is newer: upgrade the agents you installed separately
+too. After the upgrade, renewals stop with `DEPLOY_K8S_SECRET_NOT_OWNED` where another tool owns the
+Secret or has changed its `app.kubernetes.io/managed-by` label, until you do one of the above.
 
 #### `SA_INCLUSTER`
 

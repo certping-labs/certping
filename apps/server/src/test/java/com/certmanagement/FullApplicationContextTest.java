@@ -18,6 +18,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory;
 import org.springframework.boot.context.logging.LoggingApplicationListener;
@@ -34,11 +36,13 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.security.KeyPair;
+import java.util.List;
 
 import static com.certmanagement.constants.FeatureFlags.CERTIFICATE_DEPLOYMENT;
 import static com.certmanagement.constants.FeatureFlags.CERTIFICATE_RENEWAL;
@@ -128,6 +132,25 @@ abstract class FullApplicationContextTest {
         JdbcTemplate jdbc = context.getBean(JdbcTemplate.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_inherits WHERE inhparent = 'audit_events'::regclass",
                 Integer.class)).isGreaterThanOrEqualTo(17);
+    }
+
+    /** Before sign-in, on real Tomcat: JSON to the API, and a form that Spring would buffer on any path. */
+    @ParameterizedTest
+    @CsvSource({"POST, /api/v1/users, application/json", "PUT, /.well-known/x, application/x-www-form-urlencoded"})
+    void aBodyOverTheLimitIsRefusedBeforeSignIn(String method, String path, String contentType) throws Exception {
+        byte[] body = new byte[context.getEnvironment()
+                .getRequiredProperty("certping.max-request-body-bytes", Integer.class) + 1];
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            for (HttpRequest.BodyPublisher publisher : List.of(HttpRequest.BodyPublishers.ofByteArray(body),
+                    HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(body)))) {
+                HttpResponse<String> response = client.send(HttpRequest
+                        .newBuilder(URI.create("http://localhost:" + port + path))
+                        .header(HttpHeaders.CONTENT_TYPE, contentType).method(method, publisher).build(),
+                        HttpResponse.BodyHandlers.ofString());
+
+                assertThat(response.statusCode()).as(response.body()).isEqualTo(413);
+            }
+        }
     }
 
     /** The registry holds the platform-pausable lifecycles once the whole context has started. */

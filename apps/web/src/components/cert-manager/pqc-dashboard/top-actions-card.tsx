@@ -99,7 +99,7 @@ function buildTopActions(
       value: summary?.disallowed2035 ?? 0,
     },
     {
-      description: "Public-key metadata needs classification",
+      description: "Key or signature algorithm not identified",
       icon: QuestionIcon,
       label: "Classify unknown algorithms",
       status: "UNKNOWN",

@@ -33,6 +33,7 @@ import java.security.spec.ECGenParameterSpec;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
@@ -54,8 +55,17 @@ final class TestTls {
         return generator.generateKeyPair();
     }
 
+    static KeyPair rsa() throws Exception {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        return generator.generateKeyPair();
+    }
+
     static Identity ca(String name) throws Exception {
-        KeyPair keys = p384();
+        return ca(name, p384());
+    }
+
+    static Identity ca(String name, KeyPair keys) throws Exception {
         Instant now = Instant.now();
         JcaX509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(new X500Name("CN=" + name),
                 BigInteger.valueOf(SERIAL.incrementAndGet()), Date.from(now.minus(Duration.ofDays(1))),
@@ -66,7 +76,10 @@ final class TestTls {
 
     /** A leaf for {@code names} (DNS names or IP literals), issued by {@code issuer} or self-signed when null. */
     static Identity leaf(Identity issuer, Instant notAfter, String... names) throws Exception {
-        KeyPair keys = p384();
+        return leaf(issuer, p384(), notAfter, names);
+    }
+
+    static Identity leaf(Identity issuer, KeyPair keys, Instant notAfter, String... names) throws Exception {
         X500Name subject = new X500Name("CN=" + names[0]);
         X500Name issuerName = issuer == null ? subject : new X500Name(issuer.chain()[0].getSubjectX500Principal().getName());
         JcaX509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(issuerName,
@@ -104,14 +117,22 @@ final class TestTls {
 
     private static X509Certificate sign(JcaX509v3CertificateBuilder builder, KeyPair signer) throws Exception {
         return new JcaX509CertificateConverter().getCertificate(
-                builder.build(new JcaContentSignerBuilder("SHA384withECDSA").build(signer.getPrivate())));
+                builder.build(new JcaContentSignerBuilder(
+                        "RSA".equals(signer.getPrivate().getAlgorithm()) ? "SHA256withRSA" : "SHA384withECDSA").build(signer.getPrivate())));
     }
 
     /** A server context that serves {@code identity}'s chain. */
     static SSLContext context(Identity identity) throws Exception {
+        return context(List.of(identity));
+    }
+
+    /** A server context that holds every identity and serves the one that fits what the client offers. */
+    static SSLContext context(List<Identity> identities) throws Exception {
         KeyStore store = KeyStore.getInstance("PKCS12");
         store.load(null, null);
-        store.setKeyEntry("server", identity.keys().getPrivate(), PASSWORD, identity.chain());
+        for (int i = 0; i < identities.size(); i++) {
+            store.setKeyEntry("server" + i, identities.get(i).keys().getPrivate(), PASSWORD, identities.get(i).chain());
+        }
         // SunX509 serves the key it has even when expired, as a misconfigured server would.
         KeyManagerFactory keyManagers = KeyManagerFactory.getInstance("SunX509");
         keyManagers.init(store, PASSWORD);
@@ -129,7 +150,12 @@ final class TestTls {
         }
 
         TlsServer(Identity identity, String[] protocols, boolean needClientAuth, String... groups) throws Exception {
-            SSLContext context = context(identity);
+            this(List.of(identity), protocols, needClientAuth, groups);
+        }
+
+        /** Holds every identity and serves the one that fits what the client offers. */
+        TlsServer(List<Identity> identities, String[] protocols, boolean needClientAuth, String... groups) throws Exception {
+            SSLContext context = context(identities);
             socket = (SSLServerSocket) context.getServerSocketFactory()
                     .createServerSocket(0, 50, InetAddress.getLoopbackAddress());
             SSLParameters parameters = socket.getSSLParameters();

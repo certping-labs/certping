@@ -46,6 +46,7 @@ public final class AgentInfoSanitizer {
                 .os(text(in.getOs(), OS))
                 .javaVersion(text(in.getJavaVersion(), VERSION))
                 .secretStore(store != null && SECRET_STORES.contains(store) ? store : null)
+                .separateKeyStore("LOCAL".equals(store) ? in.getSeparateKeyStore() : null)
                 .maxConcurrentJobs(jobs != null && jobs >= 1 && jobs <= MAX_JOBS ? jobs : null)
                 .proxyConfigured(in.getProxyConfigured())
                 .bundled(in.getBundled())

@@ -3,6 +3,7 @@
 
 package com.certmanagement.messaging.transport;
 
+import com.certmanagement.security.RequestBodyLimitFilter;
 import com.certmanagement.service.FixedWindowRateLimiter;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.Test;
@@ -123,7 +124,7 @@ class AgentGatewayLimitsTest {
     @Test
     void aDeclaredBodyOverTheLimitIsA413BeforeAnythingReadsIt() throws Exception {
         properties.setMaxRequestBodyBytes(1024);
-        AgentGatewayBodyLimitFilter filter = new AgentGatewayBodyLimitFilter(properties);
+        RequestBodyLimitFilter filter = new RequestBodyLimitFilter(properties, 8192);
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/agent-gateway/messages");
         req.setContent(new byte[2048]);
         MockHttpServletResponse resp = new MockHttpServletResponse();
@@ -138,7 +139,7 @@ class AgentGatewayLimitsTest {
     @Test
     void anUndeclaredBodyIsCutOffAtTheLimitWhileItIsRead() throws Exception {
         properties.setMaxRequestBodyBytes(1024);
-        AgentGatewayBodyLimitFilter filter = new AgentGatewayBodyLimitFilter(properties);
+        RequestBodyLimitFilter filter = new RequestBodyLimitFilter(properties, 8192);
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/agent-gateway/messages") {
             @Override
             public long getContentLengthLong() {
@@ -161,7 +162,7 @@ class AgentGatewayLimitsTest {
     @Test
     void otherPathsAndSmallBodiesPass() throws Exception {
         properties.setMaxRequestBodyBytes(1024);
-        AgentGatewayBodyLimitFilter filter = new AgentGatewayBodyLimitFilter(properties);
+        RequestBodyLimitFilter filter = new RequestBodyLimitFilter(properties, 8192);
         FilterChain chain = mock(FilterChain.class);
 
         MockHttpServletRequest big = new MockHttpServletRequest("POST", "/api/v1/certs");

@@ -31,6 +31,8 @@ public class EndpointTlsProbeCommand {
     private String requestedAt;
     /** True asks only for the certificate served; an agent that does not know it runs the full probe. */
     private Boolean certificateOnly;
+    /** {@code RSA} or {@code ECDSA}: the certificate to ask for when a server holds one of each; null asks for either. */
+    private String keyAlgorithm;
     private List<Probe> probes;
 
     /** @param serverName the name to ask for (SNI) when it is not the host; read only with {@code certificateOnly} */

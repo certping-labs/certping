@@ -18,10 +18,12 @@ import java.util.Set;
  *   <li>Every other quantum-vulnerable key (RSA, ECDSA, EdDSA, X25519, X448, DH) is {@code DEPRECATED_2030}
  *       under final NIST IR 8547, whatever its strength; {@code DISALLOWED_2035} only when a schedule has no
  *       deprecation step.</li>
- *   <li>ML-DSA, SLH-DSA, ML-KEM, LMS/HSS and XMSS are {@code PQC_COMPLIANT}; composite ML-DSA is
+ *   <li>ML-DSA, SLH-DSA, ML-KEM, LMS/HSS and XMSS (by OID) are {@code PQC_COMPLIANT}; composite ML-DSA is
  *       {@code HYBRID_COMPOSITE}; FN-DSA (Falcon) is {@code PQC_DRAFT} until FIPS 206 is final.</li>
  *   <li>The certificate gets the worse of its key's and its signature's status, so a post-quantum key under
- *       an RSA signature is not counted as post-quantum.</li>
+ *       an RSA signature is not counted as post-quantum. A post-quantum key whose signature is not recognised
+ *       or not recorded is {@code UNKNOWN}, never compliant; an unknown key is {@code UNKNOWN} unless its
+ *       signature is already disallowed.</li>
  * </ul>
  */
 public final class QuantumClassifier {
@@ -49,6 +51,8 @@ public final class QuantumClassifier {
         Verdict result;
         if (keyVerdict.status() == QuantumStatus.UNKNOWN) {
             result = signature != null && signature.status() == QuantumStatus.DISALLOWED_NOW ? signature : keyVerdict;
+        } else if (signature == null && !key.quantumVulnerable()) {
+            result = new Verdict(QuantumStatus.UNKNOWN, Finding.UNKNOWN_SIGNATURE, null);
         } else if (signature == null || severity(signature.status()) <= severity(keyVerdict.status())) {
             result = keyVerdict;
         } else if (!key.quantumVulnerable() && signature.status() == deprecatedStatus()) {
@@ -57,7 +61,8 @@ public final class QuantumClassifier {
             result = signature;
         }
         return new Classification(result.status(), result.finding(), deprecationYear(result.status()),
-                disallowedYear(result.status()), result.reference(), key);
+                disallowedYear(result.status()), result.reference(), key, keyVerdict.status(),
+                signature == null ? QuantumStatus.UNKNOWN : signature.status());
     }
 
     /**
@@ -66,7 +71,7 @@ public final class QuantumClassifier {
      */
     public AlgorithmInfo publicKey(CertificateAlgorithms cert) {
         AlgorithmInfo info = AlgorithmCatalog.byOid(cert.publicKeyAlgorithmOid());
-        if (!info.known()) info = AlgorithmCatalog.byName(stripSize(cert.publicKeyAlgorithm()));
+        if (!info.known()) info = byName(stripSize(cert.publicKeyAlgorithm()));
         if (info.known() && info.parameterSet() == null && cert.publicKeyParameterSet() != null) {
             AlgorithmInfo named = AlgorithmCatalog.byName(cert.publicKeyParameterSet());
             if (named.family() == info.family()) info = named;
@@ -76,6 +81,25 @@ public final class QuantumClassifier {
             case ECDSA -> ecdsa(info, cert);
             default -> info;
         };
+    }
+
+    /** The issuer's signature algorithm from its OID, else its name; Java names one it does not know by its OID. */
+    public static AlgorithmInfo signature(CertificateAlgorithms cert) {
+        AlgorithmInfo info = AlgorithmCatalog.byOid(cert.signatureAlgorithmOid());
+        if (!info.known()) info = byName(cert.signatureAlgorithm());
+        return info.known() ? info : AlgorithmCatalog.byOid(cert.signatureAlgorithm());
+    }
+
+    /** By name, except XMSS: SP 800-208 approves only some of its parameter sets, and the name does not say which. */
+    private static AlgorithmInfo byName(String name) {
+        AlgorithmInfo info = AlgorithmCatalog.byName(name);
+        return info.family() == AlgorithmFamily.XMSS ? AlgorithmInfo.UNKNOWN : info;
+    }
+
+    /** The signature's stored OID, or its name when that is an OID the catalog knows. */
+    public static String signatureOid(CertificateAlgorithms cert) {
+        if (cert.signatureAlgorithmOid() != null) return cert.signatureAlgorithmOid();
+        return AlgorithmCatalog.byOid(cert.signatureAlgorithm()).known() ? cert.signatureAlgorithm() : null;
     }
 
     private Verdict keyVerdict(AlgorithmInfo key) {
@@ -101,8 +125,7 @@ public final class QuantumClassifier {
 
     /** The issuer signature's verdict, or null when nothing is known about it. */
     private Verdict signatureVerdict(CertificateAlgorithms cert) {
-        AlgorithmInfo signature = AlgorithmCatalog.byOid(cert.signatureAlgorithmOid());
-        if (!signature.known()) signature = AlgorithmCatalog.byName(cert.signatureAlgorithm());
+        AlgorithmInfo signature = signature(cert);
         String hash = cert.signatureHash() != null ? cert.signatureHash() : signature.hash();
         if (hash != null && WEAK_HASHES.contains(hash.toUpperCase(Locale.ROOT))) {
             return new Verdict(QuantumStatus.DISALLOWED_NOW, Finding.WEAK_HASH, SP_800_131A);
@@ -113,7 +136,8 @@ public final class QuantumClassifier {
             case ML_DSA, SLH_DSA, LMS, XMSS -> new Verdict(QuantumStatus.PQC_COMPLIANT, Finding.NONE, null);
             case COMPOSITE_ML_DSA -> new Verdict(QuantumStatus.HYBRID_COMPOSITE, Finding.NONE, schedule.reference());
             case FN_DSA -> new Verdict(QuantumStatus.PQC_DRAFT, Finding.NONE, FIPS_206_DRAFT);
-            // The issuer's key size is not in the leaf, so a classical signature is judged by family only.
+            // The issuer's key size names the CBOM's signature component but is not judged here, so a classical
+            // signature is judged by family only.
             case RSA, RSA_PSS, ECDSA, EDDSA, XDH, DH ->
                     new Verdict(deprecatedStatus(), Finding.NONE, schedule.reference());
         };

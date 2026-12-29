@@ -47,16 +47,18 @@ class EndpointTlsProbeMessageJsonTest {
             assertThat(probe.getServerName()).isNull();
         });
         assertThat(job.isCertificateOnly()).isFalse();
+        assertThat(job.getKeyAlgorithm()).isNull();
     }
 
     @Test
     void aCertificateOnlyJobWithAServerNameIsRead() {
         EndpointTlsProbeMessage job = mapper.readValue("""
-                { "requestId": "dvp_1", "certificateOnly": true,
+                { "requestId": "dvp_1", "certificateOnly": true, "keyAlgorithm": "ECDSA",
                   "probes": [ { "endpointXref": "0", "host": "10.0.0.5", "port": 443, "serverName": "app.corp" } ] }
                 """, EndpointTlsProbeMessage.class);
 
         assertThat(job.isCertificateOnly()).isTrue();
+        assertThat(job.getKeyAlgorithm()).isEqualTo("ECDSA");
         assertThat(job.getProbes().getFirst().getServerName()).isEqualTo("app.corp");
     }
 

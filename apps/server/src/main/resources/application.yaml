@@ -87,8 +87,8 @@ server:
         same-site: None
 
 certping:
-  # The CertPing release this server runs, for example 0.1.0-beta.1. The release image sets it through
-  # CERTPING_VERSION; "Add agent" uses it as the agent image tag (0.1.0-beta.1 when it is not set).
+  # The CertPing release this server runs, for example 0.1.0-beta.2. The release image sets it through
+  # CERTPING_VERSION; "Add agent" uses it as the agent image tag (0.1.0-beta.2 when it is not set).
   version: ${CERTPING_VERSION:}
   # One OpenID Connect provider for the installation (self-hosted single sign-on). Sign-in stays
   # local only until issuer-uri, client-id, client-secret and organization are all set; then the
@@ -147,8 +147,11 @@ certping:
     poll-check-min: ${CERTPING_TRANSPORT_POLL_CHECK_MIN:250ms}
     poll-check-max: ${CERTPING_TRANSPORT_POLL_CHECK_MAX:2s}
     max-waiting-messages-per-organization: ${CERTPING_TRANSPORT_MAX_WAITING_MESSAGES_PER_ORGANIZATION:10000}
-    # Largest gateway request body, enforced before it is read (AgentGatewayBodyLimitFilter): 413 over it.
+    # Largest gateway request body, enforced before it is read (RequestBodyLimitFilter): 413 over it.
     max-request-body-bytes: ${CERTPING_TRANSPORT_MAX_REQUEST_BODY_BYTES:8388608}
+  # Largest request body everywhere else, also before sign-in (RequestBodyLimitFilter): 413 over it.
+  # Multipart uploads have their own limits (spring.servlet.multipart).
+  max-request-body-bytes: ${CERTPING_MAX_REQUEST_BODY_BYTES:2097152}
   # Per client address limits on sign-in (/api/auth/login, /api/v1/admin/login, /api/auth/login/mfa),
   # forgot-password, reset-password and the SSO code exchange (AuthRateLimitFilter): max-requests per
   # window for each endpoint, then 429 with Retry-After. The address is ClientAddressResolver's (client-ip
@@ -165,6 +168,9 @@ certping:
     local:
       directory: ${CERTPING_LOCAL_SECRET_DIR:/var/lib/certping/secrets}
       key: ${CERTPING_LOCAL_SECRET_KEY:}
+      # true: the bundled agent keeps its private keys in its own store, which this server cannot read.
+      # Certificate download is then unavailable. Set it on the agent too (the install kits do).
+      agent-keys-separate: ${CERTPING_SEPARATE_AGENT_KEYS:false}
   # Who the client of a request is, for audit rows and auth-failure logs
   # (ClientAddressResolver). LAST_PROXY_HOP: the rightmost X-Forwarded-For entry when the request came
   # from a private address, else that address. FRONT_DOOR: X-Azure-ClientIP when X-Azure-FDID is

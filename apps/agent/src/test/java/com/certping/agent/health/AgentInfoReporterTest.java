@@ -79,6 +79,18 @@ class AgentInfoReporterTest {
     }
 
     @Test
+    void saysWhetherTheServerCanReadALocalStore() {
+        assertThat(reporter(properties(), SecretStoreProvider.LOCAL, Map.of(), "1").current().getSeparateKeyStore())
+                .isFalse();
+        assertThat(reporter(properties(), SecretStoreProvider.AZURE_KV, Map.of(), "1").current().getSeparateKeyStore())
+                .isNull();
+        SecretStoreProperties separate = secretStore(SecretStoreProvider.LOCAL);
+        separate.getLocal().setSeparateKeys(true);
+        assertThat(new AgentInfoReporter(properties(), separate, deployments, discoveries, Map.of(), () -> "1")
+                .current().getSeparateKeyStore()).isTrue();
+    }
+
+    @Test
     void defaultsWhenTheBuildSaysNothing() {
         AgentInfo info = reporter(properties(), SecretStoreProvider.AWS_SECRETS_MANAGER, Map.of(), null).current();
 
