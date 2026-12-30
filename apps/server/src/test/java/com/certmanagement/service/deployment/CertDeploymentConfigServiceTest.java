@@ -46,6 +46,9 @@ class CertDeploymentConfigServiceTest {
     private CredentialReferenceRepository credentialReferenceRepository;
 
     @Mock
+    private com.certmanagement.repository.DomainCredentialConfigRepository domainCredentialConfigRepository;
+
+    @Mock
     private KubernetesNamespaceNameValidator namespaceNameValidator;
 
     @Mock
@@ -65,6 +68,7 @@ class CertDeploymentConfigServiceTest {
         service = new CertDeploymentConfigService(
                                 repository,
                                 credentialReferenceRepository,
+                                domainCredentialConfigRepository,
                                 namespaceNameValidator,
                                 secretNameValidator,
                                 resultMergerRegistry,
@@ -99,6 +103,35 @@ class CertDeploymentConfigServiceTest {
         ArgumentCaptor<CertDeploymentConfigEntity> captor = ArgumentCaptor.forClass(CertDeploymentConfigEntity.class);
         verify(repository).save(captor.capture());
         assertThat(captor.getValue().getConfigJson()).isEqualTo(stored);
+    }
+
+    @Test
+    void saveConfirmedKubernetesTarget_replacesTheSecretsAndTheCheck() {
+        CredentialReferenceEntity cluster = CredentialReferenceEntity.builder().id(DEPLOYMENT_CREDENTIAL_ID)
+                .credentialXref("cred-1").provider("KUBERNETES_SECRETS").build();
+        CertDeploymentConfigEntity row = CertDeploymentConfigEntity.builder().organizationId(ORG_ID)
+                .userDomainCertId(UDC_ID).deploymentCredentialId(DEPLOYMENT_CREDENTIAL_ID)
+                .configJson("{\"nsMaps\":[{\"dev\":\"old-tls\"}]}").verificationJson("{\"endpoints\":[]}").build();
+        when(credentialReferenceRepository.findByCredentialXrefAndOrganizationId("cred-1", ORG_ID))
+                .thenReturn(Optional.of(cluster));
+        when(repository.lockActive(ORG_ID, UDC_ID, DEPLOYMENT_CREDENTIAL_ID)).thenReturn(Optional.of(row));
+
+        service.saveConfirmedKubernetesTarget(ORG_ID, UDC_ID, "cred-1", "{\"nsMaps\":[{\"dev\":\"new-tls\"}]}",
+                "{\"endpoints\":[],\"retryMinutes\":10}", false);
+
+        verify(repository).save(row);
+        assertThat(row.getConfigJson()).contains("new-tls");
+        assertThat(row.getVerificationJson()).isNull();
+    }
+
+    @Test
+    void saveConfirmedKubernetesTarget_ofAnUnknownCredential_savesNothing() {
+        when(credentialReferenceRepository.findByCredentialXrefAndOrganizationId("cred-1", ORG_ID))
+                .thenReturn(Optional.empty());
+
+        service.saveConfirmedKubernetesTarget(ORG_ID, UDC_ID, "cred-1", "{}", null, false);
+
+        verify(repository, never()).save(any());
     }
 
     @Test

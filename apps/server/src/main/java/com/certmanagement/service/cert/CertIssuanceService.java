@@ -7,6 +7,7 @@ import com.certmanagement.dto.cert.CertDeployRequest;
 import com.certmanagement.dto.cert.CertIssuanceRequest;
 import com.certmanagement.dto.cert.CertRenewalRequest;
 import com.certmanagement.dto.cert.RevokeRequest;
+import com.certmanagement.dto.credconfig.DeploymentVerificationConfig;
 import com.certmanagement.constants.ErrorCodes;
 import com.certmanagement.constants.ExpiringCertsConstants;
 import com.certmanagement.entity.CertificateEntity;
@@ -427,9 +428,15 @@ public class CertIssuanceService {
         if (request.getVerification() != null) {
             request.getVerification().normalized(); // refused before anything is saved
         }
-        String configJsonOverride = resolveManualDeploymentConfig(organizationId, cert, deployCred, request);
-        certDeploymentConfigService.saveVerification(
-                organizationId, cert.getUserDomainCertId(), deployCred, request.getVerification());
+        String pendingKubernetesConfig = resolveManualDeploymentConfig(organizationId, cert, deployCred, request);
+        // The check sent with new Secrets belongs to them: it is saved with them once the agent reports them done.
+        DeploymentVerificationConfig pendingVerification = null;
+        if (pendingKubernetesConfig == null) {
+            certDeploymentConfigService.saveVerification(
+                    organizationId, cert.getUserDomainCertId(), deployCred, request.getVerification());
+        } else {
+            pendingVerification = request.getVerification();
+        }
 
         String requestId     = MdcIds.requestId();
         String correlationId = MdcIds.correlationId();  // from frontend via MDC; null on scheduler
@@ -440,7 +447,7 @@ public class CertIssuanceService {
         deploymentExecutionService.dispatchSingle(
                 organizationId, cert, cert.getCertSecretHandle(),
                 request.getDeploymentCredentialXref(), deployCred,
-                requestId, correlationId, "MANUAL", configJsonOverride);
+                requestId, correlationId, "MANUAL", pendingKubernetesConfig, pendingVerification);
 
         log.info("Cert deployment submitted: xref={}, targetType={}, organizationId={}",
                 certificateXref, request.getTargetType(), organizationId);
@@ -1220,9 +1227,9 @@ public class CertIssuanceService {
                                                  CertificateEntity cert,
                                                  CredentialReferenceEntity deployCred,
                                                  CertDeployRequest request) {
-        // Kubernetes: legacy nsSecretMap path
+        // Kubernetes: Secrets named here are sent, and saved for renewals only once the agent reports them done
         if ("KUBERNETES_SECRETS".equals(deployCred.getProvider())) {
-            return kubernetesDeploymentConfigResolver.resolveOrUpsert(
+            return kubernetesDeploymentConfigResolver.resolveForManualDeploy(
                     organizationId,
                     cert.getUserDomainCertId(),
                     deployCred,

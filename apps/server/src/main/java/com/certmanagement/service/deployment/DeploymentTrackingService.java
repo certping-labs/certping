@@ -28,8 +28,16 @@ public class DeploymentTrackingService {
     private static final Pattern REFUSED_STATUS =
             Pattern.compile("\\b(?:HTTP|status(?: code)?)[ :=]*(401|403)\\b", Pattern.CASE_INSENSITIVE);
 
+    /** On a manual Kubernetes deployment: the Secrets it names, saved for renewals once it is reported done. */
+    public static final String PENDING_KUBERNETES_CONFIG = "pendingKubernetesConfig";
+    /** On a manual Kubernetes deployment: the endpoint check sent with those Secrets, saved with them. */
+    public static final String PENDING_VERIFICATION = "pendingVerification";
+    /** Whether the target was in the domain's list when the deployment went out (CER-278, #93). */
+    public static final String PENDING_TARGET_LISTED = "pendingTargetListed";
+
     private final DeploymentRepository deploymentRepository;
     private final CredentialReferenceRepository credentialReferenceRepository;
+    private final CertDeploymentConfigService certDeploymentConfigService;
 
     @Transactional
     public void createRequested(String requestId,
@@ -126,14 +134,19 @@ public class DeploymentTrackingService {
 
     @Transactional
     public void markSuccess(String requestId, String targetResourceId, OffsetDateTime respondedAt) {
-        deploymentRepository.findByRequestId(requestId).ifPresent(d -> {
+        // Locked: of two deliveries of one success, only the first finds the deployment not done yet.
+        deploymentRepository.lockByRequestId(requestId).ifPresent(d -> {
             OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+            boolean confirmedNow = !DeploymentStatus.SUCCESS.name().equals(d.getStatus());
             d.setStatus(DeploymentStatus.SUCCESS.name());
             d.setTargetResourceId(targetResourceId);
             d.setRespondedAt(respondedAt != null ? respondedAt : now);
             d.setCompletedAt(now);
             d.setSource(EventSource.AGENT.value());
             deploymentRepository.save(d);
+            if (confirmedNow) {
+                saveConfirmedTarget(d);
+            }
         });
     }
 
@@ -148,18 +161,40 @@ public class DeploymentTrackingService {
      */
     @Transactional
     public void markSuccess(String requestId, Long organizationId, String targetResourceId, OffsetDateTime respondedAt) {
-        deploymentRepository.findByRequestIdAndOrganizationId(requestId, organizationId).ifPresent(d -> {
+        // Locked: of two deliveries of one success, only the first finds the deployment not done yet.
+        deploymentRepository.lockByRequestIdAndOrganizationId(requestId, organizationId).ifPresent(d -> {
             OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+            boolean confirmedNow = !DeploymentStatus.SUCCESS.name().equals(d.getStatus());
             d.setStatus(DeploymentStatus.SUCCESS.name());
             d.setTargetResourceId(targetResourceId);
             d.setRespondedAt(respondedAt != null ? respondedAt : now);
             d.setCompletedAt(now);
             d.setSource(EventSource.AGENT.value());
             deploymentRepository.save(d);
+            if (confirmedNow) {
+                saveConfirmedTarget(d);
+            }
             if (d.getDeploymentCredentialXref() != null) {
                 credentialReferenceRepository.clearLastError(d.getDeploymentCredentialXref(), organizationId);
             }
         });
+    }
+
+    /**
+     * A manual Kubernetes deployment the agent reported done: its Secrets become the ones renewals use. Only on the
+     * first report of success, so a redelivered one never undoes a newer deployment's Secrets. A deployment the agent
+     * refused or failed never gets here, and the Secrets renewals use stay as they were.
+     */
+    private void saveConfirmedTarget(DeploymentEntity d) {
+        Map<String, Object> metadata = d.getMetadata();
+        if (metadata == null || !(metadata.get(PENDING_KUBERNETES_CONFIG) instanceof String config)
+                || d.getUserDomainCertId() == null || d.getDeploymentCredentialXref() == null) {
+            return;
+        }
+        Object verification = metadata.get(PENDING_VERIFICATION);
+        certDeploymentConfigService.saveConfirmedKubernetesTarget(d.getOrganizationId(), d.getUserDomainCertId(),
+                d.getDeploymentCredentialXref(), config, verification instanceof String json ? json : null,
+                Boolean.TRUE.equals(metadata.get(PENDING_TARGET_LISTED)));
     }
 
     @Transactional

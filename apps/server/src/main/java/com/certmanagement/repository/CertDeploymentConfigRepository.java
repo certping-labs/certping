@@ -4,7 +4,9 @@
 package com.certmanagement.repository;
 
 import com.certmanagement.entity.CertDeploymentConfigEntity;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,6 +19,21 @@ public interface CertDeploymentConfigRepository extends JpaRepository<CertDeploy
 
     Optional<CertDeploymentConfigEntity> findByOrganizationIdAndUserDomainCertIdAndDeploymentCredentialIdAndIsDeletedFalse(
             Long organizationId, Long userDomainCertId, Long deploymentCredentialId);
+
+    /** As above, locked until the transaction ends, so a change committed meanwhile is not overwritten. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT c
+            FROM CertDeploymentConfigEntity c
+            WHERE c.organizationId = :organizationId
+              AND c.userDomainCertId = :userDomainCertId
+              AND c.deploymentCredentialId = :deploymentCredentialId
+              AND c.isDeleted = false
+            """)
+    Optional<CertDeploymentConfigEntity> lockActive(
+            @Param("organizationId") Long organizationId,
+            @Param("userDomainCertId") Long userDomainCertId,
+            @Param("deploymentCredentialId") Long deploymentCredentialId);
 
     @Query("""
             SELECT c

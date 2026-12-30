@@ -7,6 +7,7 @@ import com.certmanagement.dto.cert.CertDeployRequest;
 import com.certmanagement.dto.cert.CertIssuanceRequest;
 import com.certmanagement.dto.cert.CertRenewalRequest;
 import com.certmanagement.dto.cert.RevokeRequest;
+import com.certmanagement.dto.credconfig.DeploymentVerificationConfig;
 import com.certmanagement.dto.credconfig.KubernetesDeploymentConfigRequest;
 import com.certmanagement.entity.CertificateEntity;
 import com.certmanagement.entity.CredentialReferenceEntity;
@@ -883,7 +884,7 @@ class CertIssuanceServiceTest {
         verify(deploymentExecutionService).dispatchSingle(
                 eq(ORGANIZATION_ID), eq(cert), eq(cert.getCertSecretHandle()),
                 eq(DEPLOY_XREF), any(CredentialReferenceEntity.class),
-                anyString(), nullable(String.class), eq("MANUAL"), isNull());
+                anyString(), nullable(String.class), eq("MANUAL"), isNull(), isNull());
     }
 
     @Test
@@ -902,7 +903,7 @@ class CertIssuanceServiceTest {
         verify(deploymentExecutionService).dispatchSingle(
                 eq(ORGANIZATION_ID), eq(cert), eq(cert.getCertSecretHandle()),
                 eq(DEPLOY_XREF), any(CredentialReferenceEntity.class),
-                anyString(), nullable(String.class), eq("MANUAL"), isNull());
+                anyString(), nullable(String.class), eq("MANUAL"), isNull(), isNull());
     }
 
     @Test
@@ -986,7 +987,7 @@ class CertIssuanceServiceTest {
                 .thenReturn(Optional.of(cert));
         stubDeployCredential(DEPLOY_XREF, "AZURE_KV");
         doThrow(new ServiceUnavailableException("marked as PUBLISH_FAILED — please retry."))
-                .when(deploymentExecutionService).dispatchSingle(any(), any(), any(), any(), any(), any(), any(), any(), any());
+                .when(deploymentExecutionService).dispatchSingle(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
 
         assertThatThrownBy(() -> service.deploy(ORGANIZATION_ID, CERT_XREF, deployRequest()))
                 .isInstanceOf(ServiceUnavailableException.class)
@@ -994,14 +995,11 @@ class CertIssuanceServiceTest {
     }
 
     @Test
-    void deploy_kubernetesUseDefault_resolvesStoredConfigBeforeDispatch() {
+    void deploy_kubernetesUseDefault_checksTheSavedSecretsAndDispatchesWithoutNewOnes() {
         CertificateEntity cert = buildActiveCertWithKvPath();
         when(certificateRepository.findByCertificateXrefAndOrganizationId(CERT_XREF, ORGANIZATION_ID))
                 .thenReturn(Optional.of(cert));
         stubDeployCredential(DEPLOY_XREF, "KUBERNETES_SECRETS");
-        when(kubernetesDeploymentConfigResolver.resolveOrUpsert(
-                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), eq(true), isNull(), anyString(), any()))
-                .thenReturn("{\"clusterName\":\"prod\"}");
 
         CertDeployRequest request = new CertDeployRequest();
         request.setDeploymentCredentialXref(DEPLOY_XREF);
@@ -1010,64 +1008,44 @@ class CertIssuanceServiceTest {
 
         service.deploy(ORGANIZATION_ID, CERT_XREF, request);
 
-        verify(kubernetesDeploymentConfigResolver).resolveOrUpsert(
+        verify(kubernetesDeploymentConfigResolver).resolveForManualDeploy(
                 eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), eq(true), isNull(), anyString(), any());
+        verify(certDeploymentConfigService).saveVerification(
+                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), isNull());
         verify(deploymentExecutionService).dispatchSingle(
                 eq(ORGANIZATION_ID), eq(cert), eq(cert.getCertSecretHandle()),
                 eq(DEPLOY_XREF), any(CredentialReferenceEntity.class),
-                anyString(), nullable(String.class), eq("MANUAL"), contains("clusterName"));
+                anyString(), nullable(String.class), eq("MANUAL"), isNull(), isNull());
     }
 
     @Test
-    void deploy_kubernetesExplicitConfig_upsertsBeforeDispatch() throws Exception {
+    void deploy_kubernetesExplicitConfig_sendsTheSecretsAndSavesNothingBeforeTheAgentConfirms() throws Exception {
         CertificateEntity cert = buildActiveCertWithKvPath();
         when(certificateRepository.findByCertificateXrefAndOrganizationId(CERT_XREF, ORGANIZATION_ID))
                 .thenReturn(Optional.of(cert));
         stubDeployCredential(DEPLOY_XREF, "KUBERNETES_SECRETS");
-        when(kubernetesDeploymentConfigResolver.resolveOrUpsert(
+        when(kubernetesDeploymentConfigResolver.resolveForManualDeploy(
                 eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), isNull(), any(), anyString(), eq(true)))
                 .thenReturn("{\"clusterName\":\"prod\",\"nsMaps\":[{\"dev\":\"example-dev-tls\"}]}");
+        DeploymentVerificationConfig check = new DeploymentVerificationConfig(
+                List.of(new DeploymentVerificationConfig.Endpoint("www.example.com", 443, null)), 5);
 
         CertDeployRequest request = new CertDeployRequest();
         request.setDeploymentCredentialXref(DEPLOY_XREF);
         request.setTargetType(TargetType.KUBERNETES_SECRETS);
         request.setConfig(objectMapper.readTree("[{\"dev\":\"example-dev-tls\"}]"));
         request.setAllowTakeover(true);
+        request.setVerification(check);
 
         service.deploy(ORGANIZATION_ID, CERT_XREF, request);
 
-        verify(kubernetesDeploymentConfigResolver).resolveOrUpsert(
-                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), isNull(), any(), anyString(), eq(true));
+        verify(kubernetesDeploymentConfigResolver, never()).resolveOrUpsert(
+                anyLong(), anyLong(), any(), any(), any(), anyString(), any());
+        verify(certDeploymentConfigService, never()).saveVerification(any(), any(), any(), any());
         verify(deploymentExecutionService).dispatchSingle(
                 eq(ORGANIZATION_ID), eq(cert), eq(cert.getCertSecretHandle()),
                 eq(DEPLOY_XREF), any(CredentialReferenceEntity.class),
-                anyString(), nullable(String.class), eq("MANUAL"), contains("example-dev-tls"));
-    }
-
-    @Test
-    void deploy_kubernetesUseDefault_ignoresProvidedConfigAndUsesStoredDefault() throws Exception {
-        CertificateEntity cert = buildActiveCertWithKvPath();
-        when(certificateRepository.findByCertificateXrefAndOrganizationId(CERT_XREF, ORGANIZATION_ID))
-                .thenReturn(Optional.of(cert));
-        stubDeployCredential(DEPLOY_XREF, "KUBERNETES_SECRETS");
-        when(kubernetesDeploymentConfigResolver.resolveOrUpsert(
-                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), eq(true), any(), anyString(), any()))
-                .thenReturn("{\"clusterName\":\"prod\",\"authProvider\":\"AWS\",\"nsMaps\":[{\"dev\":\"default-secret\"}]}");
-
-        CertDeployRequest request = new CertDeployRequest();
-        request.setDeploymentCredentialXref(DEPLOY_XREF);
-        request.setTargetType(TargetType.KUBERNETES_SECRETS);
-        request.setUseDefault(true);
-        request.setConfig(objectMapper.readTree("[{\"dev\":\"should-be-ignored\"}]"));
-
-        service.deploy(ORGANIZATION_ID, CERT_XREF, request);
-
-        verify(kubernetesDeploymentConfigResolver).resolveOrUpsert(
-                eq(ORGANIZATION_ID), eq(UDC_ID), any(CredentialReferenceEntity.class), eq(true), any(), anyString(), any());
-        verify(deploymentExecutionService).dispatchSingle(
-                eq(ORGANIZATION_ID), eq(cert), eq(cert.getCertSecretHandle()),
-                eq(DEPLOY_XREF), any(CredentialReferenceEntity.class),
-                anyString(), nullable(String.class), eq("MANUAL"), contains("default-secret"));
+                anyString(), nullable(String.class), eq("MANUAL"), contains("example-dev-tls"), eq(check));
     }
 
         // ================================================================== //

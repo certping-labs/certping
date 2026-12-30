@@ -3,6 +3,7 @@
 
 package com.certmanagement.service.deployment;
 
+import com.certmanagement.dto.credconfig.DeploymentVerificationConfig;
 import com.certmanagement.entity.CertificateEntity;
 import com.certmanagement.entity.CredentialReferenceEntity;
 import com.certmanagement.entity.DomainCredentialConfigEntity;
@@ -293,18 +294,46 @@ class DeploymentExecutionServiceTest {
     }
 
     @Test
-    void dispatchSingle_kubernetesIgnoresOverrideAndUsesStoredConfig() {
+    void dispatchSingle_kubernetesSendsTheNewSecretsAndKeepsThemOnTheDeploymentUntilConfirmed() {
+        CertificateEntity cert = buildCert();
+        CredentialReferenceEntity cred = buildDeployCred("KUBERNETES_SECRETS");
+        String newSecrets = "{\"clusterName\":\"prod\",\"authProvider\":\"AWS\",\"nsMaps\":[{\"dev\":\"new-tls\"}]}";
+        DeploymentVerificationConfig check = new DeploymentVerificationConfig(
+                List.of(new DeploymentVerificationConfig.Endpoint("www.example.com", null, null)), null);
+
+        service.dispatchSingle(ORG_ID, cert, CERT_KV_PATH, CRED_XREF, cred,
+                "req-1", "corr-1", "MANUAL", newSecrets, check);
+
+        verify(certDeploymentConfigService, never()).findReconciledConfigJson(any(), any(), any());
+        ArgumentCaptor<CertDeploymentCommand> cap = ArgumentCaptor.forClass(CertDeploymentCommand.class);
+        verify(publisher).publishDeployment(cap.capture());
+        assertThat(cap.getValue().getConfigJson()).isEqualTo(newSecrets);
+        ArgumentCaptor<Map<String, Object>> metadata = ArgumentCaptor.captor();
+        verify(trackingService).createRequested(eq("req-1"), eq("corr-1"), eq(ORG_ID), eq(CERT_XREF), eq(UDC_ID),
+                eq(CRED_XREF), eq("KUBERNETES_SECRETS"), eq("MANUAL"), eq(CERT_KV_PATH), eq(CRED_KV_PATH),
+                metadata.capture());
+        assertThat(metadata.getValue())
+                .containsEntry("triggeredBy", "manual")
+                .containsEntry(DeploymentTrackingService.PENDING_KUBERNETES_CONFIG, newSecrets);
+        assertThat((String) metadata.getValue().get(DeploymentTrackingService.PENDING_VERIFICATION))
+                .contains("www.example.com").contains("443");
+    }
+
+    @Test
+    void dispatchSingle_kubernetesWithoutNewSecretsUsesTheSavedOnes() {
         CertificateEntity cert = buildCert();
         CredentialReferenceEntity cred = buildDeployCred("KUBERNETES_SECRETS");
         when(certDeploymentConfigService.findReconciledConfigJson(ORG_ID, UDC_ID, cred))
                 .thenReturn(Optional.of("{\"clusterName\":\"prod\",\"authProvider\":\"AWS\",\"nsMaps\":[{\"dev\":\"from-table\"}]}"));
 
         service.dispatchSingle(ORG_ID, cert, CERT_KV_PATH, CRED_XREF, cred,
-                "req-1", "corr-1", "MANUAL", "{\"nsMaps\":[{\"dev\":\"override\"}]}");
+                "req-1", "corr-1", "MANUAL", null);
 
         ArgumentCaptor<CertDeploymentCommand> cap = ArgumentCaptor.forClass(CertDeploymentCommand.class);
         verify(publisher).publishDeployment(cap.capture());
-        assertThat(cap.getValue().getConfigJson()).contains("from-table").doesNotContain("override");
+        assertThat(cap.getValue().getConfigJson()).contains("from-table");
+        verify(trackingService).createRequested(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                eq(Map.of("triggeredBy", "manual")));
     }
 
     // ================================================================== //
