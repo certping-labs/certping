@@ -15,14 +15,16 @@ package com.certmanagement.service.cbom.pqc;
  * @param signatureAlgorithmOid  the issuer's signature algorithm OID
  * @param signatureAlgorithm     the issuer's signature algorithm name (SHA256withRSA)
  * @param signatureHash          the signature's digest (SHA-256), null for pure signatures such as ML-DSA
+ * @param signatureKeySize       the issuer's RSA key size in bits, read from the signature's length; null when not
+ *                               recorded (rows stored before agents sent it) or not RSA
  */
 public record CertificateAlgorithms(String publicKeyAlgorithmOid, String publicKeyAlgorithm,
                                     String publicKeyParameterSet, Integer keySize, String curve,
                                     String signatureAlgorithmOid, String signatureAlgorithm,
-                                    String signatureHash) {
+                                    String signatureHash, Integer signatureKeySize) {
 
     /** Only the key, for callers that have no signature (an endpoint's leaf key). */
     public static CertificateAlgorithms keyOnly(String publicKeyAlgorithm, Integer keySize, String curve) {
-        return new CertificateAlgorithms(null, publicKeyAlgorithm, null, keySize, curve, null, null, null);
+        return new CertificateAlgorithms(null, publicKeyAlgorithm, null, keySize, curve, null, null, null, null);
     }
 }

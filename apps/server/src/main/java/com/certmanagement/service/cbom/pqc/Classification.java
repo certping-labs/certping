@@ -33,6 +33,8 @@ public record Classification(QuantumStatus status, Finding finding, Integer depr
         DSA,
         /** The issuer signed with MD5 or SHA-1. */
         WEAK_HASH,
+        /** The issuer signed with an RSA or RSASSA-PSS key below 112 bits of security, such as RSA-1024. */
+        WEAK_SIGNATURE_KEY,
         /** The key is post-quantum but the issuer signed with a quantum-vulnerable algorithm. */
         CLASSICAL_SIGNATURE,
         /** The key is post-quantum but the issuer's signature is not recorded or not recognised. */

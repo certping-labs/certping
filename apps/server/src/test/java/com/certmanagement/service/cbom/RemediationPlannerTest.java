@@ -43,6 +43,7 @@ class RemediationPlannerTest {
         "DEPRECATED_2030,  CLASSICAL_SIGNATURE, HIGH,    MIGRATE_SIGNATURE,    MEDIUM,   2030-12-31, 2031-12-31",
         "DISALLOWED_NOW,   WEAK_KEY,            LOW,     REPLACE_NOW,          CRITICAL, ,           2031-12-31",
         "DISALLOWED_NOW,   WEAK_HASH,           HIGH,    REPLACE_NOW,          CRITICAL, ,           2030-12-31",
+        "DISALLOWED_NOW,   WEAK_SIGNATURE_KEY,  LOW,     REPLACE_NOW,          CRITICAL, ,           2031-12-31",
         "PQC_COMPLIANT,    NONE,                HIGH,    NONE,                 NONE,     ,           ",
         "HYBRID_COMPOSITE, NONE,                LOW,     PLAN_PURE_PQC,        LOW,      ,           ",
         "PQC_DRAFT,        NONE,                LOW,     MIGRATE_SIGNATURE,    LOW,      ,           ",
@@ -77,6 +78,15 @@ class RemediationPlannerTest {
 
         assertThat(advice).startsWith("The key is post-quantum").contains("Check what the CA signs with")
                 .doesNotContain("Algorithm data not available");
+    }
+
+    @Test
+    void aSmallIssuerKeyIsBlamedOnTheIssuerNotOnTheCertificatesOwnKey() {
+        String advice = planner.plan(classification(QuantumStatus.DISALLOWED_NOW, Finding.WEAK_SIGNATURE_KEY),
+                assessed(HndlRisk.LOW)).advice();
+
+        assertThat(advice).startsWith("The issuer signed this certificate with an RSA key under 2048 bits")
+                .contains("SP 800-131A").doesNotContain("The key is below");
     }
 
     @Test

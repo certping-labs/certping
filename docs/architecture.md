@@ -797,7 +797,7 @@ recognised is `UNKNOWN` too, unless its signature is already disallowed.
 
 | Status | Algorithms |
 | --- | --- |
-| `DISALLOWED_NOW` | Already below NIST minimums: RSA under 2048 bits, ECDSA on P-192, DSA (FIPS 186-5 no longer approves it for signing), and signatures with MD2, MD5 or SHA-1 |
+| `DISALLOWED_NOW` | Already below NIST minimums: RSA under 2048 bits, ECDSA on P-192, DSA (FIPS 186-5 no longer approves it for signing), signatures with MD2, MD5 or SHA-1, and RSA or RSASSA-PSS signatures made with an issuer key under 2048 bits, whatever the certificate's own key |
 | `DEPRECATED_2030` | Every other classical key or signature: RSA (2048 bits and more, including RSASSA-PSS), ECDSA on P-224 to P-521 and other named curves, Ed25519, Ed448, X25519, X448, finite-field DH. Deprecated after 2030, disallowed after 2035. Also a post-quantum key signed by a classical issuer key |
 | `DISALLOWED_2035` | Kept for a schedule with no deprecation step; the final IR 8547 gives every classical algorithm one, so nothing gets this status today |
 | `PQC_COMPLIANT` | ML-DSA-44/65/87 (FIPS 204), SLH-DSA (FIPS 205), ML-KEM-512/768/1024 (FIPS 203), LMS/HSS, and XMSS/XMSS^MT only by an OID listed below (SP 800-208) |
@@ -829,6 +829,13 @@ unapproved set, such as SHA-512, is still shown as `PQC_COMPLIANT`.
 An RSA or DSA key whose size is not recorded is not assumed to be 2048 bits: it is
 `DEPRECATED_2030` and its advice says it may already be disallowed. NIST's 2030 milestone is a
 deprecation, not a ban: a deprecated algorithm may still be used while you accept the risk.
+
+The size of the issuer's RSA key comes from the length of its signature (see the CBOM contents
+below). A signature made with an RSA key under 2048 bits is held to the same minimum as a key, so
+even a P-256 or ML-DSA key it signs is `DISALLOWED_NOW`, and the advice is to reissue from a CA
+whose key is at least 2048 bits. A certificate recorded before agents sent the size is judged by
+its signature algorithm only, until it is renewed or discovered again. The issuer's ECDSA curve is
+not known, so an ECDSA signature is judged by its algorithm only.
 
 Each certificate also gets a harvest-now-decrypt-later (HNDL) risk: whether traffic to the hosts
 that serve it can be recorded today and decrypted by a future quantum computer. That depends on the
@@ -888,8 +895,8 @@ download, and describes the same certificates the report counts, plus the endpoi
   the public key (`RSA-2048`, `ECDSA-P-256` with its curve, `ML-KEM-768`), shared by every
   certificate that uses them, with their primitive and NIST quantum security level from the
   classifier's catalog. The size of an RSA or RSASSA-PSS signature is that of the issuer's key: the
-  agent reads it from the length of the signature, so it is a multiple of 8 bits. When it is not
-  known the asset has no size (`SHA256withRSA`): the server keeps no copy of the certificate, so a
+  agent reads it from the length of the signature, so it is a multiple of 8 bits. Under 2048 bits
+  the certificate is `DISALLOWED_NOW` (above). When it is not known the asset has no size (`SHA256withRSA`): the server keeps no copy of the certificate, so a
   certificate recorded before an agent sent the size gets it when it is renewed or discovered
   again. For ECDSA the issuer's curve is not known and is left out;
 - a `protocol` asset (TLS) for each endpoint whose latest check completed a handshake: its TLS

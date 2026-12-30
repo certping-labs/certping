@@ -38,7 +38,8 @@ public final class InventoryAlgorithms {
         String curve = row.getCurveName() != null ? row.getCurveName() : row.getCurve();
         CertificateAlgorithms algorithms = new CertificateAlgorithms(row.getPublicKeyAlgorithmOid(),
                 row.getPublicKeyAlgorithm(), row.getPublicKeyParameterSet(), row.getKeySize(), curve,
-                row.getSignatureAlgorithmOid(), row.getSignatureAlgorithm(), row.getSignatureHash());
+                row.getSignatureAlgorithmOid(), row.getSignatureAlgorithm(), row.getSignatureHash(),
+                row.getSignatureKeySize());
         return new Assessed(algorithms, new KeyParts(displayAlgorithm(row.getPublicKeyAlgorithm(),
                 row.getPublicKeyAlgorithmOid(), row.getPublicKeyParameterSet()), row.getKeySize(), curve));
     }
@@ -56,7 +57,7 @@ public final class InventoryAlgorithms {
                 : raw.algorithm();
         CertificateAlgorithms algorithms = new CertificateAlgorithms(row.getPublicKeyAlgorithmOid(), raw.algorithm(),
                 row.getPublicKeyParameterSet(), keySize, curve, null, row.getSignatureAlgorithm(),
-                row.getSignatureHash());
+                row.getSignatureHash(), row.getSignatureKeySize());
         return new Assessed(algorithms, new KeyParts(algorithm, keySize, curve));
     }
 
@@ -64,7 +65,7 @@ public final class InventoryAlgorithms {
     public static Assessed iot(PqcIotAlgorithmColumns row) {
         CertificateAlgorithms algorithms = new CertificateAlgorithms(null, row.getPublicKeyAlgorithm(), null,
                 row.getKeySize(), row.getPublicKeyCurve(), row.getSignatureAlgorithmOid(),
-                row.getSignatureAlgorithm(), null);
+                row.getSignatureAlgorithm(), null, row.getSignatureKeySize());
         return new Assessed(algorithms,
                 new KeyParts(row.getPublicKeyAlgorithm(), row.getKeySize(), row.getPublicKeyCurve()));
     }

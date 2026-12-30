@@ -328,6 +328,8 @@ public interface IotDeviceCertificateRepository extends JpaRepository<IotDeviceC
         String getPublicKeyCurve();
         String getSignatureAlgorithm();
         String getSignatureAlgorithmOid();
+        /** Bits of the issuer's RSA key; an RSA signature below the schedule's minimum is disallowed now. */
+        Integer getSignatureKeySize();
     }
 
     interface PqcIotAlgorithmCount extends PqcIotAlgorithmColumns {
@@ -345,8 +347,6 @@ public interface IotDeviceCertificateRepository extends JpaRepository<IotDeviceC
 
     /** Everything a CBOM component is built from, for one IoT device certificate. */
     interface CbomIotRow extends PqcIotRow {
-        /** Bits of the issuer's RSA key; only the CBOM shows it, the classification does not use it. */
-        Integer getSignatureKeySize();
         String getIssuerDn();
         String getSerialNumber();
         String getFingerprintSha256();
@@ -376,15 +376,16 @@ public interface IotDeviceCertificateRepository extends JpaRepository<IotDeviceC
      */
     String PQC_IOT_KEY = "CONCAT(COALESCE(c.publicKeyAlgorithm, ''), '|', COALESCE(CAST(c.keySize AS String), ''), "
             + "'|', COALESCE(c.publicKeyCurve, ''), '|', COALESCE(c.signatureAlgorithm, ''), '|', "
-            + "COALESCE(c.signatureAlgorithmOid, ''))";
+            + "COALESCE(c.signatureAlgorithmOid, ''), '|', COALESCE(CAST(c.signatureKeySize AS String), ''))";
 
     String PQC_IOT_COLUMNS = "c.publicKeyAlgorithm AS publicKeyAlgorithm, c.keySize AS keySize, "
             + "c.publicKeyCurve AS publicKeyCurve, c.signatureAlgorithm AS signatureAlgorithm, "
-            + "c.signatureAlgorithmOid AS signatureAlgorithmOid, CAST(c.keyUsageJson AS String) AS keyUsage";
+            + "c.signatureAlgorithmOid AS signatureAlgorithmOid, c.signatureKeySize AS signatureKeySize, "
+            + "CAST(c.keyUsageJson AS String) AS keyUsage";
 
     @Query("SELECT " + PQC_IOT_COLUMNS + ", COUNT(c) AS count FROM IotDeviceCertificate c WHERE " + PQC_IOT_ELIGIBLE
             + " GROUP BY c.publicKeyAlgorithm, c.keySize, c.publicKeyCurve, c.signatureAlgorithm, "
-            + "c.signatureAlgorithmOid, CAST(c.keyUsageJson AS String)")
+            + "c.signatureAlgorithmOid, c.signatureKeySize, CAST(c.keyUsageJson AS String)")
     List<PqcIotAlgorithmCount> countPqcAlgorithmsByOrganizationId(@Param("organizationId") Long organizationId);
 
     /** {@code algorithmKeys} (nullable) restricts to rows whose {@link #PQC_IOT_KEY} is in the collection. */
@@ -426,8 +427,7 @@ public interface IotDeviceCertificateRepository extends JpaRepository<IotDeviceC
             + PQC_IOT_COLUMNS + ", c.issuerDn AS issuerDn, c.serialNumber AS serialNumber, "
             + "c.fingerprintSha256 AS fingerprintSha256, c.validFrom AS validFrom, c.validTo AS validTo, "
             + "c.caProvider AS caProvider, CAST(c.extendedKeyUsageOidsJson AS String) AS extendedKeyUsage, "
-            + "c.subjectKeyIdentifier AS subjectKeyIdentifier, c.authorityKeyIdentifier AS authorityKeyIdentifier, "
-            + "c.signatureKeySize AS signatureKeySize "
+            + "c.subjectKeyIdentifier AS subjectKeyIdentifier, c.authorityKeyIdentifier AS authorityKeyIdentifier "
             + "FROM IotDeviceCertificate c WHERE " + PQC_IOT_ELIGIBLE + " ORDER BY c.id")
     Stream<CbomIotRow> streamCbomRowsByOrganizationId(@Param("organizationId") Long organizationId);
 }

@@ -487,6 +487,8 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
         String getSignatureAlgorithm();
         String getSignatureAlgorithmOid();
         String getSignatureHash();
+        /** Bits of the issuer's RSA key; an RSA signature below the schedule's minimum is disallowed now. */
+        Integer getSignatureKeySize();
     }
 
     /**
@@ -524,7 +526,7 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
                    COALESCE(m.publicKeyCurve, ''), '|', COALESCE(m.publicKeyAlgorithmOid, ''), '|',
                    COALESCE(m.publicKeyParameterSet, ''), '|', COALESCE(m.curveName, ''), '|',
                    COALESCE(c.signatureAlgorithm, ''), '|', COALESCE(m.signatureAlgorithmOid, ''), '|',
-                   COALESCE(m.signatureHash, ''))
+                   COALESCE(m.signatureHash, ''), '|', COALESCE(CAST(m.signatureKeySize AS String), ''))
             """;
 
     @Query("""
@@ -532,7 +534,7 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
               m.publicKeyCurve AS curve, m.publicKeyAlgorithmOid AS publicKeyAlgorithmOid,
               m.publicKeyParameterSet AS publicKeyParameterSet, m.curveName AS curveName,
               c.signatureAlgorithm AS signatureAlgorithm, m.signatureAlgorithmOid AS signatureAlgorithmOid,
-              m.signatureHash AS signatureHash, COUNT(c) AS count
+              m.signatureHash AS signatureHash, m.signatureKeySize AS signatureKeySize, COUNT(c) AS count
        FROM CertificateEntity c
        JOIN UserDomainCertEntity udc ON udc.id = c.userDomainCertId
        LEFT JOIN CertificateCryptoMetadataEntity m ON m.certificateXref = c.certificateXref
@@ -547,10 +549,10 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
                     AND (n.createdAt > c.createdAt OR (n.createdAt = c.createdAt AND n.id > c.id)))
        GROUP BY c.publicKeyAlgorithm, c.keySize, m.publicKeyCurve, m.publicKeyAlgorithmOid,
               m.publicKeyParameterSet, m.curveName, c.signatureAlgorithm, m.signatureAlgorithmOid,
-              m.signatureHash
+              m.signatureHash, m.signatureKeySize
        ORDER BY c.publicKeyAlgorithm, c.keySize, m.publicKeyCurve, m.publicKeyAlgorithmOid,
               m.publicKeyParameterSet, m.curveName, c.signatureAlgorithm, m.signatureAlgorithmOid,
-              m.signatureHash
+              m.signatureHash, m.signatureKeySize
        """)
     List<PqcAlgorithmCount> countPqcAlgorithmsByOrganizationId(@Param("organizationId") Long organizationId);
 
@@ -564,7 +566,7 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
               c.keySize AS keySize, m.publicKeyCurve AS curve, m.publicKeyAlgorithmOid AS publicKeyAlgorithmOid,
               m.publicKeyParameterSet AS publicKeyParameterSet, m.curveName AS curveName,
               m.signatureAlgorithmOid AS signatureAlgorithmOid, m.signatureHash AS signatureHash,
-              m.keyUsage AS keyUsage
+              m.signatureKeySize AS signatureKeySize, m.keyUsage AS keyUsage
        FROM CertificateEntity c
        JOIN UserDomainCertEntity udc ON udc.id = c.userDomainCertId
        LEFT JOIN CertificateCryptoMetadataEntity m ON m.certificateXref = c.certificateXref
@@ -617,7 +619,7 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
               c.keySize AS keySize, m.publicKeyCurve AS curve, m.publicKeyAlgorithmOid AS publicKeyAlgorithmOid,
               m.publicKeyParameterSet AS publicKeyParameterSet, m.curveName AS curveName,
               m.signatureAlgorithmOid AS signatureAlgorithmOid, m.signatureHash AS signatureHash,
-              m.keyUsage AS keyUsage
+              m.signatureKeySize AS signatureKeySize, m.keyUsage AS keyUsage
        FROM CertificateEntity c
        JOIN UserDomainCertEntity udc ON udc.id = c.userDomainCertId
        LEFT JOIN CertificateCryptoMetadataEntity m ON m.certificateXref = c.certificateXref
@@ -707,8 +709,6 @@ public interface CertificateRepository extends JpaRepository<CertificateEntity, 
      * are the PQC report's, so both classify a certificate the same way.
      */
     interface CbomCertificateRow extends PqcAlgorithmColumns {
-        /** Bits of the issuer's RSA key; only the CBOM shows it, the classification does not use it. */
-        Integer getSignatureKeySize();
         String getCertificateXref();
         String getDomain();
         String getIssuer();
