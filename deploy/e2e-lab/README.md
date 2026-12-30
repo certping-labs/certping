@@ -1,6 +1,6 @@
 # End-to-end lab
 
-Runs every CertPing flow for real on one machine, with nothing public involved. `run.sh` runs 17
+Runs every CertPing flow for real on one machine, with nothing public involved. `run.sh` runs 19
 checks in this order and prints PASS or FAIL for each:
 
 | # | Check | What is real |
@@ -14,15 +14,16 @@ checks in this order and prints PASS or FAIL for each:
 | 7 | Discover | A Kubernetes scan finds that secret and marks it managed by CertPing |
 | 8 | Secret ownership | A Secret that another tool manages is refused and left unchanged, then replaced once the target allows takeover |
 | 9 | TLS endpoints | Two nginx pods in k3s serve that secret, and the Kubernetes target is set to check one after each deployment |
-| 10 | Renew | A renewal on request issues a new certificate and replaces the secret |
-| 11 | Endpoint verified | The first endpoint reloads its certificate, the agent sees the renewed one over TLS and the deployment shows it |
-| 12 | Endpoint not switched | The second endpoint keeps the certificate it started with: the deployment stays successful, its check reports the other certificate, and one email is sent |
-| 13 | Email | Notifications arrive in a Mailpit mailbox |
-| 14 | Expiry alert | An expiry alert email for a certificate inside the 14-day window |
-| 15 | Scheduled renewal | The scheduler renews a due certificate on its own and redeploys it |
-| 16 | Admin recovery | `certping-admin reset-password` gives a working reset link, no email needed |
-| 17 | Reset links hidden | Reset links never appear in the notification list or the stored records |
-| 18 | Value summary | The counts of issuances, renewals and deployments match the work done |
+| 10 | Discover endpoints | A TLS endpoint scan connects to one of the nginx pods and to Mailpit's SMTP port with STARTTLS. Both certificates are in the inventory with their TLS version and key exchange group, and in the PQC report and the CBOM. A scan without approval, too large or of a metadata address is refused |
+| 11 | Renew | A renewal on request issues a new certificate and replaces the secret |
+| 12 | Endpoint verified | The first endpoint reloads its certificate, the agent sees the renewed one over TLS and the deployment shows it |
+| 13 | Endpoint not switched | The second endpoint keeps the certificate it started with: the deployment stays successful, its check reports the other certificate, and one email is sent |
+| 14 | Email | Notifications arrive in a Mailpit mailbox |
+| 15 | Expiry alert | An expiry alert email for a certificate inside the 14-day window |
+| 16 | Scheduled renewal | The scheduler renews a due certificate on its own and redeploys it |
+| 17 | Admin recovery | `certping-admin reset-password` gives a working reset link, no email needed |
+| 18 | Reset links hidden | Reset links never appear in the notification list or the stored records |
+| 19 | Value summary | The counts of issuances, renewals and deployments match the work done |
 
 Needs Docker, Python 3 and OpenSSL. About 4 GB of memory. Ports 8090 (CertPing) and 8025
 (Mailpit) must be free.
@@ -61,7 +62,7 @@ weakest one. It adds three TLS servers with different key exchanges. See
 - `dnsapi`: a small stand-in for the CertPing DNS API that writes records into the zone CoreDNS serves.
 - `pebble`: the ACME CA. Its certificates last ten days, so expiry alerts and renewal timing can be exercised.
 - `k3s`: a one-node Kubernetes cluster for deployment, discovery and the endpoint check. It pulls `nginx:1.29-alpine` from Docker Hub.
-- `mailpit`: catches outgoing email.
+- `mailpit`: catches outgoing email. Its SMTP port also offers STARTTLS, with a self-signed certificate `run.sh` makes.
 - `certping`: the all-in-one image, set up with `ACME_DIRECTORY_URL`, `CERTPING_EXTRA_CA_CERTS` (to trust Pebble) and the mailbox.
 
 Cloud targets (AWS, Azure, GCP) are not in the lab; they need real accounts.

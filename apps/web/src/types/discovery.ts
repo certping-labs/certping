@@ -114,11 +114,30 @@ export interface KubernetesDiscoveryData {
   warnings: string[];
 }
 
+/** What a TLS endpoint served and negotiated. Mirrors the backend `TlsEndpointData`. */
+export interface TlsEndpointDiscoveryData {
+  host: string;
+  port: number;
+  protocol: "TLS" | "SMTP_STARTTLS" | "IMAP_STARTTLS";
+  tlsVersion: string;
+  cipherSuite: string;
+  /** Null when the agent could not read it. */
+  keyExchangeGroup: string | null;
+  postQuantumKeyExchange: boolean | null;
+  chainTrust: string;
+  /** As served, leaf first. Never verified beyond `chainTrust`. */
+  chain: {
+    subject: string | null;
+    issuer: string | null;
+    sha256Fingerprint: string;
+  }[];
+}
+
 /**
  * Full detail of a single discovered certificate. Mirrors the backend
  * `DiscoveredCertDetailDto`: the common list fields plus inventory status and an
- * optional provider-specific `providerData` (currently rich only for Kubernetes;
- * null for AWS ACM / Azure KV).
+ * optional provider-specific `providerData` (Kubernetes and TLS
+ * endpoints; null for AWS ACM / Azure KV).
  */
 export interface DiscoveredCertDetail {
   id: number;
@@ -143,7 +162,7 @@ export interface DiscoveredCertDetail {
   missingSince: string | null;
   managed: boolean | null;
   discoveredAt: string;
-  providerData: KubernetesDiscoveryData | null;
+  providerData: KubernetesDiscoveryData | TlsEndpointDiscoveryData | null;
 }
 
 export interface DiscoveredCertPage {

@@ -13,7 +13,8 @@ import type { CredentialRecord, CredentialProvider } from "@/types/ssl";
 /**
  * The only targets the agent really discovers (agent DiscoveryAdapterFactory:
  * AwsAcmDiscoveryAdapter, AwsOrganizationDiscoveryAdapter,
- * AzureKvDiscoveryAdapter, KubernetesDiscoveryAdapter). Azure App Gateway,
+ * AzureKvDiscoveryAdapter, KubernetesDiscoveryAdapter,
+ * TlsEndpointDiscoveryAdapter). Azure App Gateway,
  * Front Door, AGC, GCP, and the separate AWS ALB, NLB, CloudFront and API
  * Gateway types are not offered: the server rejects them with 400.
  */
@@ -22,6 +23,7 @@ export const DISCOVERY_SOURCE_OPTIONS = [
   { value: "AWS_ACM", label: "AWS ACM (region)" },
   { value: "AZURE_KV", label: "Azure Key Vault" },
   { value: "KUBERNETES_SECRETS", label: "Kubernetes Secrets" },
+  { value: "TLS_ENDPOINTS", label: "TLS endpoints" },
 ] as const;
 
 /** Shown where discovery targets are picked, so ALB and friends are not missed. */

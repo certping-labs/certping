@@ -99,6 +99,14 @@ public class DiscoveredCertEntity {
     @Column(name = "serial_number", length = 200)
     private String serialNumber;
 
+    /** The serial number as {@code DiscoveryService.normalizeSerial} writes it; computed by the database. */
+    @Column(name = "normalized_serial", length = 200, insertable = false, updatable = false)
+    private String normalizedSerial;
+
+    /** SHA-256 of the certificate as lower-case hex; only TLS endpoint discovery reports it. */
+    @Column(name = "fingerprint_sha256", length = 64)
+    private String fingerprintSha256;
+
     /** Status as reported by the cloud provider (e.g. ISSUED, EXPIRED, REVOKED). */
     @Column(name = "cert_status", length = 50)
     private String certStatus;

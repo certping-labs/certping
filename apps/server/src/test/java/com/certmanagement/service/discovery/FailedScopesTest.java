@@ -44,6 +44,15 @@ class FailedScopesTest {
     }
 
     @Test
+    void aTlsEndpointCoversOnlyItself() {
+        assertThat(FailedScopes.covers(scope("TLS_ENDPOINT", "a.example.test:443"), "tls://a.example.test:443")).isTrue();
+        assertThat(FailedScopes.covers(scope("TLS_ENDPOINT", "a.example.test:443"), "tls://a.example.test:8443")).isFalse();
+        assertThat(FailedScopes.covers(scope("TLS_ENDPOINT", "[2001:db8::1]:443"), "tls://[2001:db8::1]:443")).isTrue();
+        assertThat(FailedScopes.covers(scope("TLS_ENDPOINT", null), "tls://a.example.test:443")).isTrue();
+        assertThat(FailedScopes.covers(scope("TLS_ENDPOINT", "a.example.test:443"), ACM)).isFalse();
+    }
+
+    @Test
     void anUnknownTypeABlankIdOrAnUnknownCertificateCoversEverything() {
         assertThat(FailedScopes.covers(scope("GCP_PROJECT", "p"), ACM)).isTrue();
         assertThat(FailedScopes.covers(scope("AWS_ACCOUNT", " "), ACM)).isTrue();

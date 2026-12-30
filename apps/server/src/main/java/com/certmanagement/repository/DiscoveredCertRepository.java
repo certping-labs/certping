@@ -56,6 +56,7 @@ public interface DiscoveredCertRepository
         String[] getSanDomains();
         String getSubjectDn();
         String getKeyUsage();
+        String getFingerprintSha256();
     }
 
     /** What the HNDL risk of a discovered cert is judged from: its names, key and key usage. */
@@ -65,6 +66,7 @@ public interface DiscoveredCertRepository
         String getKeyAlgorithm();
         String getPublicKeyAlgorithmOid();
         String getKeyUsage();
+        String getFingerprintSha256();
     }
 
     /**
@@ -82,19 +84,29 @@ public interface DiscoveredCertRepository
 
     /*
      * The discovered certs PQC readiness covers: still present, not one CertPing manages (those are counted from
-     * the certificates table), and one row per serial when the same cert was found in several places.
+     * the certificates table), and one row per cert when it was found in several places. Rows are one cert when their
+     * serial and fingerprint match. Some stores report no fingerprint, and an endpoint chooses the serial it serves,
+     * so without both fingerprints the expiry must match as well. An endpoint's row stands for the others, because it
+     * holds what the handshake showed; then a row with a fingerprint, which names one cert; then the oldest.
      */
     String PQC_ELIGIBLE = """
             d.organizationId = :organizationId
               AND (d.managed IS NULL OR d.managed = false)
               AND d.inventoryStatus <> com.certmanagement.entity.DiscoveryInventoryStatus.MISSING
-              AND (d.serialNumber IS NULL OR NOT EXISTS (
+              AND NOT EXISTS (
                   SELECT 1 FROM DiscoveredCertEntity o
                   WHERE o.organizationId = d.organizationId
-                    AND o.serialNumber = d.serialNumber
+                    AND o.normalizedSerial = d.normalizedSerial
+                    AND (o.fingerprintSha256 = d.fingerprintSha256
+                         OR ((o.fingerprintSha256 IS NULL OR d.fingerprintSha256 IS NULL)
+                             AND o.notAfter IS NOT DISTINCT FROM d.notAfter))
                     AND (o.managed IS NULL OR o.managed = false)
                     AND o.inventoryStatus <> com.certmanagement.entity.DiscoveryInventoryStatus.MISSING
-                    AND o.id < d.id))
+                    AND (CASE WHEN o.targetType = 'TLS_ENDPOINTS' THEN 2 WHEN o.fingerprintSha256 IS NULL THEN 0 ELSE 1 END
+                           > CASE WHEN d.targetType = 'TLS_ENDPOINTS' THEN 2 WHEN d.fingerprintSha256 IS NULL THEN 0 ELSE 1 END
+                         OR (o.id < d.id
+                             AND CASE WHEN o.targetType = 'TLS_ENDPOINTS' THEN 2 WHEN o.fingerprintSha256 IS NULL THEN 0 ELSE 1 END
+                               = CASE WHEN d.targetType = 'TLS_ENDPOINTS' THEN 2 WHEN d.fingerprintSha256 IS NULL THEN 0 ELSE 1 END)))
             """;
 
     @Query("SELECT " + PQC_DISCOVERED_COLUMNS + ", COUNT(d) AS count "
@@ -105,7 +117,7 @@ public interface DiscoveredCertRepository
 
     /** {@code keyAlgorithms} (nullable) restricts to rows whose {@link #PQC_DISCOVERED_KEY} is in the collection. */
     @Query("SELECT d.resourceId AS resourceId, d.domain AS domain, d.sanDomains AS sanDomains, "
-            + "d.subjectDn AS subjectDn, d.keyUsage AS keyUsage, " + PQC_DISCOVERED_COLUMNS + " "
+            + "d.subjectDn AS subjectDn, d.keyUsage AS keyUsage, d.fingerprintSha256 AS fingerprintSha256, " + PQC_DISCOVERED_COLUMNS + " "
             + "FROM DiscoveredCertEntity d WHERE " + PQC_ELIGIBLE
             + " AND (:keyAlgorithms IS NULL OR " + PQC_DISCOVERED_KEY + " IN :keyAlgorithms)")
     List<PqcDiscoveredRow> findPqcRowsByOrganizationId(
@@ -120,7 +132,7 @@ public interface DiscoveredCertRepository
 
     /** The next rows after {@code afterId} in id order whose {@link #PQC_DISCOVERED_KEY} is in {@code keyAlgorithms}. */
     @Query("SELECT d.id AS id, d.resourceId AS resourceId, d.domain AS domain, d.sanDomains AS sanDomains, "
-            + "d.subjectDn AS subjectDn, d.keyUsage AS keyUsage, " + PQC_DISCOVERED_COLUMNS + " "
+            + "d.subjectDn AS subjectDn, d.keyUsage AS keyUsage, d.fingerprintSha256 AS fingerprintSha256, " + PQC_DISCOVERED_COLUMNS + " "
             + "FROM DiscoveredCertEntity d WHERE " + PQC_ELIGIBLE
             + " AND d.id > :afterId AND " + PQC_DISCOVERED_KEY + " IN :keyAlgorithms ORDER BY d.id")
     List<PqcDiscoveredKeysetRow> findPqcRowsAfterId(
@@ -152,7 +164,7 @@ public interface DiscoveredCertRepository
      */
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "500"))
     @Query("SELECT d.id AS id, d.resourceId AS resourceId, d.domain AS domain, d.sanDomains AS sanDomains, "
-            + "d.subjectDn AS subjectDn, d.keyUsage AS keyUsage, " + PQC_DISCOVERED_COLUMNS + ", d.targetType AS targetType, d.issuer AS issuer, "
+            + "d.subjectDn AS subjectDn, d.keyUsage AS keyUsage, d.fingerprintSha256 AS fingerprintSha256, " + PQC_DISCOVERED_COLUMNS + ", d.targetType AS targetType, d.issuer AS issuer, "
             + "d.serialNumber AS serialNumber, d.notBefore AS notBefore, d.notAfter AS notAfter, "
             + "d.extendedKeyUsage AS extendedKeyUsage "
             + "FROM DiscoveredCertEntity d WHERE " + PQC_ELIGIBLE + " ORDER BY d.id")
@@ -161,7 +173,8 @@ public interface DiscoveredCertRepository
     /** Scrolls the names, key and key usage of the discovered certs the report covers; consume in a transaction. */
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "500"))
     @Query("SELECT d.domain AS domain, d.sanDomains AS sanDomains, d.keyAlgorithm AS keyAlgorithm, "
-            + "d.publicKeyAlgorithmOid AS publicKeyAlgorithmOid, d.keyUsage AS keyUsage "
+            + "d.publicKeyAlgorithmOid AS publicKeyAlgorithmOid, d.keyUsage AS keyUsage, "
+            + "d.fingerprintSha256 AS fingerprintSha256 "
             + "FROM DiscoveredCertEntity d WHERE " + PQC_ELIGIBLE)
     Stream<PqcDiscoveredHndlRow> streamPqcHndlRowsByOrganizationId(@Param("organizationId") Long organizationId);
 }

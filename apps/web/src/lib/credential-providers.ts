@@ -177,6 +177,7 @@ const PROVIDER_VALUE_LABELS: Record<string, string> = {
   godaddy: "GoDaddy",
   lets_encrypt: "Let's Encrypt",
   kubernetes_secrets: "Kubernetes Secrets",
+  tls_endpoints: "TLS endpoints",
   namecom: "Name.com",
   hostinger: "Hostinger",
 };

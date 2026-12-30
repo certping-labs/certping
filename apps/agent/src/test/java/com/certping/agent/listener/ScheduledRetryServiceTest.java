@@ -172,6 +172,26 @@ class ScheduledRetryServiceTest {
                 .containsEntry("RetryCount.X", 1);
     }
 
+    /** Waiting for another scan is not a failure, so a later error still has its own retries and its first delay. */
+    @Test
+    void scheduleRetry_waitingForAnotherScan_isNotCountedAsAFailure() {
+        MessageSender sender = mock(MessageSender.class);
+        ScheduledRetryService svc = newService(sender);
+        InboundContext ctx = mock(InboundContext.class);
+        InboundMessage original = messageWith(Map.of("MessageType", "CERT_DISCOVERY", "RetryCount", 1,
+                "RetryCount.DISCOVERY_TLS_BUSY", 9));
+        when(ctx.getMessage()).thenReturn(original);
+        when(original.getBody()).thenReturn(MessageBody.fromString("{}"));
+
+        svc.scheduleRetry(ctx, svc.slotFor(original, Duration.ofSeconds(30)).orElseThrow(), "DISCOVERY_TLS_BUSY", "busy");
+
+        ArgumentCaptor<TransportMessage> sent = ArgumentCaptor.forClass(TransportMessage.class);
+        verify(sender).sendMessage(sent.capture());
+        assertThat(sent.getValue().getApplicationProperties())
+                .containsEntry("RetryCount", 1)
+                .containsEntry("RetryCount.DISCOVERY_TLS_BUSY", 10);
+    }
+
     @Test
     void scheduleRetry_senderThrows_returnsFalseAndDoesNotComplete() {
         // Critical: when the send to the gateway fails we MUST NOT complete the original — losing

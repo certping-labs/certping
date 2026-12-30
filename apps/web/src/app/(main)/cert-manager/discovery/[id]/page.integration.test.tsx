@@ -185,6 +185,108 @@ describe("DiscoveredCertDetailPage integration (UI + MSW)", () => {
     expect(screen.getByText("spec.tls.secretName")).toBeInTheDocument();
     expect(screen.getAllByText("AA:BB:CC")).not.toHaveLength(0);
   });
+
+  it("renders what a TLS endpoint served and negotiated", async () => {
+    server.use(
+      http.get(`${DISCOVERY_URL}/:id`, () =>
+        HttpResponse.json({
+          id: 8,
+          organizationId: 2,
+          targetType: "TLS_ENDPOINTS",
+          resourceId: "tls://mail.example.com:25",
+          domain: "mail.example.com",
+          certStatus: "ISSUED",
+          notBefore: "2026-03-01T00:00:00Z",
+          notAfter: "2026-09-01T00:00:00Z",
+          issuer: "CN=Example CA",
+          inUseBy: ["mail.example.com:25"],
+          sanDomains: ["mail.example.com"],
+          subjectDn: "CN=mail.example.com",
+          inventoryStatus: "PRESENT",
+          managed: false,
+          discoveredAt: "2026-06-24T10:10:09Z",
+          providerData: {
+            host: "mail.example.com",
+            port: 25,
+            protocol: "SMTP_STARTTLS",
+            tlsVersion: "TLS 1.3",
+            cipherSuite: "TLS_AES_256_GCM_SHA384",
+            keyExchangeGroup: "X25519MLKEM768",
+            postQuantumKeyExchange: true,
+            chainTrust: "UNKNOWN_ISSUER",
+            chain: [
+              {
+                subject: "CN=mail.example.com",
+                issuer: "CN=Example CA",
+                sha256Fingerprint: "ab".repeat(32),
+              },
+              {
+                subject: "CN=Example CA",
+                issuer: "CN=Example Root",
+                sha256Fingerprint: "cd".repeat(32),
+              },
+            ],
+          },
+        }),
+      ),
+    );
+
+    renderPage();
+
+    expect(await screen.findByText("Served endpoint")).toBeInTheDocument();
+    expect(screen.getByText("SMTP with STARTTLS")).toBeInTheDocument();
+    expect(screen.getByText("X25519MLKEM768")).toBeInTheDocument();
+    expect(screen.getByText("Yes, hybrid")).toBeInTheDocument();
+    expect(screen.getByText("Unknown issuer")).toBeInTheDocument();
+    expect(screen.getByText("ab".repeat(32))).toBeInTheDocument();
+    expect(screen.getByText("cd".repeat(32))).toBeInTheDocument();
+    expect(screen.queryByText("Kubernetes source")).not.toBeInTheDocument();
+  });
+
+  it("shows a chain that repeats a subject without duplicate React keys", async () => {
+    const errors = jest.spyOn(console, "error").mockImplementation(() => {});
+    server.use(
+      http.get(`${DISCOVERY_URL}/:id`, () =>
+        HttpResponse.json({
+          id: 9,
+          organizationId: 2,
+          targetType: "TLS_ENDPOINTS",
+          resourceId: "tls://www.example.com:443",
+          domain: "www.example.com",
+          inUseBy: [],
+          sanDomains: [],
+          inventoryStatus: "PRESENT",
+          managed: false,
+          discoveredAt: "2026-06-24T10:10:09Z",
+          providerData: {
+            host: "www.example.com",
+            port: 443,
+            protocol: "TLS",
+            tlsVersion: "TLS 1.3",
+            cipherSuite: "TLS_AES_256_GCM_SHA384",
+            keyExchangeGroup: "x25519",
+            postQuantumKeyExchange: false,
+            chainTrust: "UNKNOWN_ISSUER",
+            chain: ["ab", "cd"].map((byte) => ({
+              subject: "CN=Example CA",
+              issuer: "CN=Example CA",
+              sha256Fingerprint: byte.repeat(32),
+            })),
+          },
+        }),
+      ),
+    );
+
+    renderPage();
+
+    expect(await screen.findByText("ab".repeat(32))).toBeInTheDocument();
+    expect(screen.getByText("cd".repeat(32))).toBeInTheDocument();
+    expect(
+      errors.mock.calls.filter((call) => String(call[0]).includes("same key")),
+    ).toEqual([]);
+    errors.mockRestore();
+  });
+
   describe("reissue hand-off", () => {
     const unmanagedCert = {
       id: 7,

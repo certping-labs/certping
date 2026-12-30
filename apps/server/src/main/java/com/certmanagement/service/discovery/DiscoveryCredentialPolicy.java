@@ -5,6 +5,8 @@ package com.certmanagement.service.discovery;
 
 import com.certmanagement.entity.CredentialReferenceEntity;
 import com.certmanagement.exception.BadRequestException;
+import com.certmanagement.service.deployment.config.validator.scope.TlsEndpointsScopeValidator;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -23,6 +25,7 @@ import java.util.regex.Pattern;
 public class DiscoveryCredentialPolicy {
 
     private static final String TARGET_KUBERNETES_SECRETS = "KUBERNETES_SECRETS";
+    private static final String TARGET_TLS_ENDPOINTS = "TLS_ENDPOINTS";
     private static final String ALL_NAMESPACES = "all_namespaces";
     private static final Pattern KUBERNETES_CLUSTER_NAME =
             Pattern.compile("[A-Za-z0-9._-]{1,253}");
@@ -40,10 +43,10 @@ public class DiscoveryCredentialPolicy {
 
     /**
      * The target types the agent can discover (its DiscoveryAdapterFactory): AWS ACM by region, AWS
-     * Organization ACM, Azure Key Vault and Kubernetes.
+     * Organization ACM, Azure Key Vault, Kubernetes and TLS endpoints.
      */
     public static final Set<String> DISCOVERABLE_TARGETS = Set.of(
-            "AWS_ACM", "AWS_ORGANIZATION", "AZURE_KV", TARGET_KUBERNETES_SECRETS);
+            "AWS_ACM", "AWS_ORGANIZATION", "AZURE_KV", TARGET_KUBERNETES_SECRETS, TARGET_TLS_ENDPOINTS);
 
     /**
      * AWS load balancer, CDN and API types: the agent runs the same ACM region listing for each of
@@ -54,6 +57,8 @@ public class DiscoveryCredentialPolicy {
 
     static final String USE_AWS_ACM = "use AWS ACM (region) discovery; it covers certificates attached to "
             + "ALB, NLB, CloudFront and API Gateway";
+
+    private static final TlsEndpointsScopeValidator TLS_ENDPOINTS_SCOPE = new TlsEndpointsScopeValidator();
 
     private final ObjectMapper objectMapper;
 
@@ -72,11 +77,11 @@ public class DiscoveryCredentialPolicy {
         }
         if (AZURE_PROVIDERS.contains(target) || GCP_PROVIDERS.contains(target) || target.startsWith("GCP_")) {
             return "Discovery is not available for " + target + ". Supported discovery targets: AWS ACM (region) "
-                    + "(AWS_ACM), AWS Organization ACM (AWS_ORGANIZATION), Azure Key Vault (AZURE_KV) and "
-                    + "Kubernetes (KUBERNETES_SECRETS).";
+                    + "(AWS_ACM), AWS Organization ACM (AWS_ORGANIZATION), Azure Key Vault (AZURE_KV), "
+                    + "Kubernetes (KUBERNETES_SECRETS) and TLS endpoints (TLS_ENDPOINTS).";
         }
         return "Unknown discovery targetType '" + target + "'. Supported discovery targets: AWS_ACM, "
-                + "AWS_ORGANIZATION, AZURE_KV and KUBERNETES_SECRETS.";
+                + "AWS_ORGANIZATION, AZURE_KV, KUBERNETES_SECRETS and TLS_ENDPOINTS.";
     }
 
     /** 400 for a target type the agent cannot discover; see {@link #unsupportedTargetReason}. */
@@ -115,6 +120,9 @@ public class DiscoveryCredentialPolicy {
     }
 
     public String toDiscoveryScopeJson(CredentialReferenceEntity credential) {
+        if (TARGET_TLS_ENDPOINTS.equals(credential.getProvider())) {
+            return checkedTlsEndpointsScope(credential.getConfigJson());
+        }
         if (!TARGET_KUBERNETES_SECRETS.equals(credential.getProvider())) {
             return credential.getConfigJson();
         }
@@ -147,7 +155,22 @@ public class DiscoveryCredentialPolicy {
         }
     }
 
+    /** Checked again before every scan: what may be scanned is decided now, not when the scope was saved. */
+    private String checkedTlsEndpointsScope(String configJson) {
+        JsonNode scope;
+        try {
+            scope = configJson == null || configJson.isBlank() ? null : objectMapper.readTree(configJson);
+        } catch (JacksonException e) {
+            throw new BadRequestException("TLS_ENDPOINTS configJson is not valid JSON", e);
+        }
+        TLS_ENDPOINTS_SCOPE.validate(scope);
+        return configJson;
+    }
+
     private boolean allowsNullKvPath(String provider, String configJson) {
+        if (TARGET_TLS_ENDPOINTS.equals(provider)) {
+            return true;
+        }
         if (TARGET_KUBERNETES_SECRETS.equals(provider)
                 && "SA_INCLUSTER".equals(extractText(configJson, "authMethod"))) {
             return true;

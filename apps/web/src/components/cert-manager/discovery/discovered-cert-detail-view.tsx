@@ -21,9 +21,11 @@ import {
   getExpirySummary,
   getInventoryBadgeVariant,
   getInventoryLabel,
+  getKubernetesData,
   getManagedBadgeVariant,
   getManagedLabel,
   getOperationalFindings,
+  getTlsEndpointData,
   uniqueValues,
 } from "@/components/cert-manager/discovery/discovered-cert-detail-helpers";
 import {
@@ -40,8 +42,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { issueCertificateHref } from "@/lib/cert-manager/certificate-journeys";
 import { getDiscoverySourceDetail } from "@/lib/cert-manager/discovery-source";
 import { resolveCredentialProviderFromApiValue } from "@/lib/credential-providers";
+import { humanizeEnum } from "@/lib/humanize";
 import { cn, formatCertDate, formatDate, getSSLStatusBadge } from "@/lib/utils";
-import type { DiscoveredCertDetail } from "@/types/discovery";
+import type {
+  DiscoveredCertDetail,
+  TlsEndpointDiscoveryData,
+} from "@/types/discovery";
 
 function CopyResourceButton({ value }: { value: string }) {
   const [hasCopied, setHasCopied] = React.useState(false);
@@ -294,9 +300,57 @@ function MetadataGroup({
   );
 }
 
+const SERVED_PROTOCOLS: Record<TlsEndpointDiscoveryData["protocol"], string> = {
+  TLS: "TLS",
+  SMTP_STARTTLS: "SMTP with STARTTLS",
+  IMAP_STARTTLS: "IMAP with STARTTLS",
+};
+
+function postQuantumLabel(accepted: boolean | null): string {
+  if (accepted === null) return "Unknown";
+  return accepted ? "Yes, hybrid" : "No";
+}
+
+/** What the endpoint negotiated, and the certificates it sent. */
+function ServedEndpointGroups({ data }: { data: TlsEndpointDiscoveryData }) {
+  return (
+    <>
+      <MetadataGroup
+        title="Served endpoint"
+        items={[
+          { label: "Protocol", value: SERVED_PROTOCOLS[data.protocol] },
+          { label: "TLS version", value: data.tlsVersion },
+          { label: "Cipher suite", value: data.cipherSuite, mono: true },
+          {
+            label: "Key exchange group",
+            value: compactValue(data.keyExchangeGroup),
+            mono: true,
+          },
+          {
+            label: "Post-quantum key exchange",
+            value: postQuantumLabel(data.postQuantumKeyExchange),
+          },
+          { label: "Chain trust", value: humanizeEnum(data.chainTrust) },
+        ]}
+      />
+      <MetadataGroup
+        title="Served chain (SHA-256)"
+        className="xl:col-span-2"
+        items={data.chain.map((certificate, index) => ({
+          label: certificate.subject || `Certificate ${index + 1}`,
+          value: certificate.sha256Fingerprint,
+          mono: true,
+        }))}
+      />
+    </>
+  );
+}
+
 function CertificateMetadataGrid({ cert }: { cert: DiscoveredCertDetail }) {
   const sourceDetail = getDiscoverySourceDetail(cert.resourceId);
-  const source = cert.providerData?.source;
+  const kubernetes = getKubernetesData(cert);
+  const tlsEndpoint = getTlsEndpointData(cert);
+  const source = kubernetes?.source;
 
   return (
     <DetailSection
@@ -391,20 +445,20 @@ function CertificateMetadataGrid({ cert }: { cert: DiscoveredCertDetail }) {
             },
           ]}
         />
-        {cert.providerData ? (
+        {tlsEndpoint ? <ServedEndpointGroups data={tlsEndpoint} /> : null}
+        {kubernetes ? (
           <MetadataGroup
             title="Kubernetes source"
             items={[
               {
                 label: "Cluster",
-                value: compactValue(cert.providerData.clusterName),
+                value: compactValue(kubernetes.clusterName),
                 mono: true,
               },
               {
                 label: "Scan status",
                 value:
-                  cert.providerData.usageComplete &&
-                  cert.providerData.impactComplete
+                  kubernetes.usageComplete && kubernetes.impactComplete
                     ? "Complete"
                     : "Partial",
               },
@@ -502,6 +556,8 @@ export function DiscoveredCertDetailView({
   cert: DiscoveredCertDetail;
   canIssue?: boolean;
 }) {
+  const kubernetes = getKubernetesData(cert);
+
   return (
     <div className="w-full space-y-5">
       <DiscoveredCertificateHeader cert={cert} canIssue={canIssue} />
@@ -509,9 +565,7 @@ export function DiscoveredCertDetailView({
 
       <main className="min-w-0 space-y-5">
         <OperationalReview cert={cert} />
-        {cert.providerData ? (
-          <KubernetesDiscoveryPanel data={cert.providerData} />
-        ) : null}
+        {kubernetes ? <KubernetesDiscoveryPanel data={kubernetes} /> : null}
         <DomainAndUsagePanel cert={cert} />
         <CertificateMetadataGrid cert={cert} />
       </main>

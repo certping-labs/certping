@@ -4,6 +4,7 @@
 package com.certping.agent.model.message;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Builder;
 import lombok.Value;
 
@@ -116,4 +117,8 @@ public class DiscoveredCertEntry {
      * using the common certificate fields unchanged.
      */
     KubernetesCertificateData kubernetesData;
+
+    /** The endpoint that served the certificate; only TLS endpoint discovery sets it. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    TlsEndpointData tlsEndpointData;
 }

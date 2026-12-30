@@ -92,6 +92,7 @@ class CertificateRepositoryPqcTest {
                     id bigint primary key,
                     organization_id bigint not null,
                     resource_id varchar(500) not null,
+                    target_type varchar(50),
                     domain varchar(500),
                     san_domains varchar(255) array,
                     subject_dn varchar(500),
@@ -104,6 +105,10 @@ class CertificateRepositoryPqcTest {
                     signature_hash varchar(50),
                     key_usage varchar(255),
                     serial_number varchar(200),
+                    fingerprint_sha256 varchar(64),
+                    normalized_serial varchar(200) generated always as (nullif(upper(regexp_replace(
+                        regexp_replace(serial_number, '[^0-9A-Fa-f]', ''), '^0+(?=.)', '')), '')),
+                    not_after timestamp with time zone,
                     managed boolean,
                     inventory_status varchar(20) not null,
                     created_at timestamp with time zone not null

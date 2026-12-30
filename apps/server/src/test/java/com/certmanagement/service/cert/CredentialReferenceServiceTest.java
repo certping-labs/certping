@@ -143,6 +143,44 @@ class CredentialReferenceServiceTest {
         assertThat(saved.getSecretHandle()).isNull();
     }
 
+    private static final String TLS_SCOPE =
+            "{\"targets\":[\"a.example.test\"],\"tlsPorts\":[443],\"activeScanApproved\":true}";
+
+    @Test
+    void registerDiscovery_tlsEndpointsStoresTheScopeAndNoSecret() {
+        when(organizationRepository.existsById(1L)).thenReturn(true);
+        when(credentialRepo.save(org.mockito.ArgumentMatchers.any(CredentialReferenceEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        CredentialReferenceEntity saved = credentialReferenceService.registerDiscovery(
+                1L, "TLS_ENDPOINTS", "Data centre", "https://kv.vault.azure.net/secrets/unused", TLS_SCOPE, null);
+
+        assertThat(saved.getType()).isEqualTo("DISCOVERY");
+        assertThat(saved.getProvider()).isEqualTo("TLS_ENDPOINTS");
+        assertThat(saved.getConfigJson()).isEqualTo(TLS_SCOPE);
+        assertThat(saved.getSecretHandle()).isNull();
+        verify(credentialAudit).credentialCreated(org.mockito.ArgumentMatchers.eq(saved),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.isNull());
+    }
+
+    @Test
+    void registerDiscovery_tlsEndpointsWithoutAScopeIsRefused() {
+        when(organizationRepository.existsById(1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> credentialReferenceService.registerDiscovery(
+                1L, "TLS_ENDPOINTS", "x", "https://kv.vault.azure.net/secrets/unused", " ", null))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("configJson");
+        verify(credentialRepo, org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void registerDeployment_refusesTlsEndpoints() {
+        when(organizationRepository.existsById(1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> credentialReferenceService.registerDeployment(1L, "TLS_ENDPOINTS", "x", null, TLS_SCOPE, null))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("discovery only");
+    }
+
     @Test
     void registerDeployment_rejectsNullKvPathForNonInclusterProviders() {
         when(organizationRepository.existsById(1L)).thenReturn(true);

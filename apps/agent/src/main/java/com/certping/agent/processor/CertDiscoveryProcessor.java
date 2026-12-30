@@ -10,6 +10,7 @@ import com.certping.agent.discovery.DiscoveryResult;
 import com.certping.agent.model.message.DiscoveryFailedScope;
 import com.certping.agent.exception.AgentException;
 import com.certping.agent.exception.PermanentAgentException;
+import com.certping.agent.exception.RetryableAgentException;
 import com.certping.agent.listener.AgentMessageSender;
 import com.certping.agent.model.enums.TargetType;
 import com.certping.agent.model.message.CertDiscoveryCompleteMessage;
@@ -34,8 +35,8 @@ import java.util.List;
  * <p>Delegates scanning to the appropriate {@link DiscoveryAdapter}, then publishes one or more
  * {@code CERT_DISCOVERY_RESPONSE} messages before completing the inbound message. Large result
  * sets are split into batches of {@value #BATCH_SIZE}; Kubernetes discovery starts at
- * {@value #KUBERNETES_BATCH_SIZE} because its usage graph is larger. Kubernetes batches are
- * serialized before any response is sent and split further when needed to stay within the
+ * {@value #KUBERNETES_BATCH_SIZE} because its usage graph is larger. Kubernetes and TLS endpoint
+ * batches are serialized before any response is sent and split further when needed to stay within the
  * message payload budget. Each batch carries {@code batchIndex} (0-based) and
  * {@code totalBatches} so the server can track when all batches have arrived.
  */
@@ -104,6 +105,10 @@ public class CertDiscoveryProcessor {
             log.info("CERT_DISCOVERY complete: organizationId={}, targetType={}, totalCerts={}, batches={}",
                     message.getOrganizationId(), message.getTargetType(), discovered.size(), totalBatches);
 
+        } catch (RetryableAgentException e) {
+            log.info("CERT_DISCOVERY postponed: organizationId={}, targetType={}, errorCode={}",
+                    message.getOrganizationId(), message.getTargetType(), e.getErrorCode());
+            throw e;
         } catch (Exception e) {
             if (message.getTargetType() == TargetType.KUBERNETES_SECRETS) {
                 log.error("CERT_DISCOVERY failed: organizationId={}, targetType={}, exceptionType={}, errorCode={}",
@@ -138,8 +143,8 @@ public class CertDiscoveryProcessor {
             List<DiscoveryFailedScope> failedScopes,
             String respondedAt) {
         int batchSize = batchSizeFor(message);
-        if (message.getTargetType() == com.certping.agent.model.enums.TargetType.KUBERNETES_SECRETS) {
-            return preflightKubernetesResponseSizes(message, discovered, failedScopes, respondedAt, batchSize);
+        if (message.getTargetType() == TargetType.KUBERNETES_SECRETS || message.getTargetType() == TargetType.TLS_ENDPOINTS) {
+            return preflightResponseSizes(message, discovered, failedScopes, respondedAt, batchSize);
         }
         return toResponses(message, partition(discovered, batchSize), failedScopes, respondedAt);
     }
@@ -150,7 +155,7 @@ public class CertDiscoveryProcessor {
                 : BATCH_SIZE;
     }
 
-    private List<CertDiscoveryResponse> preflightKubernetesResponseSizes(CertDiscoveryMessage message,
+    private List<CertDiscoveryResponse> preflightResponseSizes(CertDiscoveryMessage message,
             List<DiscoveredCertEntry> discovered,
             List<DiscoveryFailedScope> failedScopes,
             String respondedAt,
@@ -167,15 +172,20 @@ public class CertDiscoveryProcessor {
                 String resourceId = oversized.response().getDiscoveredCerts().isEmpty()
                         ? "<empty>"
                         : oversized.response().getDiscoveredCerts().get(0).getResourceId();
-                throw new PermanentAgentException("DISCOVERY_K8S_RESPONSE_TOO_LARGE",
-                        "Kubernetes discovery response for resourceId=" + resourceId
+                throw new PermanentAgentException(tooLargeCode(message),
+                        "Discovery response for resourceId=" + resourceId
                                 + " exceeds message payload budget after one-cert batching"
                                 + " serializedBytes=" + oversized.bytes());
             }
             batchSize = Math.max(1, batchSize / 2);
         }
-        throw new PermanentAgentException("DISCOVERY_K8S_RESPONSE_TOO_LARGE",
-                "Kubernetes discovery response exceeds message payload budget");
+        throw new PermanentAgentException(tooLargeCode(message),
+                "Discovery response exceeds message payload budget");
+    }
+
+    private static String tooLargeCode(CertDiscoveryMessage message) {
+        return message.getTargetType() == TargetType.KUBERNETES_SECRETS
+                ? "DISCOVERY_K8S_RESPONSE_TOO_LARGE" : "DISCOVERY_TLS_RESPONSE_TOO_LARGE";
     }
 
     private List<CertDiscoveryResponse> toResponses(CertDiscoveryMessage message,

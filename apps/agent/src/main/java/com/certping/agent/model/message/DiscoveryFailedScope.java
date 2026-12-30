@@ -15,7 +15,8 @@ import lombok.Value;
  *
  * <p>{@code scopeId} formats: AWS_ACCOUNT {@code 123456789012}; AWS_REGION
  * {@code 123456789012/us-east-1}; AZURE_VAULT the vault name; K8S_NAMESPACE the namespace;
- * K8S_CLUSTER the cluster name.
+ * K8S_CLUSTER the cluster name; TLS_ENDPOINT {@code host:port} as in the resource ID after {@code tls://},
+ * or null when too many endpoints failed to list.
  */
 @Value
 @Builder
@@ -27,7 +28,8 @@ public class DiscoveryFailedScope {
         AWS_REGION,
         AZURE_VAULT,
         K8S_NAMESPACE,
-        K8S_CLUSTER
+        K8S_CLUSTER,
+        TLS_ENDPOINT
     }
 
     ScopeType scopeType;

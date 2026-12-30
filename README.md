@@ -190,9 +190,8 @@ downloads, image references and corresponding source bundles.
   [Integrations](docs/integrations.md) are tested only against mocked APIs.
 - **DNS validation only:** to renew a name on its own, CertPing needs API access to that name's
   DNS zone.
-- **Discovery reads certificate stores.** It does not add the certificates your endpoints serve to
-  the inventory; the PQC readiness endpoint checks connect to hosts only to rate their TLS (which
-  the CBOM lists as protocols).
+- **Discovery finds only what you point it at.** It reads the certificate stores you connect and the
+  TLS endpoints you list; it does not search your network or certificate transparency logs.
 - **PQC readiness is a planning tool.** It classifies the certificates you have and checks the TLS
   of your managed domains and the hosts you add (TLS versions, the X25519MLKEM768 and SecP ML-KEM
   hybrid key exchanges, the certificate chain); it does not issue post-quantum certificates.

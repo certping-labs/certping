@@ -104,6 +104,7 @@ public class CertificateAuditRecorder {
             Map.entry("AWS_API_GW_HTTP", "AWS API Gateway (HTTP)"),
             Map.entry("AWS_CLOUDFRONT", "AWS CloudFront"),
             Map.entry("AWS_ORGANIZATION", "AWS Organization"),
+            Map.entry("TLS_ENDPOINTS", "TLS endpoints"),
             Map.entry("GCP_CERT_MANAGER", "Google Cloud Certificate Manager"),
             Map.entry("GCP_ALB", "Google Cloud Application Load Balancer"),
             Map.entry("GCP_PROXY_NLB", "Google Cloud Proxy Network Load Balancer"),

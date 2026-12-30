@@ -193,10 +193,11 @@ target. A retry run every 5 minutes picks up failures, and the daily expiry aler
 anything that is still close to expiry.
 
 Discovery uses the same queue. A scan becomes a discover job for one scope, such as a Kubernetes
-cluster, an AWS region or an AWS Organization. The agent reads the certificate store, read-only,
-and returns results in batches, with a list of any parts of the scope it could not read. The
-server matches the results against the certificates CertPing manages and updates the inventory,
-and leaves the rows of the failed parts as they were. Discovery does not connect to endpoints.
+cluster, an AWS region, an AWS Organization or a list of TLS endpoints. The agent reads the
+certificate store, read-only, or connects to the endpoints, and returns results in batches, with a
+list of any parts of the scope it could not read. The server matches the results against the
+certificates CertPing manages and updates the inventory, and leaves the rows of the failed parts as
+they were.
 
 ## Where it runs
 
@@ -646,18 +647,18 @@ restart loses nothing, and only the answer to the last check sent counts.
 ### Discovery
 
 An inventory that only knows what it issued misses the certificates that cause outages: the ones
-someone installed by hand two years ago. Discovery narrows that gap for certificates kept in a
-certificate store. It reads TLS secrets and their usage in Kubernetes, AWS Certificate Manager
-(by region in one account, or across every account of an AWS Organization) and Azure Key Vault.
-Scans are read-only, so a discovery credential can be pointed at production without the risk of a
-change.
+someone installed by hand two years ago. Discovery narrows that gap. From certificate stores it
+reads TLS secrets and their usage in Kubernetes, AWS Certificate Manager (by region in one account,
+or across every account of an AWS Organization) and Azure Key Vault. Scans are read-only, so a
+discovery credential can be pointed at production without the risk of a change.
 
-Discovery covers certificate stores only today. It does not connect to endpoints to read the
-certificate they serve, so a certificate that lives only on a server, an appliance or a load
-balancer outside these stores is not found. The PQC readiness [endpoint TLS
-checks](#endpoint-tls-checks) connect to hosts, but they do not add certificates to the inventory.
-Discovery of Azure
-Application Gateway, Azure Front Door and Google Cloud is not supported.
+A certificate that lives only on a server, an appliance or a load balancer outside these stores is
+found by connecting to it: [TLS endpoint discovery](integrations.md#tls-endpoint-discovery) scans
+the hosts, ranges and ports an operator lists and approves, and records the served chain, the TLS
+version and the key exchange group. It uses the prober of the [endpoint TLS
+checks](#endpoint-tls-checks), with the same refused addresses. Those checks themselves add no
+certificates to the inventory. Discovery of Azure Application Gateway, Azure Front Door and Google
+Cloud is not supported.
 
 A scan uses a saved discovery configuration, which pairs a source with a credential. Scans run in
 the background, and a configuration that is already scanning is not started twice. Each
@@ -665,9 +666,9 @@ discovered certificate records:
 
 | Field | Values |
 | --- | --- |
-| Managed | `true` when its serial number matches a certificate CertPing issued in the same organization, `false` when it does not, empty when the source gave no serial. |
+| Managed | `true` when its serial number matches a certificate CertPing issued in the same organization, `false` when it does not, empty when the source gave no serial. For a TLS endpoint the SHA-256 fingerprint must match too. |
 | Inventory status | `PRESENT`: seen in the latest scan of its scope. `MISSING`: seen before, not in the latest complete scan, with the date it went missing. `UNKNOWN`: the latest scan no longer covers it, for example after the credential's namespaces changed. |
-| Resource ID | The source's own identity: an ACM ARN, a Key Vault certificate URI, or `k8s://<cluster>/<namespace>/secrets/<name>`. |
+| Resource ID | The source's own identity: an ACM ARN, a Key Vault certificate URI, `k8s://<cluster>/<namespace>/secrets/<name>` or `tls://<host>:<port>`. |
 
 The distinction between `MISSING` and `UNKNOWN` matters: a certificate is only reported missing
 when a complete scan of the same scope did not find it, so narrowing a credential does not make
@@ -733,7 +734,7 @@ the TLS of your hosts ([Endpoint TLS checks](#endpoint-tls-checks)).
 
 The report counts the current certificate of each domain CertPing manages (a renewal replaces the
 one it renewed, it does not add to it), every certificate discovery found that CertPing does not
-manage, once per serial number, and every IoT device certificate CertPing issued that is still in
+manage, once even when several sources or endpoints have it, and every IoT device certificate CertPing issued that is still in
 use (issued, not a CA certificate, not replaced by a renewal). Discovered certificates that are no
 longer present are left out. The certificate list shows each one with its source: `MANAGED`,
 `DISCOVERED` or `IOT`.
@@ -796,7 +797,9 @@ Each certificate also gets a harvest-now-decrypt-later (HNDL) risk: whether traf
 that serve it can be recorded today and decrypted by a future quantum computer. That depends on the
 TLS key exchange, not on the certificate, so it comes from the newest completed endpoint TLS check
 (below) of every host matching the certificate's domain or SANs (a wildcard covers hosts one label
-deep):
+deep). An endpoint without a completed check counts with what TLS endpoint discovery read there: the
+group that one handshake agreed, X25519MLKEM768 offered first. For a certificate discovery found,
+the endpoints that served it count too, whatever names it carries:
 
 | HNDL risk | When |
 | --- | --- |
@@ -850,7 +853,8 @@ download, and describes the same certificates the report counts, plus the endpoi
   classifier's catalog;
 - a `protocol` asset (TLS) for each endpoint whose latest check completed a handshake: its TLS
   version, cipher suites and the post-quantum key exchange groups it accepted, each group an
-  `algorithm` asset;
+  `algorithm` asset. An endpoint only TLS endpoint discovery read is listed too, with the group its
+  handshake agreed in `certping:keyExchangeGroup`;
 - `dependencies` linking each certificate to its signature algorithm and public key, each key to
   its algorithm, and each protocol to its groups and to the certificate it served, when CertPing
   knows that certificate.

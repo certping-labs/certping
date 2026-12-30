@@ -20,6 +20,15 @@ describe("getDiscoverySourceDetail", () => {
     ).toBe("my-prod-vault");
   });
 
+  it("extracts the address of a TLS endpoint", () => {
+    expect(getDiscoverySourceDetail("tls://www.example.com:443")).toBe(
+      "www.example.com:443",
+    );
+    expect(getDiscoverySourceDetail("tls://[2001:db8::1]:993")).toBe(
+      "[2001:db8::1]:993",
+    );
+  });
+
   it("returns null for empty or unrecognized resource ids", () => {
     expect(getDiscoverySourceDetail(null)).toBeNull();
     expect(getDiscoverySourceDetail(undefined)).toBeNull();

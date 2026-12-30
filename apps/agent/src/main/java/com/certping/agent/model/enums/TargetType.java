@@ -16,6 +16,8 @@ public enum TargetType {
     AWS_CLOUDFRONT,
     /** Discovery only: every account and region in an AWS Organization. Never a deployment target. */
     AWS_ORGANIZATION,
+    /** Discovery only: certificates served on TLS endpoints the agent connects to. Never a deployment target. */
+    TLS_ENDPOINTS,
     KUBERNETES_SECRETS,
     GCP_CERT_MANAGER,
     GCP_ALB,

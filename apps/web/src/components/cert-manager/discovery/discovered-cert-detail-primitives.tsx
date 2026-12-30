@@ -47,9 +47,9 @@ export function DetailSection({
 export function DetailRows({ items }: { items: DetailItem[] }) {
   return (
     <dl className="divide-y divide-border/70">
-      {items.map((item) => (
+      {items.map((item, index) => (
         <div
-          key={item.label}
+          key={`${index}-${item.label}`}
           className="grid gap-1 py-2.5 sm:grid-cols-[8.5rem_minmax(0,1fr)]"
         >
           <dt className="text-xs font-medium text-muted-foreground">

@@ -1051,6 +1051,32 @@ describe("DiscoveryPage integration (UI + MSW)", () => {
       ).toHaveClass("mg-btn-outline");
     });
 
+    it("does not offer a scanned endpoint as a deployment target", async () => {
+      server.use(
+        http.get(DISCOVERY_URL, () =>
+          HttpResponse.json(
+            makePage([
+              makeCert({
+                id: 1,
+                targetType: "TLS_ENDPOINTS",
+                domain: "only.example.net",
+                notAfter: inDays(10),
+              }),
+            ]),
+          ),
+        ),
+      );
+
+      renderPage();
+
+      const issue = await screen.findByRole("link", {
+        name: "Issue with CertPing",
+      });
+      expect(issue.closest('[role="alert"]')).toHaveTextContent(
+        "Add the server behind the endpoint as a deployment target to redeploy automatically.",
+      );
+    });
+
     it("focuses the expiring set first when several certificates need reissuing", async () => {
       const user = userEvent.setup();
       const requested: string[] = [];

@@ -67,7 +67,7 @@ export function discoveryConfigStatusLabel(
 }
 
 export const PARTIAL_DISCOVERY_MESSAGE =
-  "Partial: some accounts or namespaces failed. Certificates in them were left as they were.";
+  "Partial: some accounts, namespaces or endpoints failed. Certificates in them were left as they were.";
 
 /**
  * Shown when a run carries no message of its own. A scan is cancelled by an
@@ -88,6 +88,7 @@ const FAILED_SCOPE_TYPE_LABELS: Record<string, string> = {
   AZURE_VAULT: "Key Vault",
   K8S_NAMESPACE: "Namespace",
   K8S_CLUSTER: "Cluster",
+  TLS_ENDPOINT: "Endpoint",
 };
 
 /** "AWS account 123456789012 (DISCOVERY_AWS_ACCOUNT_ACCESS_DENIED)". */
@@ -132,5 +133,5 @@ export function discoveryConfigStatusMessage(
   }
   const shown = scopes.slice(0, 5).map(formatFailedScope).join(", ");
   const more = scopes.length > 5 ? ` and ${scopes.length - 5} more` : "";
-  return `Partial: some accounts or namespaces failed: ${shown}${more}. Certificates in them were left as they were.`;
+  return `Partial: some accounts, namespaces or endpoints failed: ${shown}${more}. Certificates in them were left as they were.`;
 }

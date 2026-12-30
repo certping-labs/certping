@@ -21,8 +21,8 @@ import java.util.Map;
  *
  * <p>Matching uses the certificate's {@code resourceId}: an ACM ARN
  * ({@code arn:aws:acm:<region>:<account>:certificate/<id>}), a Key Vault id
- * ({@code https://<vault>.vault.azure.net/...}) or a Kubernetes id
- * ({@code k8s://<cluster>/<namespace>/...}). A scope of a type this server does not know, or a
+ * ({@code https://<vault>.vault.azure.net/...}), a Kubernetes id
+ * ({@code k8s://<cluster>/<namespace>/...}) or a TLS endpoint ({@code tls://<host>:<port>}). A scope of a type this server does not know, or a
  * blank scope id, covers every certificate: when in doubt nothing is marked MISSING.
  */
 public final class FailedScopes {
@@ -83,6 +83,7 @@ public final class FailedScopes {
             case DiscoveryFailedScope.AZURE_VAULT -> id.equalsIgnoreCase(vaultName(resourceId));
             case DiscoveryFailedScope.K8S_NAMESPACE -> id.equals(k8sPart(resourceId, 1));
             case DiscoveryFailedScope.K8S_CLUSTER -> id.equals(k8sPart(resourceId, 0));
+            case DiscoveryFailedScope.TLS_ENDPOINT -> resourceId.equals("tls://" + id);
             default -> true;
         };
     }

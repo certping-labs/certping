@@ -48,6 +48,41 @@ public interface EndpointTlsCheckRepository extends JpaRepository<EndpointTlsChe
             """, nativeQuery = true)
     List<HndlEvidence> findHndlEvidence(@Param("organizationId") Long organizationId);
 
+    /** What TLS endpoint discovery last read from one endpoint; {@code checked} when an endpoint check completed there too. */
+    interface ServedEndpoint {
+        Long getId();
+        String getHost();
+        Integer getPort();
+        String getTlsVersion();
+        String getCipherSuite();
+        String getKeyExchangeGroup();
+        Boolean getPostQuantumKeyExchange();
+        String getFingerprintSha256();
+        Boolean getChecked();
+    }
+
+    /** The endpoints TLS endpoint discovery still finds a certificate on, in the order first found. */
+    @Query(value = """
+            SELECT d.id AS "id", d.provider_data->>'host' AS "host", CAST(d.provider_data->>'port' AS integer) AS "port",
+                   d.provider_data->>'tlsVersion' AS "tlsVersion", d.provider_data->>'cipherSuite' AS "cipherSuite",
+                   d.provider_data->>'keyExchangeGroup' AS "keyExchangeGroup",
+                   CAST(d.provider_data->>'postQuantumKeyExchange' AS boolean) AS "postQuantumKeyExchange",
+                   d.fingerprint_sha256 AS "fingerprintSha256",
+                   EXISTS (SELECT 1 FROM endpoint_tls_target t
+                             JOIN endpoint_tls_check c ON c.target_id = t.id AND c.organization_id = t.organization_id
+                            WHERE t.organization_id = d.organization_id
+                              AND t.host = d.provider_data->>'host'
+                              AND t.port = CAST(d.provider_data->>'port' AS integer)
+                              AND c.outcome = 'HANDSHAKE_COMPLETED') AS "checked"
+              FROM discovered_cert d
+             WHERE d.organization_id = :organizationId
+               AND d.target_type = 'TLS_ENDPOINTS'
+               AND d.inventory_status <> 'MISSING'
+               AND d.provider_data IS NOT NULL
+             ORDER BY d.id
+            """, nativeQuery = true)
+    List<ServedEndpoint> findServedEndpoints(@Param("organizationId") Long organizationId);
+
     Optional<EndpointTlsCheckEntity> findFirstByTargetIdOrderByCheckedAtDescIdDesc(Long targetId);
 
     /** Bounded by the history trim: at most {@code EndpointTlsService.HISTORY} rows per target. */

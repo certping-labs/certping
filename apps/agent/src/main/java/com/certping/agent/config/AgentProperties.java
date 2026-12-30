@@ -74,7 +74,8 @@ public class AgentProperties {
          * retries; {@link #absoluteMaxScheduledRetries} still applies.
          */
         private Map<String, Integer> maxRetriesByReason = new LinkedHashMap<>(Map.of(
-                "CA_ORDER_PENDING", -1, "DNS_PROPAGATION_PENDING", 3, "RESPONSE_PUBLISH_FAILED", -1));
+                "CA_ORDER_PENDING", -1, "DISCOVERY_TLS_BUSY", 100, "DNS_PROPAGATION_PENDING", 3,
+                "RESPONSE_PUBLISH_FAILED", -1));
         /** Scheduled retries of any reasons after which a message is always dead-lettered. */
         private int absoluteMaxScheduledRetries = 200;
         /** Cap on a single honored {@code Retry-After} for new-order flows. */

@@ -11,6 +11,7 @@
  * - ACME DNS-01 (the Let's Encrypt choice) with the CertPing DNS provider
  * - Kubernetes Secret deployment
  * - Kubernetes discovery
+ * - TLS endpoint discovery
  * - Email notifications
  *
  * When a new integration gets an end-to-end test, add its API value here and
@@ -23,7 +24,7 @@ const END_TO_END_TESTED: Record<IntegrationKind, ReadonlySet<string>> = {
   DEPLOYMENT: new Set(["KUBERNETES_SECRETS"]),
   DNS: new Set(["CERTPING"]),
   CA: new Set(["LETS_ENCRYPT"]),
-  DISCOVERY: new Set(["KUBERNETES_SECRETS"]),
+  DISCOVERY: new Set(["KUBERNETES_SECRETS", "TLS_ENDPOINTS"]),
   NOTIFICATION: new Set(["EMAIL"]),
 };
 

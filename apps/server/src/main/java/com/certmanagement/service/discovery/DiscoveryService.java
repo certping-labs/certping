@@ -21,8 +21,9 @@ import com.certmanagement.messaging.model.CertDiscoveryCommand;
 import com.certmanagement.messaging.model.CertDiscoveryResponse;
 import com.certmanagement.messaging.model.DiscoveredCertEntry;
 import com.certmanagement.messaging.model.DiscoveryCompleteMessage;
-import com.certmanagement.messaging.model.KubernetesDiscoveryData;
+import com.certmanagement.messaging.model.ProviderDiscoveryData;
 import com.certmanagement.repository.CertificateRepository;
+import com.certmanagement.repository.CertificateRepository.SerialXref;
 import com.certmanagement.repository.CredentialReferenceRepository;
 import com.certmanagement.repository.DiscoveryConfigRepository;
 import com.certmanagement.repository.DiscoveredCertObservationRepository;
@@ -81,6 +82,7 @@ import static java.time.temporal.ChronoUnit.DAYS;
 public class DiscoveryService {
 
     private static final String TARGET_KUBERNETES_SECRETS = "KUBERNETES_SECRETS";
+    private static final String TARGET_TLS_ENDPOINTS = "TLS_ENDPOINTS";
     private static final String CREDENTIAL_TYPE_DEPLOYMENT = "DEPLOYMENT";
     private static final String CREDENTIAL_TYPE_DISCOVERY = "DISCOVERY";
     private static final String CREDENTIAL_STATUS_ACTIVE = "ACTIVE";
@@ -491,10 +493,10 @@ public class DiscoveryService {
         // for the same org. Serials are normalized on both sides so the canonical form
         // stored at issuance (upper-case hex, no separators) matches the formats cloud
         // providers report (e.g. ACM's colon-separated lower-case hex).
-        Set<String> managedSerials = managedSerialToXref(organizationId, entries.stream()
+        Map<String, SerialXref> managedBySerial = managedBySerial(organizationId, entries.stream()
                 .map(entry -> normalizeSerial(entry.getSerialNumber()))
                 .filter(serial -> !serial.isEmpty())
-                .collect(Collectors.toSet())).keySet();
+                .collect(Collectors.toSet()));
 
         List<DiscoveredCertEntity> toSave = new ArrayList<>(entries.size());
 
@@ -502,7 +504,7 @@ public class DiscoveryService {
             DiscoveredCertEntity entity = discoveredCertMapper.buildOrUpdate(
                     existingByResourceId.get(entry.getResourceId()),
                     organizationId, response.getRequestId(), response.getTargetType(),
-                    entry, now, managedSerials, response.getMessageVersion());
+                    entry, now, managedBySerial, response.getMessageVersion());
             toSave.add(entity);
         }
 
@@ -551,7 +553,7 @@ public class DiscoveryService {
 
         // Resolve the matching CertPing certificate xref for managed rows so the UI can
         // deep-link them. Only query when the page actually contains managed rows.
-        Map<String, String> managedSerialToXref = managedSerialToXref(organizationId, page.getContent().stream()
+        Map<String, SerialXref> managedBySerial = managedBySerial(organizationId, page.getContent().stream()
                 .filter(entity -> Boolean.TRUE.equals(entity.getManaged()))
                 .map(entity -> normalizeSerial(entity.getSerialNumber()))
                 .filter(serial -> !serial.isEmpty())
@@ -567,7 +569,7 @@ public class DiscoveryService {
         return page.map(entity ->
                 DiscoveredCertDto.from(
                         entity,
-                        resolveManagedXref(entity, managedSerialToXref),
+                        resolveManagedXref(entity, managedBySerial),
                         certIdToCredentialXref.get(entity.getId())));
     }
 
@@ -589,42 +591,46 @@ public class DiscoveryService {
     }
 
     /**
-     * Normalized serial → certificateXref for the org's CertPing certs whose serial is one of
+     * Normalized serial → certificate for the org's CertPing certs whose serial is one of
      * {@code wanted}. The org's certs are scrolled, not loaded, so memory follows {@code wanted}.
-     * Duplicate serials (not expected within an org) keep the first xref.
+     * Duplicate serials (not expected within an org) keep the first.
      */
-    private Map<String, String> managedSerialToXref(Long organizationId, Set<String> wanted) {
+    private Map<String, SerialXref> managedBySerial(Long organizationId, Set<String> wanted) {
         if (wanted.isEmpty()) {
             return Map.of();
         }
-        Map<String, String> found = new HashMap<>();
-        try (Stream<CertificateRepository.SerialXref> rows =
+        Map<String, SerialXref> found = new HashMap<>();
+        try (Stream<SerialXref> rows =
                      certificateRepository.streamSerialNumberAndXrefByOrganizationId(organizationId)) {
             rows.filter(row -> row.getCertificateXref() != null && !row.getCertificateXref().isBlank())
                     .forEach(row -> {
                         String serial = normalizeSerial(row.getSerialNumber());
                         if (wanted.contains(serial)) {
-                            found.putIfAbsent(serial, row.getCertificateXref());
+                            found.putIfAbsent(serial, row);
                         }
                     });
         }
         return found;
     }
 
-    private String resolveManagedXref(DiscoveredCertEntity entity, Map<String, String> managedSerialToXref) {
+    private String resolveManagedXref(
+            DiscoveredCertEntity entity, Map<String, SerialXref> managedBySerial) {
         if (!Boolean.TRUE.equals(entity.getManaged())) {
             return null;
         }
         String normalizedSerial = normalizeSerial(entity.getSerialNumber());
-        return normalizedSerial.isEmpty() ? null : managedSerialToXref.get(normalizedSerial);
+        SerialXref issued = managedBySerial.get(normalizedSerial);
+        return issued == null ? null : issued.getCertificateXref();
     }
 
     public DiscoveredCertDetailDto getDiscoveredCertificate(Long organizationId, Long certificateId) {
         DiscoveredCertEntity entity = discoveredCertRepository.findByIdAndOrganizationId(certificateId, organizationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Discovered certificate not found"));
-        KubernetesDiscoveryData providerData = null;
+        ProviderDiscoveryData providerData = null;
         if (TARGET_KUBERNETES_SECRETS.equals(entity.getTargetType()) && entity.getProviderData() != null) {
             providerData = kubernetesDataValidator.validateAndConvert(entity.getProviderData());
+        } else if (TARGET_TLS_ENDPOINTS.equals(entity.getTargetType()) && entity.getProviderData() != null) {
+            providerData = TlsEndpointDataValidator.validateAndConvert(entity.getProviderData());
         }
         return discoveredCertMapper.toDetailDto(entity, providerData);
     }
@@ -856,12 +862,15 @@ public class DiscoveryService {
     static final String COMPLETE_MESSAGE = "Discovery is complete. The certificate inventory is up to date.";
     static final String PARTIAL_MESSAGE = "Discovery finished, but some accounts, regions, vaults or namespaces "
             + "could not be read. Certificates there were left unchanged. Check the credential permissions.";
+    static final String PARTIAL_TLS_ENDPOINTS_MESSAGE = "Discovery finished, but some endpoints could not be read. "
+            + "Certificates there were left unchanged. Check that the agent can reach them.";
 
     /** COMPLETE, or PARTIAL when the scan could not read some scopes. */
     private static void setFinished(DiscoveryConfigEntity config, DiscoveryScanStatus scanStatus) {
         if (scanStatus == DiscoveryScanStatus.PARTIAL) {
             config.setStatus(DiscoveryConfigStatus.PARTIAL);
-            config.setStatusMessage(PARTIAL_MESSAGE);
+            config.setStatusMessage(TARGET_TLS_ENDPOINTS.equals(config.getTargetType())
+                    ? PARTIAL_TLS_ENDPOINTS_MESSAGE : PARTIAL_MESSAGE);
         } else {
             config.setStatus(DiscoveryConfigStatus.COMPLETE);
             config.setStatusMessage(COMPLETE_MESSAGE);
@@ -944,6 +953,14 @@ public class DiscoveryService {
             }
         } else if (code.startsWith("DISCOVERY_K8S_")) {
             message = "Discovery failed while reading Kubernetes resources. Check the service account permissions and try again.";
+        } else if ("DISCOVERY_TLS_SCOPE_INVALID".equals(code)) {
+            message = "Discovery failed because the agent refused what to scan. Check the targets and ports and try again.";
+        } else if ("DISCOVERY_TLS_EXPIRED".equals(code)) {
+            message = "Discovery did not start: the agent got the request more than an hour late, or its clock is wrong. "
+                    + "Check the agent and try again.";
+        } else if ("RETRY_GIVE_UP".equals(code) && detail.startsWith("RETRY_GIVE_UP: DISCOVERY_TLS_BUSY ")) {
+            message = "Discovery did not start: another TLS endpoint scan was running on the agent. "
+                    + "Try again when it has finished.";
         } else if (code.startsWith("DISCOVERY_")) {
             message = "Discovery failed. Check the selected credential permissions and try again.";
         } else {
@@ -1014,6 +1031,8 @@ public class DiscoveryService {
             }
             if (TARGET_KUBERNETES_SECRETS.equals(targetType)) {
                 kubernetesDataValidator.validateAndConvert(entry.getKubernetesData());
+            } else if (TARGET_TLS_ENDPOINTS.equals(targetType)) {
+                TlsEndpointDataValidator.validateAndConvert(entry.getTlsEndpointData());
             }
         }
     }

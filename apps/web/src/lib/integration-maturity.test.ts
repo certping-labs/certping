@@ -14,7 +14,7 @@ const TESTED_END_TO_END = {
   DEPLOYMENT: ["KUBERNETES_SECRETS"],
   DNS: ["CERTPING"],
   CA: ["LETS_ENCRYPT"],
-  DISCOVERY: ["KUBERNETES_SECRETS"],
+  DISCOVERY: ["KUBERNETES_SECRETS", "TLS_ENDPOINTS"],
 } as const;
 
 describe("integration maturity", () => {
@@ -54,7 +54,7 @@ describe("integration maturity", () => {
     }
   });
 
-  it("marks discovery sources other than Kubernetes as beta", () => {
+  it("marks discovery sources other than Kubernetes and TLS endpoints as beta", () => {
     for (const source of DISCOVERY_SOURCE_OPTIONS) {
       const tested = (
         TESTED_END_TO_END.DISCOVERY as readonly string[]

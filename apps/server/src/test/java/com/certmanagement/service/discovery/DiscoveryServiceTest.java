@@ -311,7 +311,8 @@ class DiscoveryServiceTest {
     @Test
     void theSupportedTargetsAreExactlyWhatTheAgentDiscovers() {
         assertThat(DiscoveryCredentialPolicy.DISCOVERABLE_TARGETS)
-                .containsExactlyInAnyOrder("AWS_ACM", "AWS_ORGANIZATION", "AZURE_KV", "KUBERNETES_SECRETS");
+                .containsExactlyInAnyOrder("AWS_ACM", "AWS_ORGANIZATION", "AZURE_KV", "KUBERNETES_SECRETS",
+                        "TLS_ENDPOINTS");
         for (String target : DiscoveryCredentialPolicy.DISCOVERABLE_TARGETS) {
             assertThat(DiscoveryCredentialPolicy.unsupportedTargetReason(target)).isNull();
         }
@@ -332,6 +333,155 @@ class DiscoveryServiceTest {
         ArgumentCaptor<CertDiscoveryCommand> captor = ArgumentCaptor.forClass(CertDiscoveryCommand.class);
         verify(certAgentPublisher).publishDiscoveryCommand(captor.capture());
         assertThat(captor.getValue().getDeploymentCredHandle()).isNull();
+    }
+
+    private static final String TLS_SCOPE =
+            "{\"targets\":[\"a.example.test\"],\"tlsPorts\":[443],\"activeScanApproved\":true}";
+
+    @Test
+    void triggerDiscovery_tlsEndpoints_needsNoSecretAndSendsTheScope() {
+        when(credentialReferenceRepository.findByCredentialXref(CRED_XREF))
+                .thenReturn(Optional.of(buildCredential("TLS_ENDPOINTS", null, TLS_SCOPE)));
+
+        service.triggerDiscovery(ORG_ID, "TLS_ENDPOINTS", CRED_XREF);
+
+        ArgumentCaptor<CertDiscoveryCommand> captor = ArgumentCaptor.forClass(CertDiscoveryCommand.class);
+        verify(certAgentPublisher).publishDiscoveryCommand(captor.capture());
+        assertThat(captor.getValue().getDeploymentCredHandle()).isNull();
+        assertThat(captor.getValue().getCredentialScopeJson()).isEqualTo(TLS_SCOPE);
+    }
+
+    /** The scope is checked again when the scan starts, not only when it was saved. */
+    @Test
+    void triggerDiscovery_tlsEndpoints_refusesAStoredScopeThatIsNotAllowed() {
+        for (String scope : new String[] {null, "{\"targets\":[\"a.example.test\"],\"tlsPorts\":[443]}",
+                "{\"targets\":[\"169.254.169.254\"],\"tlsPorts\":[443],\"activeScanApproved\":true}",
+                "{\"targets\":[\"10.0.0.0/8\"],\"tlsPorts\":[443],\"activeScanApproved\":true}"}) {
+            when(credentialReferenceRepository.findByCredentialXref(CRED_XREF))
+                    .thenReturn(Optional.of(buildCredential("TLS_ENDPOINTS", null, scope)));
+
+            assertThatThrownBy(() -> service.triggerDiscovery(ORG_ID, "TLS_ENDPOINTS", CRED_XREF))
+                    .isInstanceOf(BadRequestException.class);
+        }
+        verify(certAgentPublisher, never()).publishDiscoveryCommand(any());
+    }
+
+    @Test
+    void aPartialTlsEndpointRunSpeaksOfEndpoints() {
+        DiscoveryConfigEntity config = savedConfig();
+        config.setTargetType("TLS_ENDPOINTS");
+        config.setLastRequestId("req-partial");
+        when(discoveryConfigRepository.findByIdAndOrganizationIdAndIsDeletedFalse(10L, ORG_ID))
+                .thenReturn(Optional.of(config));
+        when(discoveryScanService.findStatus("req-partial")).thenReturn(Optional.of(DiscoveryScanStatus.PARTIAL));
+
+        assertThat(service.getDiscoveryConfigStatus(ORG_ID, 10L).getMessage())
+                .contains("endpoints could not be read").doesNotContain("credential");
+    }
+
+    /**
+     * An endpoint chooses the serial number it serves, so a certificate counts as managed only when it is the
+     * same certificate, by fingerprint.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void persistDiscoveryResults_tlsEndpoint_isManagedOnlyByFingerprint() {
+        String own = "ab".repeat(32);
+        String other = "cd".repeat(32);
+        when(discoveredCertRepository.findAllByOrganizationIdAndResourceIdIn(anyLong(), anyList())).thenReturn(List.of());
+        when(certificateRepository.streamSerialNumberAndXrefByOrganizationId(anyLong()))
+                .thenAnswer(invocation -> Stream.of(serialXref("1A2B", "cert-1", "AB:".repeat(31) + "AB")));
+        CertDiscoveryResponse response = buildSuccessResponse(List.of(
+                tlsEntry("a.example.test", "1A:2B", own), tlsEntry("b.example.test", "1A:2B", other)));
+        response.setTargetType("TLS_ENDPOINTS");
+
+        service.persistDiscoveryResults(response);
+
+        ArgumentCaptor<List<DiscoveredCertEntity>> captor = ArgumentCaptor.forClass(List.class);
+        verify(discoveredCertRepository).saveAll(captor.capture());
+        assertThat(captor.getValue()).extracting(DiscoveredCertEntity::getManaged).containsExactly(true, false);
+        assertThat(captor.getValue()).extracting(DiscoveredCertEntity::getFingerprintSha256).containsExactly(own, other);
+        assertThat(captor.getValue().getFirst().getProviderData().get("host").asString()).isEqualTo("a.example.test");
+    }
+
+    /**
+     * Kubernetes agents report the fingerprint in upper case with colons. It is stored in the form endpoints use, so
+     * the PQC report can match the two; Managed still follows the serial number, as for the other stores.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void persistDiscoveryResults_kubernetesFingerprint_isStoredNormalizedAndDoesNotDecideManaged() {
+        when(discoveredCertRepository.findAllByOrganizationIdAndResourceIdIn(anyLong(), anyList())).thenReturn(List.of());
+        when(certificateRepository.streamSerialNumberAndXrefByOrganizationId(anyLong()))
+                .thenAnswer(invocation -> Stream.of(serialXref("1A2B", "cert-1", "CD:".repeat(31) + "CD")));
+        DiscoveredCertEntry whole = kubernetesEntry("k8s://a", "AB:".repeat(31) + "AB");
+        DiscoveredCertEntry broken = kubernetesEntry("k8s://b", "AB:CD");
+        CertDiscoveryResponse response = buildSuccessResponse(List.of(whole, broken));
+        response.setTargetType("KUBERNETES_SECRETS");
+
+        service.persistDiscoveryResults(response);
+
+        ArgumentCaptor<List<DiscoveredCertEntity>> captor = ArgumentCaptor.forClass(List.class);
+        verify(discoveredCertRepository).saveAll(captor.capture());
+        assertThat(captor.getValue()).extracting(DiscoveredCertEntity::getFingerprintSha256)
+                .containsExactly("ab".repeat(32), null);
+        assertThat(captor.getValue()).extracting(DiscoveredCertEntity::getManaged).containsOnly(true);
+    }
+
+    private DiscoveredCertEntry kubernetesEntry(String resourceId, String fingerprint) {
+        DiscoveredCertEntry entry = new DiscoveredCertEntry();
+        entry.setResourceId(resourceId);
+        entry.setSerialNumber("1A:2B");
+        entry.setKubernetesData(objectMapper.readTree("{\"source\":{\"fingerprintSha256\":\"" + fingerprint + "\"}}"));
+        return entry;
+    }
+
+    /** Without a stored fingerprint there is nothing to prove it is the issued certificate, so it is not claimed. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void persistDiscoveryResults_tlsEndpoint_isNotManagedWhenTheIssuedCertificateHasNoFingerprint() {
+        when(discoveredCertRepository.findAllByOrganizationIdAndResourceIdIn(anyLong(), anyList())).thenReturn(List.of());
+        when(certificateRepository.streamSerialNumberAndXrefByOrganizationId(anyLong()))
+                .thenAnswer(invocation -> Stream.of(serialXref("1A2B", "cert-1")));
+        CertDiscoveryResponse response = buildSuccessResponse(List.of(tlsEntry("a.example.test", "1A:2B", "ab".repeat(32))));
+        response.setTargetType("TLS_ENDPOINTS");
+
+        service.persistDiscoveryResults(response);
+
+        ArgumentCaptor<List<DiscoveredCertEntity>> captor = ArgumentCaptor.forClass(List.class);
+        verify(discoveredCertRepository).saveAll(captor.capture());
+        assertThat(captor.getValue()).singleElement().extracting(DiscoveredCertEntity::getManaged).isEqualTo(false);
+    }
+
+    @Test
+    void persistDiscoveryResults_tlsEndpointWithoutValidData_isRefused() {
+        DiscoveredCertEntry entry = tlsEntry("a.example.test", "1A", "ab".repeat(32));
+        entry.setTlsEndpointData(null);
+        CertDiscoveryResponse response = buildSuccessResponse(List.of(entry));
+        response.setTargetType("TLS_ENDPOINTS");
+
+        assertThatThrownBy(() -> service.persistDiscoveryResults(response)).isInstanceOf(IllegalArgumentException.class);
+        verify(discoveredCertRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void getDiscoveredCertificate_tlsEndpoint_returnsTheHandshake() {
+        when(discoveredCertRepository.findByIdAndOrganizationId(7L, ORG_ID)).thenReturn(Optional.of(
+                DiscoveredCertEntity.builder().id(7L).organizationId(ORG_ID).targetType("TLS_ENDPOINTS")
+                        .resourceId("tls://a.example.test:443")
+                        .providerData(objectMapper.readTree(TlsEndpointDataValidatorTest.VALID)).build()));
+
+        assertThat(service.getDiscoveredCertificate(ORG_ID, 7L).getProviderData())
+                .isInstanceOfSatisfying(com.certmanagement.messaging.model.TlsEndpointData.class,
+                        data -> assertThat(data.keyExchangeGroup()).isEqualTo("X25519MLKEM768"));
+    }
+
+    private DiscoveredCertEntry tlsEntry(String host, String serial, String fingerprint) {
+        DiscoveredCertEntry entry = buildEntry("tls://" + host + ":443");
+        entry.setSerialNumber(serial);
+        entry.setTlsEndpointData(objectMapper.readTree(TlsEndpointDataValidatorTest.VALID
+                .replace("a.example.test", host).replace("ab".repeat(32), fingerprint)));
+        return entry;
     }
 
     @Test
@@ -882,8 +1032,13 @@ class DiscoveryServiceTest {
     }
 
     private static CertificateRepository.SerialXref serialXref(String serial, String xref) {
+        return serialXref(serial, xref, null);
+    }
+
+    private static CertificateRepository.SerialXref serialXref(String serial, String xref, String fingerprint) {
         return new CertificateRepository.SerialXref() {
             @Override public String getSerialNumber() { return serial; }
+            @Override public String getFingerprintSha256() { return fingerprint; }
             @Override public String getCertificateXref() { return xref; }
         };
     }
