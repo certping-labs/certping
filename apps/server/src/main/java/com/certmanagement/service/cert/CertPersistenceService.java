@@ -29,6 +29,7 @@ import com.certmanagement.service.OrgTypeResolver;
 import com.certmanagement.service.audit.CertificateAuditRecorder;
 import com.certmanagement.service.cbom.CertificateInventoryChangedEvent;
 import tools.jackson.databind.ObjectMapper;
+import com.certmanagement.service.agent.AgentGroupService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -105,6 +106,22 @@ class CertPersistenceService {
     @Autowired(required = false)
     private CertAgentPublisher certAgentPublisher;
 
+    /** Optional: absent in unit tests that build this service without it. */
+    @Autowired(required = false)
+    private AgentGroupService agentGroups;
+
+    /** Refuses a set of credentials no agent could work with (they are in agent groups that share none). */
+    private void requireAgent(CertificateEntity cert, DomainCredentialConfigEntity credConfig, List<String> targets,
+                              String... caHandles) {
+        if (agentGroups != null) {
+            List<String> used = new ArrayList<>(credConfig.getDnsConfig().values());
+            if (targets != null) {
+                used.addAll(targets);
+            }
+            agentGroups.requireAgent(cert.getOrganizationId(), null, used, caHandles);
+        }
+    }
+
     // ------------------------------------------------------------------ //
     //  Issuance
     // ------------------------------------------------------------------ //
@@ -125,6 +142,8 @@ class CertPersistenceService {
                                       String requestId,
                                       String correlationId) {
         lockIssuanceFeatures(cert, credConfig);
+        requireAgent(cert, credConfig, credConfig.getDeploymentTargets(),
+                schedule.getCaCredentialHandle(), schedule.getAcmeAccountHandle());
         // Upsert live config by user_domain_cert_id: replace dns_config and deployment_targets if it already exists.
         List<String> targetsBefore = new ArrayList<>();
         DomainCredentialConfigEntity savedConfig = domainCredConfigRepository
@@ -251,6 +270,8 @@ class CertPersistenceService {
                     "Certificate '" + previousCert.getCertificateXref() + "' already has a renewal in progress.");
         }
         if (replacementTargets != null) {
+            requireAgent(previousCert, credConfig, replacementTargets,
+                    previousCert.getCaCredentialHandle(), previousCert.getAcmeAccountHandle());
             replaceDeploymentTargets(credConfig, replacementTargets, previousCert);
         }
         previousCert.setStatus(CertificateStatus.RENEWING.name());

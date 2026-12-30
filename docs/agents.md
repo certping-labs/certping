@@ -26,19 +26,78 @@ for the test).
 
 ### How agents share work
 
-All agents of one organization take jobs from the same queue, and any of them may take any job.
-In 0.1.0-beta.2 there is no way to send a job to a particular agent. So:
+All agents of one organization take jobs from the same queue, and any of them may take any job
+unless you use [agent groups](#agent-groups). Without groups:
 
 - Give every agent in an organization the same reach: the same networks, the same secret store
   and the same credentials.
 - Treat every agent token as trusted for the whole organization. Any agent of an organization
   can receive any job of that organization, including its credential handles, and post its
-  result. Use one organization per trust zone, and never put a lab agent in an organization
-  with production certificates ([Trust model of agent tokens](architecture.md#trust-model-of-agent-tokens)).
-- For networks that cannot reach each other, use one organization per network, each with its own
-  agent. Set `CERTPING_BOOTSTRAP_AGENT_ORG` (Compose, all-in-one) or `bootstrapAgentOrganization`
+  result ([Trust model of agent tokens](architecture.md#trust-model-of-agent-tokens)).
+- For networks that cannot reach each other, or to keep a lab agent away from production
+  certificates, use agent groups or one organization per network, each with its own agent. Set `CERTPING_BOOTSTRAP_AGENT_ORG` (Compose, all-in-one) or `bootstrapAgentOrganization`
   (Helm) to choose which organization the bundled agent works for, and turn the bundled agent off
   in Helm (`bundledAgent.enabled: false`) when every agent runs elsewhere.
+
+### Agent groups
+
+A group says which agents may work with which credentials. Under **Groups** on the **Agents** page,
+select **Add group**, name it, and choose its **Agents** and **Credentials**. Deployment targets
+and discovery sources are chosen as their credentials.
+
+| | In a group | In no group |
+| --- | --- | --- |
+| A credential | Only agents of the group get its jobs. A credential is in one group at most. | Any agent of the organization gets its jobs. |
+| An agent | Gets the jobs of its groups, and those of credentials in no group. It can be in several groups. | Gets only the jobs of credentials in no group. |
+
+Without groups nothing changes: every agent gets every job.
+
+- **Credentials of several groups.** A certificate's jobs are for all the credentials it uses:
+  DNS, CA and deployment targets. When they are in several groups, only an agent that is in all of
+  them gets the jobs. Saving a certificate, a deployment or a discovery whose credentials no agent
+  can use together is refused, with the groups named, and so is changing a group so that a
+  certificate's credentials end up in several groups without a common agent. A group with
+  credentials and no agents can be saved: its jobs wait until you add an agent. To share one DNS
+  credential between networks, give it a group of its own with the agents of both.
+- **Jobs no agent can take.** When a group has no agent, for example because the token of its last
+  one was revoked or expired, its jobs wait. The **Agents** page then says how many wait and for which
+  groups. Add an agent to the group and they go on. An agent that is only offline does not count
+  as missing.
+- **One secret store per group.** The agent that issues a certificate keeps its key in its own
+  store, and another agent of the group may deploy it. Give the agents of one group the same
+  store, and different groups different stores. A certificate issued before its credentials were
+  put in a group has its key in the store of the agent that issued it; renew it once if the
+  group's agents cannot read that store.
+- **Put a new credential in its group before you use it.** Until then any agent gets its jobs.
+- **Changing the secret path of a CA credential.** Its certificates and their renewals follow to
+  the new path and stay in the group. If a CA credential in a different group has the old or the
+  new path, the change is refused when it affects certificates, because CertPing could not tell
+  whose they are. Expired certificates count, since they can still be renewed; deleted ones do not.
+  If a credential in the same group keeps the old path, the certificates stay with that one.
+- **A CA path that is no credential's.** This happens to certificates whose credential got a new
+  path before this version. Their jobs count every credential of that CA, deleted ones included,
+  so they go only to an agent in all of those groups, and wait if there is none. To repair it, set
+  the credential's path back to the old value and then to the new one: the certificates follow.
+- **An ACME account path that is no credential's** is taken for an account an agent created. It
+  limits nothing; the other credentials of the certificate still do.
+- **Retries.** When an agent puts a job back for a retry, the retry needs the groups of the
+  credentials the job had and of those the certificate has now.
+- **Deleting.** A group is deleted only once no credential is in it, because any agent could use
+  them then, and once no job is queued for a credential that was deleted while in the group.
+
+Changing groups needs the same role as managing agents, and is in the audit log as
+`agent_group.created`, `agent_group.updated` and `agent_group.deleted`, with the agents and
+credentials before and after. The API is `/api/v1/agent-groups` (`GET`, `POST`, `PUT` and `DELETE`).
+
+**Upgrading.** Create the first group after every server replica runs the new version. A replica of
+an older version gives out no job of an organization that has groups, also after a rollback, and
+the result of a job it gave out before is not accepted once there is a group. Agents need no
+upgrade. With your own `CERTPING_TRANSPORT_INBOUND_QUEUE_PATTERN` the older replica is not held
+back: it still gives any job to any agent, so there it is essential that none runs, also after a
+rollback, while the organization has a group.
+
+**Large backlogs.** An agent's poll reads past every waiting job it may not have, so the cost of an
+empty poll grows with the number of jobs waiting for other groups.
 
 ## The Agents page
 

@@ -854,6 +854,23 @@ class CertIssuanceServiceTest {
     // ================================================================== //
 
     @Test
+    void aDeploymentNoAgentCouldDoIsRefusedBeforeAnythingIsSaved() {
+        CertificateEntity cert = buildActiveCertWithKvPath();
+        when(certificateRepository.findByCertificateXrefAndOrganizationId(CERT_XREF, ORGANIZATION_ID))
+                .thenReturn(Optional.of(cert));
+        stubDeployCredential(DEPLOY_XREF, "AZURE_KV");
+        com.certmanagement.service.agent.AgentGroupService groups =
+                org.mockito.Mockito.mock(com.certmanagement.service.agent.AgentGroupService.class);
+        org.mockito.Mockito.doThrow(new com.certmanagement.exception.ConflictException("no agent"))
+                .when(groups).requireAgent(eq(ORGANIZATION_ID), isNull(), any(), any(), any());
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "agentGroups", groups);
+
+        assertThatThrownBy(() -> service.deploy(ORGANIZATION_ID, CERT_XREF, deployRequest()))
+                .isInstanceOf(com.certmanagement.exception.ConflictException.class);
+        org.mockito.Mockito.verifyNoInteractions(deploymentExecutionService);
+    }
+
+    @Test
     void deploy_happyPath_persistsAndPublishesDeploymentCommand() {
         CertificateEntity cert = buildActiveCertWithKvPath();
         when(certificateRepository.findByCertificateXrefAndOrganizationId(CERT_XREF, ORGANIZATION_ID))

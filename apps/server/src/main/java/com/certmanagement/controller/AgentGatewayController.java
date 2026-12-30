@@ -172,25 +172,26 @@ public class AgentGatewayController {
     public ResponseEntity<Void> complete(@RequestHeader(value = "Authorization", required = false) String authorization,
                                          @PathVariable long id, @RequestParam(value = "queue", required = false) String queueName,
                                          @RequestBody SettleRequest request) {
-        String channel = channelFor(authenticate(authorization), queueName);
-        return settled(queue.complete(channel, id, requireLock(request)));
+        Caller caller = authenticate(authorization);
+        return settled(queue.complete(channelFor(caller, queueName), id, requireLock(request), caller.tokenId()));
     }
 
     @PostMapping("/messages/{id}/abandon")
     public ResponseEntity<Void> abandon(@RequestHeader(value = "Authorization", required = false) String authorization,
                                         @PathVariable long id, @RequestParam(value = "queue", required = false) String queueName,
                                         @RequestBody SettleRequest request) {
-        String channel = channelFor(authenticate(authorization), queueName);
-        return settled(queue.abandon(channel, id, requireLock(request)));
+        Caller caller = authenticate(authorization);
+        return settled(queue.abandon(channelFor(caller, queueName), id, requireLock(request), caller.tokenId()));
     }
 
     @PostMapping("/messages/{id}/dead-letter")
     public ResponseEntity<Void> deadLetter(@RequestHeader(value = "Authorization", required = false) String authorization,
                                            @PathVariable long id, @RequestParam(value = "queue", required = false) String queueName,
                                            @RequestBody SettleRequest request) {
-        String channel = channelFor(authenticate(authorization), queueName);
-        return settled(queue.deadLetter(channel, id, requireLock(request),
-                request.reason() == null ? "DeadLetteredByReceiver" : request.reason(), request.description()));
+        Caller caller = authenticate(authorization);
+        return settled(queue.deadLetter(channelFor(caller, queueName), id, requireLock(request),
+                request.reason() == null ? "DeadLetteredByReceiver" : request.reason(), request.description(),
+                caller.tokenId()));
     }
 
     @PostMapping("/messages/{id}/renew-lock")
@@ -198,8 +199,9 @@ public class AgentGatewayController {
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @PathVariable long id, @RequestParam(value = "queue", required = false) String queueName,
             @RequestBody SettleRequest request) {
-        String channel = channelFor(authenticate(authorization), queueName);
-        Optional<OffsetDateTime> until = queue.renewLock(channel, id, requireLock(request));
+        Caller caller = authenticate(authorization);
+        Optional<OffsetDateTime> until = queue.renewLock(channelFor(caller, queueName), id, requireLock(request),
+                caller.tokenId());
         return until.<ResponseEntity<Map<String, Object>>>map(t -> ResponseEntity.ok(Map.of("lockedUntil", t)))
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.GONE).build());
     }
@@ -265,7 +267,13 @@ public class AgentGatewayController {
         if (request.timeToLiveSeconds() != null && request.timeToLiveSeconds() > 0) {
             message.setTimeToLive(Duration.ofSeconds(request.timeToLiveSeconds()));
         }
-        queue.send(channel, message);
+        if ("inbound".equals(target) && !caller.internal()) {
+            if (!queue.sendRetry(channel, message, caller.tokenId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "this agent does not hold the job it retries");
+            }
+        } else {
+            queue.send(channel, message);
+        }
         return ResponseEntity.accepted().build();
     }
 
@@ -322,7 +330,7 @@ public class AgentGatewayController {
     }
 
     private static ResponseEntity<Void> settled(boolean ok) {
-        // 410: the lock expired or the message was already settled; the receiver should drop it.
+        // 410: the lock expired, is another agent's, or the message was already settled; the receiver should drop it.
         return ok ? ResponseEntity.noContent().build() : ResponseEntity.status(HttpStatus.GONE).build();
     }
 }

@@ -19,7 +19,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-/** Unit coverage for {@link AgentDeepHealthPathDerivationService}: dedup, trim, blank filtering. */
+/** Unit coverage for {@link AgentDeepHealthPathDerivationService}: dedup and blank filtering; paths stay exactly as stored. */
 @ExtendWith(MockitoExtension.class)
 class AgentDeepHealthPathDerivationServiceTest {
 
@@ -37,11 +37,11 @@ class AgentDeepHealthPathDerivationServiceTest {
     }
 
     @Test
-    void derivePaths_dedupsTrimsAndDropsBlanks_preservingInsertionOrder() {
+    void derivePaths_dedupsAndDropsBlanks_keepingStoredPathsExactly() {
         when(certificateRepository.findDistinctCertSecretHandlesByOrganizationId(1L))
                 .thenReturn(Arrays.asList("  path-a  ", "path-b", null, "  "));
         when(certificateRepository.findDistinctAcmeAccountHandlesByOrganizationId(1L))
-                .thenReturn(List.of("path-a")); // duplicate after trim -> dropped
+                .thenReturn(List.of("path-b", "path-a"));
         when(certificateRepository.findDistinctCaCredentialHandlesByOrganizationId(1L))
                 .thenReturn(List.of("path-c"));
         when(renewalScheduleRepository.findDistinctCertSecretHandlesByOrganizationId(1L))
@@ -55,7 +55,8 @@ class AgentDeepHealthPathDerivationServiceTest {
 
         List<String> paths = service.derivePaths(1L);
 
-        assertThat(paths).containsExactly("path-a", "path-b", "path-c", "path-d", "path-e");
+        // A padded handle stays padded: the group split and the agent match credentials by the stored value.
+        assertThat(paths).containsExactly("  path-a  ", "path-b", "path-a", "path-c", "path-d", "path-e");
     }
 
     @Test

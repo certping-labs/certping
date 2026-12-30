@@ -1,6 +1,6 @@
 # End-to-end lab
 
-Runs every CertPing flow for real on one machine, with nothing public involved. `run.sh` runs 19
+Runs every CertPing flow for real on one machine, with nothing public involved. `run.sh` runs 20
 checks in this order and prints PASS or FAIL for each:
 
 | # | Check | What is real |
@@ -12,18 +12,19 @@ checks in this order and prints PASS or FAIL for each:
 | 5 | Certificate authorities | `GET /api/v1/certificate-authorities` shows the agent's ACME account (Pebble, custom CA) and no key material |
 | 6 | Agents page | `GET /api/v1/agents` shows the bundled agent online with its version, store and capabilities, and no token or secret |
 | 7 | Discover | A Kubernetes scan finds that secret and marks it managed by CertPing |
-| 8 | Secret ownership | A Secret that another tool manages is refused and left unchanged, then replaced once the target allows takeover |
-| 9 | TLS endpoints | Two nginx pods in k3s serve that secret, and the Kubernetes target is set to check one after each deployment |
-| 10 | Discover endpoints | A TLS endpoint scan connects to one of the nginx pods and to Mailpit's SMTP port with STARTTLS. Both certificates are in the inventory with their TLS version and key exchange group, and in the PQC report and the CBOM. A scan without approval, too large or of a metadata address is refused |
-| 11 | Renew | A renewal on request issues a new certificate and replaces the secret |
-| 12 | Endpoint verified | The first endpoint reloads its certificate, the agent sees the renewed one over TLS and the deployment shows it |
-| 13 | Endpoint not switched | The second endpoint keeps the certificate it started with: the deployment stays successful, its check reports the other certificate, and one email is sent |
-| 14 | Email | Notifications arrive in a Mailpit mailbox |
-| 15 | Expiry alert | An expiry alert email for a certificate inside the 14-day window |
-| 16 | Scheduled renewal | The scheduler renews a due certificate on its own and redeploys it |
-| 17 | Admin recovery | `certping-admin reset-password` gives a working reset link, no email needed |
-| 18 | Reset links hidden | Reset links never appear in the notification list or the stored records |
-| 19 | Value summary | The counts of issuances, renewals and deployments match the work done |
+| 8 | Agent groups | The Kubernetes credential goes into a group. A second agent with its own token polls the same queue: in the group it is given the scan, outside it never is, and an answer it forges is dead-lettered. A scan no agent could do is refused |
+| 9 | Secret ownership | A Secret that another tool manages is refused and left unchanged, then replaced once the target allows takeover |
+| 10 | TLS endpoints | Two nginx pods in k3s serve that secret, and the Kubernetes target is set to check one after each deployment |
+| 11 | Discover endpoints | A TLS endpoint scan connects to one of the nginx pods and to Mailpit's SMTP port with STARTTLS. Both certificates are in the inventory with their TLS version and key exchange group, and in the PQC report and the CBOM. A scan without approval, too large or of a metadata address is refused |
+| 12 | Renew | A renewal on request issues a new certificate and replaces the secret |
+| 13 | Endpoint verified | The first endpoint reloads its certificate, the agent sees the renewed one over TLS and the deployment shows it |
+| 14 | Endpoint not switched | The second endpoint keeps the certificate it started with: the deployment stays successful, its check reports the other certificate, and one email is sent |
+| 15 | Email | Notifications arrive in a Mailpit mailbox |
+| 16 | Expiry alert | An expiry alert email for a certificate inside the 14-day window |
+| 17 | Scheduled renewal | The scheduler renews a due certificate on its own and redeploys it |
+| 18 | Admin recovery | `certping-admin reset-password` gives a working reset link, no email needed |
+| 19 | Reset links hidden | Reset links never appear in the notification list or the stored records |
+| 20 | Value summary | The counts of issuances, renewals and deployments match the work done |
 
 Needs Docker, Python 3 and OpenSSL. About 4 GB of memory. Ports 8090 (CertPing) and 8025
 (Mailpit) must be free.

@@ -140,6 +140,32 @@ class DomainCredentialConfigServiceTest {
                 .hasMessageContaining("not ACTIVE");
     }
 
+    /** The credentials the certificate would use together are in agent groups that share no agent. */
+    @Test
+    void credentialsNoAgentCanUseTogetherAreNotSaved() {
+        stubUdcLookup();
+        DomainCredentialConfigEntity config = buildConfig();
+        config.getDnsConfig().put(DOMAIN, DNS_XREF);
+        when(configRepository.findByUserDomainCertId(UDC_ID)).thenReturn(Optional.of(config));
+        when(credentialService.getByXref(ORGANIZATION_ID, DEPLOY_XREF))
+                .thenReturn(buildCredential("DEPLOYMENT", "AZURE_KV"));
+        when(credentialService.getByXref(ORGANIZATION_ID, "cred-dns-2")).thenReturn(buildCredential("DNS", "AZURE_DNS"));
+        com.certmanagement.service.agent.AgentGroupService groups =
+                org.mockito.Mockito.mock(com.certmanagement.service.agent.AgentGroupService.class);
+        org.mockito.Mockito.doThrow(new com.certmanagement.exception.ConflictException("no agent"))
+                .when(groups).requireAgent(org.mockito.ArgumentMatchers.eq(ORGANIZATION_ID),
+                        org.mockito.ArgumentMatchers.eq(UDC_ID), any());
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "agentGroups", groups);
+
+        assertThatThrownBy(() -> service.patchDnsCredential(ORGANIZATION_ID, DOMAIN, DOMAIN, "cred-dns-2"))
+                .isInstanceOf(com.certmanagement.exception.ConflictException.class);
+        verify(groups).requireAgent(ORGANIZATION_ID, UDC_ID, List.of("cred-dns-2"));
+        assertThatThrownBy(() -> service.addDeploymentTarget(ORGANIZATION_ID, DOMAIN, addTargetRequest(DEPLOY_XREF)))
+                .isInstanceOf(com.certmanagement.exception.ConflictException.class);
+        verify(groups).requireAgent(ORGANIZATION_ID, UDC_ID, List.of("cred-dns-2", DEPLOY_XREF));
+        verify(configRepository, never()).save(any());
+    }
+
     // ================================================================== //
     //  addDeploymentTarget()
     // ================================================================== //

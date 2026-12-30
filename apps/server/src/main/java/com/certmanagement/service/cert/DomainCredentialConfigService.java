@@ -18,8 +18,10 @@ import com.certmanagement.service.deployment.CertDeploymentConfigService;
 import com.certmanagement.service.deployment.KubernetesDeploymentConfigResolver;
 import com.certmanagement.repository.CredentialReferenceRepository;
 import com.certmanagement.service.lifecycle.FeatureLifecycleLock;
+import com.certmanagement.service.agent.AgentGroupService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +49,19 @@ public class DomainCredentialConfigService {
     private final CredentialReferenceRepository credentialRepository;
     /** Writes dns_credential.assigned and deployment_target.* rows in the change's transaction. */
     private final CredentialAuditRecorder credentialAudit;
+
+    /** Optional: absent in unit tests that build this service without it. */
+    @Autowired(required = false)
+    private AgentGroupService agentGroups;
+
+    /** Refuses a set of credentials no agent could work with (they are in agent groups that share none). */
+    private void requireAgent(Long organizationId, DomainCredentialConfigEntity config) {
+        if (agentGroups != null) {
+            List<String> used = new ArrayList<>(config.getDnsConfig().values());
+            used.addAll(config.getDeploymentTargets());
+            agentGroups.requireAgent(organizationId, config.getUserDomainCertId(), used);
+        }
+    }
 
     // ── Read ──────────────────────────────────────────────────────────────
 
@@ -85,6 +100,7 @@ public class DomainCredentialConfigService {
 
         DomainCredentialConfigEntity config = getForOrganization(organizationId, domain);
         String previousXref = config.getDnsConfig().put(targetDomain, credXref);
+        requireAgent(organizationId, config);
         DomainCredentialConfigEntity saved = configRepository.save(config);
         credentialAudit.dnsCredentialAssigned(cred, domain, targetDomain, previousXref);
         int rearmedSchedules = renewalScheduleRepository
@@ -123,6 +139,7 @@ public class DomainCredentialConfigService {
         if (added) {
             targets.add(credXref);
             config.setDeploymentTargets(targets);
+            requireAgent(organizationId, config);
             configRepository.save(config);
             log.info("Deployment target added: domain={}, credXref={}", domain, credXref);
         }

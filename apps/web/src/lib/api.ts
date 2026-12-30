@@ -143,6 +143,9 @@ export const apiRoutes = {
       tokens: "/api/v1/agent-tokens",
       tokenById: (tokenId: number | string) =>
         `/api/v1/agent-tokens/${encodeURIComponent(String(tokenId))}`,
+      groups: "/api/v1/agent-groups",
+      groupById: (groupId: string) =>
+        `/api/v1/agent-groups/${encodeURIComponent(groupId)}`,
       agents: "/api/v1/agents",
       agentById: (agentId: number | string) =>
         `/api/v1/agents/${encodeURIComponent(String(agentId))}`,

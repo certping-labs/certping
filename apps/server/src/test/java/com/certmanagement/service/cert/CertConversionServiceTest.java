@@ -85,6 +85,27 @@ class CertConversionServiceTest {
     }
 
     @Test
+    void aConversionNoAgentCouldDoIsNotSaved() {
+        CertificateEntity cert = buildCert("cert-1", "ACTIVE");
+        when(certificateRepository.findByCertificateXrefAndOrganizationId("cert-1", ORGANIZATION_ID)).thenReturn(Optional.of(cert));
+        when(credentialReferenceService.getByXref(ORGANIZATION_ID, "cred-dns-1")).thenReturn(credential("DNS", "ACTIVE"));
+        when(credentialReferenceService.getByXref(ORGANIZATION_ID, "cred-deploy-1"))
+                .thenReturn(credential("DEPLOYMENT", "ACTIVE"));
+        com.certmanagement.service.agent.AgentGroupService groups =
+                org.mockito.Mockito.mock(com.certmanagement.service.agent.AgentGroupService.class);
+        org.mockito.Mockito.doThrow(new com.certmanagement.exception.ConflictException("no agent"))
+                .when(groups).requireAgent(ORGANIZATION_ID, null, List.of("cred-dns-1", "cred-deploy-1"),
+                        cert.getCaCredentialHandle(), cert.getAcmeAccountHandle());
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "agentGroups", groups);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.convertToAutomated(ORGANIZATION_ID, "cert-1",
+                request(ConvertToAutomatedRequest.ActivationMode.IMMEDIATE,
+                        ConvertToAutomatedRequest.InFlightPolicy.WAIT)))
+                .isInstanceOf(com.certmanagement.exception.ConflictException.class);
+        verify(domainCredentialConfigRepository, never()).save(any());
+    }
+
+    @Test
     void convert_activeImmediate_updatesConfigAndTriggersRenewal() {
         CertificateEntity cert = buildCert("cert-1", "ACTIVE");
         cert.setValidTo(OffsetDateTime.now().plusDays(40));
