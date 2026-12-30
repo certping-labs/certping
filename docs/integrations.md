@@ -353,6 +353,12 @@ the new certificate. To replace such a Secret:
    `targets.secrets`; the web app has no switch for it there but keeps a saved one. It cannot be
    combined with `useDefault`: send the namespaces and Secret names with it.
 
+The Secrets that a manual deployment names, and the endpoint check sent with them, become the ones
+renewals use only once the agent reports that deployment done. A deployment the agent refuses or
+fails leaves the Secrets renewals use, and their check, as they were. Up to release 0.1.0-beta.2 a
+manual deployment saved its Secrets before it ran, so a refused one sent later renewals to the
+refused Secret: deploy again by hand to the Secret you want.
+
 Taking a Secret over drops its other labels, annotations and owner references. Only a
 `kubernetes.io/tls` Secret can be taken over, because Kubernetes cannot change a Secret's type; any
 other type fails with `DEPLOY_K8S_SECRET_TYPE_MISMATCH` and is left unchanged.

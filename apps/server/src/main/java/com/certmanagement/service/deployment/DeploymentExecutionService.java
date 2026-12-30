@@ -7,6 +7,7 @@ import com.certmanagement.audit.AuditReason;
 import com.certmanagement.audit.AuditReasons;
 import com.certmanagement.constants.ErrorCodes;
 import com.certmanagement.constants.FeatureFlags;
+import com.certmanagement.dto.credconfig.DeploymentVerificationConfig;
 import com.certmanagement.entity.CertificateEntity;
 import com.certmanagement.entity.CredentialReferenceEntity;
 import com.certmanagement.entity.DeploymentEntity;
@@ -40,6 +41,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -117,9 +119,33 @@ public class DeploymentExecutionService {
             String credXref, CredentialReferenceEntity cred,
             String requestId, String correlationId, String flowType,
             String configJsonOverride) {
+        dispatchSingle(organizationId, cert, certSecretHandle, credXref, cred, requestId, correlationId, flowType,
+                configJsonOverride, null);
+    }
+
+    /**
+     * As {@link #dispatchSingle(Long, CertificateEntity, String, String, CredentialReferenceEntity, String, String,
+     * String, String)}. For Kubernetes, {@code configJsonOverride} holds Secrets not saved yet: they are sent, kept on
+     * the deployment, and saved as the ones renewals use, with {@code pendingVerification}, only once the agent
+     * reports the deployment done ({@link DeploymentTrackingService#markSuccess}).
+     */
+    public void dispatchSingle(Long organizationId, CertificateEntity cert, String certSecretHandle,
+            String credXref, CredentialReferenceEntity cred,
+            String requestId, String correlationId, String flowType,
+            String configJsonOverride, DeploymentVerificationConfig pendingVerification) {
         try {
+            Map<String, Object> metadata = new LinkedHashMap<>();
+            metadata.put("triggeredBy", "manual");
+            if ("KUBERNETES_SECRETS".equals(cred.getProvider())
+                    && configJsonOverride != null && !configJsonOverride.isBlank()) {
+                metadata.put(DeploymentTrackingService.PENDING_KUBERNETES_CONFIG, configJsonOverride);
+                if (pendingVerification != null) {
+                    metadata.put(DeploymentTrackingService.PENDING_VERIFICATION,
+                            objectMapper.writeValueAsString(pendingVerification.normalized()));
+                }
+            }
             doDispatch(organizationId, cert, certSecretHandle, credXref, cred,
-                    requestId, correlationId, flowType, "manual", configJsonOverride);
+                    requestId, correlationId, flowType, metadata, configJsonOverride);
         } catch (RuntimeException e) {
             // The member's deployment.requested row committed before this dispatch: its failure is a row of its own
             // (the request's @AuditFailure is suppressed once a success committed).
@@ -179,7 +205,7 @@ public class DeploymentExecutionService {
                         continue;
                     }
                     doDispatch(organizationId, cert, certSecretHandle, credXref, cred,
-                            targetRequestId, correlationId, flowType, "auto", null);
+                            targetRequestId, correlationId, flowType, Map.of("triggeredBy", "auto"), null);
                     certificateAudit.autoDeployStarted(cert, cred.getProvider(), flowType);
                     log.info("[dispatchAll] Deployment published: xref={}, credXref={}, targetType={}",
                             cert.getCertificateXref(), credXref, cred.getProvider());
@@ -294,7 +320,7 @@ public class DeploymentExecutionService {
             // Reuse the target id from the caller — this akamai-special dispatch IS the
             // deployment target for this credXref; no need to mint a second one.
             doDispatch(organizationId, akamaiCert, akamaiCertSecretHandle, credXref, akamaiCred,
-                    targetRequestId, correlationId, flowType, "auto", null);
+                    targetRequestId, correlationId, flowType, Map.of("triggeredBy", "auto"), null);
             certificateAudit.autoDeployStarted(akamaiCert, akamaiCred.getProvider(), flowType);
             log.info("[AKAMAI_CPS] Dispatched deployment of active special cert xref={} → credXref={}",
                     akamaiCert.getCertificateXref(), credXref);
@@ -475,13 +501,13 @@ public class DeploymentExecutionService {
 
     private void doDispatch(Long organizationId, CertificateEntity cert, String certSecretHandle,
             String credXref, CredentialReferenceEntity cred,
-            String requestId, String correlationId, String flowType, String triggeredBy,
+            String requestId, String correlationId, String flowType, Map<String, Object> metadata,
             String configJsonOverride) {
         trackingService.createRequested(
                 requestId, correlationId, organizationId,
                 cert.getCertificateXref(), cert.getUserDomainCertId(),
                 credXref, cred.getProvider(), flowType,
-                certSecretHandle, cred.getSecretHandle(), Map.of("triggeredBy", triggeredBy));
+                certSecretHandle, cred.getSecretHandle(), metadata);
 
         String domain = resolveDeploymentDomain(cert);
         ResolvedConfig resolved = resolveConfig(organizationId, cert, cred, configJsonOverride);
@@ -577,7 +603,8 @@ public class DeploymentExecutionService {
     /**
      * Resolves the on-wire payload split for the deployment command:
      * <ul>
-     *   <li>K8s (or any caller with override): legacy flat config goes to {@code configJson}, targets is null.</li>
+     *   <li>K8s: legacy flat config goes to {@code configJson}, targets is null. A manual deploy's override (Secrets
+     *       not saved yet) is sent as it is; otherwise the saved config, reconciled with the credential's scope.</li>
      *   <li>Non-K8s: reads the persisted envelope and splits it into {@code targetsJson}
      *       ({@code envelope.targets}) and {@code configJson} ({@code envelope.result}, the
      *       agent-friendly flat per-provider shape).</li>
@@ -586,13 +613,8 @@ public class DeploymentExecutionService {
     private ResolvedConfig resolveConfig(Long organizationId, CertificateEntity cert,
             CredentialReferenceEntity cred, String configJsonOverride) {
         boolean isK8s = "KUBERNETES_SECRETS".equals(cred.getProvider());
-        if (isK8s && configJsonOverride != null && !configJsonOverride.isBlank()) {
-            log.debug("Ignoring configJson override for Kubernetes deployment: certXref={}, credXref={}",
-                    cert.getCertificateXref(), cred.getCredentialXref());
-        }
-
         String storedJson;
-        if (!isK8s && configJsonOverride != null && !configJsonOverride.isBlank()) {
+        if (configJsonOverride != null && !configJsonOverride.isBlank()) {
             storedJson = configJsonOverride;
         } else {
             Long userDomainCertId = cert.getUserDomainCertId();

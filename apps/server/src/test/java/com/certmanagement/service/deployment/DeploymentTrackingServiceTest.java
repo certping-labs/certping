@@ -32,6 +32,7 @@ class DeploymentTrackingServiceTest {
 
     @Mock private DeploymentRepository deploymentRepository;
     @Mock private CredentialReferenceRepository credentialReferenceRepository;
+    @Mock private CertDeploymentConfigService certDeploymentConfigService;
     @InjectMocks private DeploymentTrackingService service;
 
     private DeploymentEntity existing() {
@@ -40,6 +41,49 @@ class DeploymentTrackingServiceTest {
                 .organizationId(5L)
                 .status(DeploymentStatus.DEPLOYING.name())
                 .build();
+    }
+
+    private DeploymentEntity manualKubernetes(String status, Map<String, Object> metadata) {
+        DeploymentEntity d = existing();
+        d.setStatus(status);
+        d.setUserDomainCertId(9L);
+        d.setDeploymentCredentialXref("cred-k8s");
+        d.setMetadata(metadata);
+        return d;
+    }
+
+    @Test
+    void markSuccess_unscoped_savesTheSecretsOfAManualKubernetesDeploymentWithItsCheck() {
+        DeploymentEntity d = manualKubernetes(DeploymentStatus.DEPLOYING.name(), Map.of(
+                DeploymentTrackingService.PENDING_KUBERNETES_CONFIG, "{\"nsMaps\":[]}",
+                DeploymentTrackingService.PENDING_VERIFICATION, "{\"endpoints\":[]}"));
+        when(deploymentRepository.findByRequestId("req-1")).thenReturn(Optional.of(d));
+
+        service.markSuccess("req-1", "k8s://prod/tls-secrets/1", null);
+
+        verify(certDeploymentConfigService).saveConfirmedKubernetesTarget(
+                5L, 9L, "cred-k8s", "{\"nsMaps\":[]}", "{\"endpoints\":[]}");
+    }
+
+    @Test
+    void markSuccess_repeated_doesNotSaveTheSecretsAgain() {
+        DeploymentEntity d = manualKubernetes(DeploymentStatus.SUCCESS.name(),
+                Map.of(DeploymentTrackingService.PENDING_KUBERNETES_CONFIG, "{\"nsMaps\":[]}"));
+        when(deploymentRepository.findByRequestIdAndOrganizationId("req-1", 5L)).thenReturn(Optional.of(d));
+
+        service.markSuccess("req-1", 5L, "k8s://prod/tls-secrets/1", null);
+
+        verify(certDeploymentConfigService, never()).saveConfirmedKubernetesTarget(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void markSuccess_withoutNewSecrets_savesNoTarget() {
+        DeploymentEntity d = manualKubernetes(DeploymentStatus.DEPLOYING.name(), Map.of("triggeredBy", "manual"));
+        when(deploymentRepository.findByRequestIdAndOrganizationId("req-1", 5L)).thenReturn(Optional.of(d));
+
+        service.markSuccess("req-1", 5L, "k8s://prod/tls-secrets/1", null);
+
+        verify(certDeploymentConfigService, never()).saveConfirmedKubernetesTarget(any(), any(), any(), any(), any());
     }
 
     @Test
