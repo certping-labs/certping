@@ -73,6 +73,9 @@ public class CertIssuanceResponse {
 
     /** Digest of the issuer signature (SHA-256); null for ML-DSA and EdDSA. */
     private String signatureHash;
+
+    /** Bits of the issuer's RSA key; null when the signature is not RSA or the agent predates the field. */
+    private Integer signatureKeySize;
     private String keyUsage;
     private String extendedKeyUsage;
     private String subjectKeyIdentifier;

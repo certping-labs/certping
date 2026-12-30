@@ -100,7 +100,7 @@ class CertificateKeyMetadataPostgresTest {
     void existingRowsKeepTheirValuesAndTheNewColumnsStayNull() {
         Map<String, Object> discovered = jdbc.queryForMap("""
                 SELECT key_algorithm, signature_algorithm, public_key_algorithm_oid, public_key_parameter_set,
-                       curve_name, key_size, signature_hash
+                       curve_name, key_size, signature_hash, signature_key_size
                 FROM discovered_cert WHERE resource_id = 'arn:aws:acm:legacy'
                 """);
         assertThat(discovered).containsEntry("key_algorithm", "RSA_2048")
@@ -110,16 +110,18 @@ class CertificateKeyMetadataPostgresTest {
         assertThat(discovered.get("curve_name")).isNull();
         assertThat(discovered.get("key_size")).isNull();
         assertThat(discovered.get("signature_hash")).isNull();
+        assertThat(discovered).containsEntry("signature_key_size", null);
 
         Map<String, Object> metadata = jdbc.queryForMap("""
                 SELECT public_key_curve, signature_algorithm_oid, public_key_algorithm_oid,
-                       public_key_parameter_set, curve_name, signature_hash
+                       public_key_parameter_set, curve_name, signature_hash, signature_key_size
                 FROM certificate_crypto_metadata WHERE certificate_xref = 'cert-legacy'
                 """);
         assertThat(metadata).containsEntry("public_key_curve", "1.2.840.10045.3.1.7")
                 .containsEntry("signature_algorithm_oid", "1.2.840.10045.4.3.2");
         assertThat(metadata.get("public_key_algorithm_oid")).isNull();
         assertThat(metadata.get("curve_name")).isNull();
+        assertThat(metadata).containsEntry("signature_key_size", null);
     }
 
     @Test

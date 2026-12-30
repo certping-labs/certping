@@ -77,6 +77,7 @@ class CertificateRepositoryCbomTest {
                     public_key_parameter_set varchar(100),
                     curve_name varchar(100),
                     signature_hash varchar(50),
+                    signature_key_size int,
                     key_usage varchar(255),
                     extended_key_usage text,
                     subject_key_identifier varchar(200),

@@ -166,6 +166,76 @@ class CbomProjectionServiceTest {
         assertThat(rsa.getNistQuantumSecurityLevel()).isZero();
     }
 
+    /** Issue #23: the signature component carries the issuer's key size, the key component the certificate's. */
+    @Test
+    void anEcKeySignedWithRsaGetsAnRsaSignatureComponentOfTheIssuersSize() throws IOException {
+        CbomCertificateRow ec = managedRow("cert-1", "SHA256withRSA", "EC", 256);
+        when(ec.getCurveName()).thenReturn("secp256r1");
+        when(ec.getPublicKeyAlgorithmOid()).thenReturn("1.2.840.10045.2.1");
+        when(ec.getSignatureAlgorithmOid()).thenReturn("1.2.840.113549.1.1.11");
+        when(ec.getSignatureKeySize()).thenReturn(2048);
+        managed = List.of(ec);
+
+        byte[] json = write();
+
+        assertThat(validate(json)).isEmpty();
+        Bom bom = parse(json);
+        assertThat(ofType(bom, AssetType.ALGORITHM)).extracting(Component::getBomRef).containsExactly(
+                "algorithm/signature/SHA256withRSA-2048", "algorithm/public-key/ECDSA-P-256");
+        assertThat(component(bom, "cert-1").getCryptoProperties().getCertificateProperties()
+                .getSignatureAlgorithmRef()).isEqualTo("algorithm/signature/SHA256withRSA-2048");
+        assertThat(component(bom, "cert-1/public-key").getCryptoProperties().getRelatedCryptoMaterialProperties()
+                .getAlgorithmRef()).isEqualTo("algorithm/public-key/ECDSA-P-256");
+
+        Component signature = component(bom, "algorithm/signature/SHA256withRSA-2048");
+        assertThat(signature.getName()).isEqualTo("SHA256withRSA-2048");
+        assertThat(signature.getCryptoProperties().getOid()).isEqualTo("1.2.840.113549.1.1.11");
+        AlgorithmProperties rsa = signature.getCryptoProperties().getAlgorithmProperties();
+        assertThat(rsa.getPrimitive()).isEqualTo(Primitive.SIGNATURE);
+        assertThat(rsa.getParameterSetIdentifier()).isEqualTo("2048");
+        assertThat(rsa.getCurve()).isNull();
+        AlgorithmProperties key = algorithm(bom, "algorithm/public-key/ECDSA-P-256");
+        assertThat(key.getCurve()).isEqualTo("P-256");
+        assertThat(key.getParameterSetIdentifier()).isEqualTo("256");
+        assertThat(bom.getDependencies()).filteredOn(d -> "cert-1".equals(d.getRef())).singleElement()
+                .satisfies(d -> assertThat(d.getDependencies()).extracting(Dependency::getRef)
+                        .containsExactly("algorithm/signature/SHA256withRSA-2048", "cert-1/public-key"));
+    }
+
+    @Test
+    void signaturesOfDifferentIssuerSizesAreSeparateAndAnUnknownSizeIsLeftOut() throws IOException {
+        CbomCertificateRow small = managedRow("cert-1", "SHA256withRSA", "RSA", 4096);
+        when(small.getSignatureKeySize()).thenReturn(2048);
+        CbomCertificateRow large = managedRow("cert-2", "SHA256withRSA", "RSA", 4096);
+        when(large.getSignatureKeySize()).thenReturn(3072);
+        CbomCertificateRow again = managedRow("cert-3", "SHA256withRSA", "RSA", 4096);
+        when(again.getSignatureKeySize()).thenReturn(2048);
+        CbomCertificateRow pss = managedRow("cert-4", "RSASSA-PSS", "RSA", 4096);
+        when(pss.getSignatureKeySize()).thenReturn(2048);
+        managed = List.of(small, large, again, managedRow("cert-old", "SHA256withRSA", "RSA", 4096), pss);
+
+        Bom bom = parse(write());
+
+        assertThat(ofType(bom, AssetType.ALGORITHM)).extracting(Component::getBomRef)
+                .filteredOn(ref -> ref.startsWith("algorithm/signature/"))
+                .containsExactly("algorithm/signature/SHA256withRSA-2048", "algorithm/signature/SHA256withRSA-3072",
+                        "algorithm/signature/SHA256withRSA", "algorithm/signature/RSASSA-PSS-2048");
+        assertThat(algorithm(bom, "algorithm/signature/SHA256withRSA").getParameterSetIdentifier())
+                .as("never the subject key's 4096").isNull();
+    }
+
+    @Test
+    void onlyRsaSignaturesGetASize() throws IOException {
+        CbomCertificateRow ecdsa = managedRow("cert-1", "SHA256withECDSA", "RSA", 2048);
+        when(ecdsa.getSignatureKeySize()).thenReturn(568);
+        managed = List.of(ecdsa);
+
+        AlgorithmProperties signature = algorithm(parse(write()), "algorithm/signature/SHA256withECDSA");
+
+        assertThat(signature.getParameterSetIdentifier()).isNull();
+        assertThat(signature.getCurve()).as("the issuer's curve is not known").isNull();
+    }
+
     @Test
     void anEcKeySignedByAnRsaIssuerKeepsTheTwoAlgorithmsApart() throws IOException {
         CbomCertificateRow cert = managedRow("cert-1", "SHA256withRSA", "EC", 256);
@@ -488,6 +558,7 @@ class CbomProjectionServiceTest {
         when(row.getKeySize()).thenReturn(keySize);
         when(row.getCaProvider()).thenReturn(CaProvider.LETS_ENCRYPT);
         when(row.getIssuer()).thenReturn("CN=Test CA");
+        when(row.getSignatureKeySize()).thenReturn(null);
         return row;
     }
 
@@ -498,6 +569,7 @@ class CbomProjectionServiceTest {
         when(row.getKeyAlgorithm()).thenReturn(keyAlgorithm);
         when(row.getSignatureAlgorithm()).thenReturn("SHA256WITHRSA");
         when(row.getTargetType()).thenReturn("AWS_ACM");
+        when(row.getSignatureKeySize()).thenReturn(null);
         when(row.getSerialNumber()).thenReturn("0F");
         return row;
     }
@@ -511,6 +583,7 @@ class CbomProjectionServiceTest {
         when(row.getPublicKeyCurve()).thenReturn(curve);
         when(row.getSignatureAlgorithm()).thenReturn("SHA384withECDSA");
         when(row.getSignatureAlgorithmOid()).thenReturn("1.2.840.10045.4.3.3");
+        when(row.getSignatureKeySize()).thenReturn(null);
         when(row.getFingerprintSha256()).thenReturn("cd".repeat(32));
         when(row.getKeyUsage()).thenReturn("[\"digitalSignature\"]");
         return row;

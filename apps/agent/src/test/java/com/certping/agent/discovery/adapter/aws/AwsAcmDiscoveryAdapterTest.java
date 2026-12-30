@@ -263,6 +263,21 @@ class AwsAcmDiscoveryAdapterTest {
     }
 
     @Test
+    void discoverCertificates_ecLeafSignedWithRsa_entryCarriesTheIssuersKeySize() {
+        String arn = "arn:aws:acm:us-east-1:123:certificate/ec-by-rsa";
+        stubList(arn);
+        stubDescribe(CertificateDetail.builder().certificateArn(arn).domainName(TestCertificates.DOMAIN)
+                .status(CertificateStatus.ISSUED).build());
+        when(acmClient.getCertificate(any(GetCertificateRequest.class))).thenReturn(GetCertificateResponse.builder()
+                .certificate(TestCertificates.pem(TestCertificates.ecP256SignedByRsa(2048, "SHA256withRSA"))).build());
+
+        assertThat(adapter.discoverCertificates(acmClient, "org-1")).singleElement().satisfies(entry -> {
+            assertThat(entry.getKeySize()).isEqualTo(256);
+            assertThat(entry.getSignatureKeySize()).isEqualTo(2048);
+        });
+    }
+
+    @Test
     void discoverCertificates_getCertificateFails_leavesKeyAlgorithmNull() {
         String arn = "arn:aws:acm:us-east-1:123:certificate/no-perm";
         stubList(arn);

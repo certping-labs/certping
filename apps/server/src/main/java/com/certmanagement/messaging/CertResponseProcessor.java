@@ -1918,6 +1918,7 @@ public class CertResponseProcessor {
                             .certificateXref(certificateXref)
                             .build());
             meta.setSignatureAlgorithmOid(response.getSignatureAlgorithmOid());
+            meta.setSignatureKeySize(response.getSignatureKeySize());
             meta.setSubjectDn(response.getSubjectDn());
             meta.setCommonName(response.getCommonName());
             meta.setPublicKeyCurve(response.getPublicKeyCurve());

@@ -65,6 +65,7 @@ import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.Security;
 import java.security.cert.X509Certificate;
+import java.security.interfaces.RSAPublicKey;
 import java.time.Duration;
 import java.time.Clock;
 import java.time.Instant;
@@ -181,6 +182,8 @@ class ScepPkiOperationTest {
         assertThat(msg.getSubjectDn()).contains("device-8");
         assertThat(msg.getFingerprintSha256()).isNotBlank();
         assertThat(msg.getCsrFingerprintSha256()).hasSize(64);
+        assertThat(msg.getSignatureKeySize()).as("the CA's RSA key")
+                .isEqualTo(((RSAPublicKey) caBackend.getCaChain().getFirst().getPublicKey()).getModulus().bitLength());
         assertThat(msg.getMessageVersion()).isEqualTo(3);
         assertThat(msg.getConnectionProfileRef()).isEqualTo(ENDPOINT);
         // The route key must never masquerade as a certificate profile reference.

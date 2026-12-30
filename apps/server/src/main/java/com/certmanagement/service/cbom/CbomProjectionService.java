@@ -78,7 +78,8 @@ import java.util.stream.Stream;
  *       signature algorithm ({@code signatureAlgorithmRef}) and its public key ({@code subjectPublicKeyRef}).</li>
  *   <li><b>Public keys:</b> one {@code related-crypto-material} component of type {@code public-key} per
  *       certificate, naming its key algorithm ({@code algorithmRef}).</li>
- *   <li><b>Algorithms:</b> one {@code algorithm} component per distinct signature algorithm, per distinct public
+ *   <li><b>Algorithms:</b> one {@code algorithm} component per distinct signature algorithm (for RSA with the
+ *       issuer's key size, when the agent reported it), per distinct public
  *       key algorithm (family, parameter set or curve, size) and per hybrid TLS group, kept apart because a
  *       certificate's key and its issuer's signature are different algorithms. Primitive, parameter set, curve
  *       and NIST quantum level come from the {@link AlgorithmCatalog} the classifier uses.</li>
@@ -114,9 +115,13 @@ public class CbomProjectionService {
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
-    /** One certificate of the inventory, whatever table it came from. */
-    record InventoryCertificate(String bomRef, String name, Assessed assessed, String subjectDn,
-                                String issuer, String serialNumber, String fingerprintSha256, OffsetDateTime notBefore,
+    /**
+     * One certificate of the inventory, whatever table it came from.
+     *
+     * @param signatureKeySize bits of the issuer's RSA key; null when not known
+     */
+    record InventoryCertificate(String bomRef, String name, Assessed assessed, Integer signatureKeySize,
+                                String subjectDn, String issuer, String serialNumber, String fingerprintSha256, OffsetDateTime notBefore,
                                 OffsetDateTime notAfter, List<Property> properties) {
 
         String publicKeyRef() {
@@ -152,7 +157,7 @@ public class CbomProjectionService {
 
         try (CycloneDxJsonWriter writer = new CycloneDxJsonWriter(envelope, out)) {
             forEachCertificate(organizationId, cert -> {
-                String signatureRef = signatureAlgorithm(cert.assessed().algorithms(), algorithms);
+                String signatureRef = signatureAlgorithm(cert, algorithms);
                 String keyAlgorithmRef = publicKeyAlgorithm(cert.assessed().algorithms(), algorithms);
                 writer.write(certificateComponent(cert, signatureRef));
                 writer.write(publicKeyComponent(cert, keyAlgorithmRef));
@@ -170,7 +175,7 @@ public class CbomProjectionService {
 
             writer.startDependencies();
             forEachCertificate(organizationId, cert -> {
-                String signatureRef = signatureAlgorithm(cert.assessed().algorithms(), algorithms);
+                String signatureRef = signatureAlgorithm(cert, algorithms);
                 String keyAlgorithmRef = publicKeyAlgorithm(cert.assessed().algorithms(), algorithms);
                 writer.writeDependency(cert.bomRef(), present(signatureRef, cert.publicKeyRef()));
                 if (keyAlgorithmRef != null) {
@@ -221,8 +226,8 @@ public class CbomProjectionService {
         addProp(properties, "certping:subjectKeyIdentifier", row.getSubjectKeyIdentifier());
         addProp(properties, "certping:authorityKeyIdentifier", row.getAuthorityKeyIdentifier());
         return certificate(row.getCertificateXref(), row.getCommonName() != null ? row.getCommonName() : domain,
-                PqcReadinessService.SOURCE_MANAGED, InventoryAlgorithms.managed(row), row.getSubjectDn(),
-                row.getIssuer(), row.getSerialNumber(), row.getFingerprintSha256(), row.getValidFrom(),
+                PqcReadinessService.SOURCE_MANAGED, InventoryAlgorithms.managed(row), row.getSignatureKeySize(),
+                row.getSubjectDn(), row.getIssuer(), row.getSerialNumber(), row.getFingerprintSha256(), row.getValidFrom(),
                 row.getValidTo(), properties);
     }
 
@@ -235,8 +240,8 @@ public class CbomProjectionService {
         addProp(properties, "certping:extendedKeyUsage", row.getExtendedKeyUsage());
         String name = row.getDomain() != null ? row.getDomain() : row.getResourceId();
         return certificate("discovered/" + row.getId(), name, PqcReadinessService.SOURCE_DISCOVERED,
-                InventoryAlgorithms.discovered(row), row.getSubjectDn(), row.getIssuer(), row.getSerialNumber(),
-                row.getFingerprintSha256(), row.getNotBefore(), row.getNotAfter(), properties);
+                InventoryAlgorithms.discovered(row), row.getSignatureKeySize(), row.getSubjectDn(), row.getIssuer(),
+                row.getSerialNumber(), row.getFingerprintSha256(), row.getNotBefore(), row.getNotAfter(), properties);
     }
 
     private InventoryCertificate iot(CbomIotRow row) {
@@ -250,19 +255,21 @@ public class CbomProjectionService {
         addProp(properties, "certping:authorityKeyIdentifier", row.getAuthorityKeyIdentifier());
         String name = row.getCommonName() != null ? row.getCommonName() : row.getSubjectDn();
         return certificate("iot/" + row.getCertificateXref(), name != null ? name : row.getCertificateXref(),
-                PqcReadinessService.SOURCE_IOT, InventoryAlgorithms.iot(row), row.getSubjectDn(), row.getIssuerDn(),
-                row.getSerialNumber(), row.getFingerprintSha256(), row.getValidFrom(), row.getValidTo(), properties);
+                PqcReadinessService.SOURCE_IOT, InventoryAlgorithms.iot(row), row.getSignatureKeySize(),
+                row.getSubjectDn(), row.getIssuerDn(), row.getSerialNumber(),
+                row.getFingerprintSha256(), row.getValidFrom(), row.getValidTo(), properties);
     }
 
     private InventoryCertificate certificate(String bomRef, String name, String source, Assessed assessed,
-                                             String subjectDn, String issuer, String serialNumber, String fingerprint,
+                                             Integer signatureKeySize, String subjectDn, String issuer,
+                                             String serialNumber, String fingerprint,
                                              OffsetDateTime notBefore, OffsetDateTime notAfter,
                                              List<Property> properties) {
         List<Property> all = new ArrayList<>();
         addProp(all, SOURCE, source);
         addProp(all, QUANTUM_STATUS, readiness.classify(assessed.algorithms()).status().name());
         all.addAll(properties);
-        return new InventoryCertificate(bomRef, name, assessed, subjectDn, issuer, serialNumber,
+        return new InventoryCertificate(bomRef, name, assessed, signatureKeySize, subjectDn, issuer, serialNumber,
                 sha256Hex(fingerprint), notBefore, notAfter, all);
     }
 
@@ -352,19 +359,26 @@ public class CbomProjectionService {
 
     // ── Algorithms ────────────────────────────────────────────────────────
 
-    /** The issuer signature's algorithm component, added once; null when the row names none. */
-    private static String signatureAlgorithm(CertificateAlgorithms cert, Map<String, Component> algorithms) {
+    /**
+     * The issuer signature's algorithm component (for RSA, of the issuer's key size when known), added once; null
+     * when the row names none.
+     */
+    private static String signatureAlgorithm(InventoryCertificate certificate, Map<String, Component> algorithms) {
+        CertificateAlgorithms cert = certificate.assessed().algorithms();
         if (cert.signatureAlgorithmOid() == null && cert.signatureAlgorithm() == null) return null;
         AlgorithmInfo signature = QuantumClassifier.signature(cert);
-        String name = signature.known() ? signatureName(signature, cert)
+        String unsized = signature.known() ? signatureName(signature, cert)
                 : cert.signatureAlgorithm() != null ? cert.signatureAlgorithm() : cert.signatureAlgorithmOid();
+        boolean rsa = signature.family() == AlgorithmFamily.RSA || signature.family() == AlgorithmFamily.RSA_PSS;
+        Integer keySize = rsa ? certificate.signatureKeySize() : null;
+        String name = keySize != null ? unsized + "-" + keySize : unsized;
         String bomRef = "algorithm/signature/" + name;
         return withOid(algorithms.computeIfAbsent(bomRef, ref -> {
             Component component = cryptoAsset(ref, name);
             AlgorithmProperties properties = new AlgorithmProperties();
             properties.setPrimitive(signature.known() ? Primitive.SIGNATURE : Primitive.UNKNOWN);
             properties.setCryptoFunctions(List.of(CryptoFunction.SIGN, CryptoFunction.VERIFY));
-            properties.setParameterSetIdentifier(signature.parameterSet());
+            properties.setParameterSetIdentifier(keySize != null ? keySize.toString() : signature.parameterSet());
             properties.setNistQuantumSecurityLevel(signature.nistCategory());
             component.setCryptoProperties(algorithm(properties, null));
             return component;

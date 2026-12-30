@@ -225,7 +225,7 @@ class CbomReadinessConsistencyTest {
                     id bigint primary key, certificate_xref varchar(100) not null unique,
                     signature_algorithm_oid varchar(100), subject_dn text, common_name varchar(255),
                     public_key_curve varchar(100), public_key_algorithm_oid varchar(100),
-                    public_key_parameter_set varchar(100), curve_name varchar(100), signature_hash varchar(50),
+                    public_key_parameter_set varchar(100), curve_name varchar(100), signature_hash varchar(50), signature_key_size int,
                     key_usage varchar(255), extended_key_usage text, subject_key_identifier varchar(200),
                     authority_key_identifier varchar(200))
                 """);
@@ -235,7 +235,7 @@ class CbomReadinessConsistencyTest {
                     target_type varchar(50), domain varchar(500), subject_dn varchar(500),
                     signature_algorithm varchar(100), key_algorithm varchar(100),
                     public_key_algorithm_oid varchar(100), public_key_parameter_set varchar(100),
-                    curve_name varchar(100), key_size int, signature_hash varchar(50), key_usage varchar(255),
+                    curve_name varchar(100), key_size int, signature_hash varchar(50), signature_key_size int, key_usage varchar(255),
                     extended_key_usage text, issuer text, serial_number varchar(200), fingerprint_sha256 varchar(64),
                     normalized_serial varchar(200) generated always as (nullif(upper(regexp_replace(
                         regexp_replace(serial_number, '[^0-9A-Fa-f]', ''), '^0+(?=.)', '')), '')),
@@ -250,7 +250,8 @@ class CbomReadinessConsistencyTest {
                     serial_number varchar(160) not null, subject_dn varchar(2000) not null, common_name varchar(500),
                     fingerprint_sha256 varchar(64) not null, valid_from timestamp with time zone not null,
                     valid_to timestamp with time zone not null, signature_algorithm varchar(100),
-                    signature_algorithm_oid varchar(100), public_key_algorithm varchar(30), key_size int,
+                    signature_algorithm_oid varchar(100), signature_key_size int,
+                    public_key_algorithm varchar(30), key_size int,
                     public_key_curve varchar(100), key_usage_json json not null,
                     extended_key_usage_oids_json json not null, subject_key_identifier varchar(255),
                     authority_key_identifier varchar(255), is_ca boolean not null, status varchar(40) not null,

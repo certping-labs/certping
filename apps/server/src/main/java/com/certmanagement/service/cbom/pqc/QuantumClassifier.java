@@ -136,7 +136,8 @@ public final class QuantumClassifier {
             case ML_DSA, SLH_DSA, LMS, XMSS -> new Verdict(QuantumStatus.PQC_COMPLIANT, Finding.NONE, null);
             case COMPOSITE_ML_DSA -> new Verdict(QuantumStatus.HYBRID_COMPOSITE, Finding.NONE, schedule.reference());
             case FN_DSA -> new Verdict(QuantumStatus.PQC_DRAFT, Finding.NONE, FIPS_206_DRAFT);
-            // The issuer's key size is not recorded, so a classical signature is judged by family only.
+            // The issuer's key size names the CBOM's signature component but is not judged here, so a classical
+            // signature is judged by family only.
             case RSA, RSA_PSS, ECDSA, EDDSA, XDH, DH ->
                     new Verdict(deprecatedStatus(), Finding.NONE, schedule.reference());
         };

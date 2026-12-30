@@ -106,6 +106,7 @@ record KubernetesParsedCertificate(
                 .curveName(metadata.keyDetails().curveName())
                 .keySize(metadata.keyDetails().keySize())
                 .signatureHash(metadata.keyDetails().signatureHash())
+                .signatureKeySize(metadata.keyDetails().signatureKeySize())
                 .signatureAlgorithm(metadata.signatureAlgorithm())
                 .notBefore(metadata.notBefore())
                 .notAfter(metadata.notAfter())

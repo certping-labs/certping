@@ -83,6 +83,9 @@ public class IotDeviceCertificate {
     private String signatureAlgorithm;
     @Column(name = "signature_algorithm_oid", length = 100)
     private String signatureAlgorithmOid;
+    /** Bits of the issuer's RSA key; null when not known or the signature is not RSA. */
+    @Column(name = "signature_key_size")
+    private Integer signatureKeySize;
     @Column(name = "public_key_algorithm", length = 30)
     private String publicKeyAlgorithm;
     @Column(name = "key_size")

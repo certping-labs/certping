@@ -18,15 +18,18 @@ import java.io.StringWriter;
 import java.math.BigInteger;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.PrivateKey;
 import java.security.Provider;
+import java.security.PublicKey;
 import java.security.cert.X509Certificate;
 import java.security.spec.AlgorithmParameterSpec;
 import java.security.spec.ECGenParameterSpec;
+import java.security.spec.RSAKeyGenParameterSpec;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
 
-/** Self-signed test certificates of the key types the PQC classifier must tell apart, made with BouncyCastle. */
+/** Test certificates of the key types the PQC classifier must tell apart, made with BouncyCastle. */
 public final class TestCertificates {
 
     public static final String ML_DSA_65_OID = "2.16.840.1.101.3.4.3.18";
@@ -58,6 +61,18 @@ public final class TestCertificates {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** A P-256 key that an issuer with an RSA key of {@code issuerBits} signed. */
+    public static X509Certificate ecP256SignedByRsa(int issuerBits, String signatureAlgorithm) {
+        return issued("EC", new ECGenParameterSpec("secp256r1"),
+                "RSA", new RSAKeyGenParameterSpec(issuerBits, RSAKeyGenParameterSpec.F4), signatureAlgorithm);
+    }
+
+    /** An RSA-2048 key that an issuer with a P-256 key signed. */
+    public static X509Certificate rsaSignedByEcP256() {
+        return issued("RSA", new RSAKeyGenParameterSpec(2048, RSAKeyGenParameterSpec.F4),
+                "EC", new ECGenParameterSpec("secp256r1"), "SHA256withECDSA");
     }
 
     public static X509Certificate ed25519() {
@@ -94,13 +109,31 @@ public final class TestCertificates {
         }
     }
 
+    /** With the JDK's key generators: BouncyCastle's makes no RSA key of 2047 bits. */
+    private static X509Certificate issued(String subjectAlgorithm, AlgorithmParameterSpec subjectSpec,
+                                          String issuerAlgorithm, AlgorithmParameterSpec issuerSpec, String signature) {
+        try {
+            KeyPairGenerator subject = KeyPairGenerator.getInstance(subjectAlgorithm);
+            subject.initialize(subjectSpec);
+            KeyPairGenerator issuer = KeyPairGenerator.getInstance(issuerAlgorithm);
+            issuer.initialize(issuerSpec);
+            return build(subject.generateKeyPair().getPublic(), issuer.generateKeyPair().getPrivate(), signature);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static X509Certificate build(KeyPair keys, String signature) throws Exception {
+        return build(keys.getPublic(), keys.getPrivate(), signature);
+    }
+
+    private static X509Certificate build(PublicKey key, PrivateKey issuerKey, String signature) throws Exception {
         X500Name name = new X500Name("CN=" + DOMAIN);
         var builder = new JcaX509v3CertificateBuilder(name, BigInteger.valueOf(65), Date.from(NOT_BEFORE),
-                Date.from(NOT_BEFORE.plus(90, ChronoUnit.DAYS)), name, keys.getPublic());
+                Date.from(NOT_BEFORE.plus(90, ChronoUnit.DAYS)), name, key);
         builder.addExtension(Extension.subjectAlternativeName, false,
                 new GeneralNames(new GeneralName(GeneralName.dNSName, DOMAIN)));
-        var signer = new JcaContentSignerBuilder(signature).setProvider(BC).build(keys.getPrivate());
+        var signer = new JcaContentSignerBuilder(signature).setProvider(BC).build(issuerKey);
         return new JcaX509CertificateConverter().setProvider(BC).getCertificate(builder.build(signer));
     }
 }

@@ -34,7 +34,8 @@ public class DiscoveredCertEntry {
     /**
      * SubjectPublicKeyInfo algorithm OID (e.g. 2.16.840.1.101.3.4.3.18 for ML-DSA-65); null when the
      * certificate could not be read. Added in {@link CertDiscoveryResponse#KEY_METADATA_VERSION}, with the
-     * four fields below.
+     * four fields below. {@code signatureKeySize} came later without a new version: a server that does not
+     * know it ignores it.
      */
     String publicKeyAlgorithmOid;
 
@@ -49,6 +50,9 @@ public class DiscoveredCertEntry {
 
     /** Digest of the issuer signature (e.g. SHA-256); null for ML-DSA and EdDSA. */
     String signatureHash;
+
+    /** Bits of the issuer's RSA key, from the length of the signature; null when the signature is not RSA. */
+    Integer signatureKeySize;
 
     /** Signature algorithm (e.g. SHA256WITHRSA). */
     String signatureAlgorithm;

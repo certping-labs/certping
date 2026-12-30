@@ -251,6 +251,7 @@ public class AwsAcmDiscoveryAdapter implements DiscoveryAdapter {
                 .curveName(key.curveName())
                 .keySize(key.keySize())
                 .signatureHash(key.signatureHash())
+                .signatureKeySize(key.signatureKeySize())
                 .signatureAlgorithm(detail.signatureAlgorithm())
                 .notBefore(detail.notBefore() != null ? detail.notBefore().toString() : null)
                 .notAfter(detail.notAfter() != null ? detail.notAfter().toString() : null)

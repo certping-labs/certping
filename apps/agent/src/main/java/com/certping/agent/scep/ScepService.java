@@ -572,6 +572,7 @@ public class ScepService {
                     .validTo(iso(leaf.getNotAfter()))
                     .signatureAlgorithm(md.signatureAlgorithm())
                     .signatureAlgorithmOid(md.signatureAlgorithmOid())
+                    .signatureKeySize(md.keyDetails().signatureKeySize())
                     .publicKeyAlgorithm(md.publicKeyAlgorithm())
                     .keySize(md.keySize())
                     .publicKeyCurve(md.publicKeyCurve())

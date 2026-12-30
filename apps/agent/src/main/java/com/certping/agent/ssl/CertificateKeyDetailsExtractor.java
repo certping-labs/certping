@@ -22,6 +22,7 @@ import org.bouncycastle.asn1.x9.X9ObjectIdentifiers;
 import java.security.cert.X509Certificate;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Reads {@link CertificateKeyDetails} from a certificate with BouncyCastle, from the encoded
@@ -40,6 +41,12 @@ public final class CertificateKeyDetailsExtractor {
     /** The digest of each classical signature algorithm OID (RFC 4055, RFC 5758, FIPS 186). */
     private static final Map<String, String> SIGNATURE_HASHES = new HashMap<>();
     private static final Map<String, String> DIGESTS = new HashMap<>();
+    /** RSA (PKCS #1 v1.5 with MD2 to SHA-512/256, and with SHA-3) and RSASSA-PSS (10) signatures. */
+    private static final Set<String> RSA_SIGNATURES = Set.of(
+            "1.2.840.113549.1.1.2", "1.2.840.113549.1.1.4", "1.2.840.113549.1.1.5", "1.2.840.113549.1.1.10",
+            "1.2.840.113549.1.1.11", "1.2.840.113549.1.1.12", "1.2.840.113549.1.1.13", "1.2.840.113549.1.1.14",
+            "1.2.840.113549.1.1.15", "1.2.840.113549.1.1.16",
+            NIST_SIG + "13", NIST_SIG + "14", NIST_SIG + "15", NIST_SIG + "16");
 
     static {
         PARAMETER_SETS.put(NIST_SIG + "17", "ML-DSA-44");
@@ -109,7 +116,8 @@ public final class CertificateKeyDetailsExtractor {
         }
         try {
             Certificate parsed = Certificate.getInstance(certificate.getEncoded());
-            return from(parsed.getSubjectPublicKeyInfo(), parsed.getSignatureAlgorithm());
+            return from(parsed.getSubjectPublicKeyInfo(), parsed.getSignatureAlgorithm())
+                    .withSignatureKeySize(signatureKeySize(parsed));
         } catch (Exception | LinkageError e) {
             return CertificateKeyDetails.NONE;
         }
@@ -168,6 +176,18 @@ public final class CertificateKeyDetailsExtractor {
             }
         }
         return SIGNATURE_HASHES.get(oid);
+    }
+
+    /**
+     * The size of the issuer's RSA key: an RSA signature is as long as the modulus in whole bytes (RFC 8017),
+     * so 2047 bits read as 2048. Null for every other signature, whose length does not give the key.
+     */
+    private static Integer signatureKeySize(Certificate certificate) {
+        if (!RSA_SIGNATURES.contains(certificate.getSignatureAlgorithm().getAlgorithm().getId())) {
+            return null;
+        }
+        int bytes = certificate.getSignature().getBytes().length;
+        return bytes == 0 ? null : bytes * Byte.SIZE;
     }
 
     private static boolean isEllipticCurve(ASN1ObjectIdentifier oid) {

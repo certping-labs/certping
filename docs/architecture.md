@@ -884,10 +884,14 @@ download, and describes the same certificates the report counts, plus the endpoi
   validity, SHA-256 fingerprint and `certping:*` properties such as its source and quantum status;
 - a `related-crypto-material` asset of type `public-key` for its key, which the certificate points
   to with `subjectPublicKeyRef`;
-- separate `algorithm` assets for the signature (for example `SHA256withRSA`, `ML-DSA-65`) and for
+- separate `algorithm` assets for the signature (for example `SHA256withRSA-2048`, `ML-DSA-65`) and for
   the public key (`RSA-2048`, `ECDSA-P-256` with its curve, `ML-KEM-768`), shared by every
   certificate that uses them, with their primitive and NIST quantum security level from the
-  classifier's catalog;
+  classifier's catalog. The size of an RSA or RSASSA-PSS signature is that of the issuer's key: the
+  agent reads it from the length of the signature, so it is a multiple of 8 bits. When it is not
+  known the asset has no size (`SHA256withRSA`): the server keeps no copy of the certificate, so a
+  certificate recorded before an agent sent the size gets it when it is renewed or discovered
+  again. For ECDSA the issuer's curve is not known and is left out;
 - a `protocol` asset (TLS) for each endpoint whose latest check completed a handshake: its TLS
   version, cipher suites and the post-quantum key exchange groups it accepted, each group an
   `algorithm` asset. An endpoint only TLS endpoint discovery read is listed too, with the group its

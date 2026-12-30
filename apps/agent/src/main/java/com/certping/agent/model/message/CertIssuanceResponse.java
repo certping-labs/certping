@@ -55,6 +55,8 @@ public class CertIssuanceResponse {
     private String publicKeyParameterSet;
     private String curveName;
     private String signatureHash;
+    /** Bits of the issuer's RSA key; null when the signature is not RSA. Older servers ignore it. */
+    private Integer signatureKeySize;
     private String keyUsage;
     private String extendedKeyUsage;
     private String subjectKeyIdentifier;

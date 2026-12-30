@@ -345,6 +345,8 @@ public interface IotDeviceCertificateRepository extends JpaRepository<IotDeviceC
 
     /** Everything a CBOM component is built from, for one IoT device certificate. */
     interface CbomIotRow extends PqcIotRow {
+        /** Bits of the issuer's RSA key; only the CBOM shows it, the classification does not use it. */
+        Integer getSignatureKeySize();
         String getIssuerDn();
         String getSerialNumber();
         String getFingerprintSha256();
@@ -424,7 +426,8 @@ public interface IotDeviceCertificateRepository extends JpaRepository<IotDeviceC
             + PQC_IOT_COLUMNS + ", c.issuerDn AS issuerDn, c.serialNumber AS serialNumber, "
             + "c.fingerprintSha256 AS fingerprintSha256, c.validFrom AS validFrom, c.validTo AS validTo, "
             + "c.caProvider AS caProvider, CAST(c.extendedKeyUsageOidsJson AS String) AS extendedKeyUsage, "
-            + "c.subjectKeyIdentifier AS subjectKeyIdentifier, c.authorityKeyIdentifier AS authorityKeyIdentifier "
+            + "c.subjectKeyIdentifier AS subjectKeyIdentifier, c.authorityKeyIdentifier AS authorityKeyIdentifier, "
+            + "c.signatureKeySize AS signatureKeySize "
             + "FROM IotDeviceCertificate c WHERE " + PQC_IOT_ELIGIBLE + " ORDER BY c.id")
     Stream<CbomIotRow> streamCbomRowsByOrganizationId(@Param("organizationId") Long organizationId);
 }

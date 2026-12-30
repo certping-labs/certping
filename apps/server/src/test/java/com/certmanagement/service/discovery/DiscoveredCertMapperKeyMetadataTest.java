@@ -74,6 +74,19 @@ class DiscoveredCertMapperKeyMetadataTest {
     }
 
     @Test
+    void theIssuersKeySizeIsStoredAndNeverOutlivesItsCertificate() {
+        DiscoveredCertEntry sized = entry("01", "1.2.840.10045.2.1");
+        sized.setSignatureKeySize(2048);
+        DiscoveredCertEntity stored = map(null, sized, CertDiscoveryResponse.KEY_METADATA_VERSION);
+        assertThat(stored.getSignatureKeySize()).isEqualTo(2048);
+
+        assertThat(map(stored, entry("01", null), 1).getSignatureKeySize())
+                .as("the same certificate, read by an agent that sends no key metadata").isEqualTo(2048);
+        assertThat(map(stored, entry("02", "1.2.840.10045.2.1"), CertDiscoveryResponse.KEY_METADATA_VERSION)
+                .getSignatureKeySize()).as("another certificate, from an agent that predates the size").isNull();
+    }
+
+    @Test
     void overlongValuesAreCutToTheColumnSize() {
         DiscoveredCertEntry entry = entry("01", "1." + "2".repeat(200));
         entry.setSignatureHash("H".repeat(80));
