@@ -3,7 +3,7 @@
 
 # The build stage runs on the builder's own architecture: the jar is bytecode, so a
 # multi-platform build compiles once natively instead of once per target under QEMU.
-FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-26@sha256:b2c1ad85954592f9928e84327c65201f308ad9b5d8ed7d5b823717c97bf23fbb AS builder
+FROM --platform=$BUILDPLATFORM maven:3.10.2-eclipse-temurin-27@sha256:f290c21ed5f807f94c4d9cb4bfd7d73fa2be3b3905ee508130352935eea0e23f AS builder
 WORKDIR /workspace
 
 # Maven Central rate limits shared build machines (HTTP 429): keep retrying for about 3 minutes, not 30 seconds.
@@ -16,7 +16,7 @@ RUN mvn -B -ntp clean package -DskipTests
 # Hardened runtime (UBI):
 # - Uses Red Hat UBI 9 OpenJDK 25 runtime image that is redistributable for enterprise delivery.
 # - Pin to scanned digest for reproducibility/compliance traceability.
-FROM registry.access.redhat.com/ubi9/openjdk-25-runtime@sha256:b753ec2199c2871282009c1c48dfe11f750c2ac1cfe6acb7c98cd7c75d8c5de7 AS runtime
+FROM registry.access.redhat.com/ubi9/openjdk-25-runtime@sha256:ae20c60e248b8466217a438a910881a627bf6f67f762e4875586a10a01b9b66b AS runtime
 WORKDIR /app
 
 USER 0
