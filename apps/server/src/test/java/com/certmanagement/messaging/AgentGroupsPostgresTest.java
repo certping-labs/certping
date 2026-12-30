@@ -550,6 +550,19 @@ class AgentGroupsPostgresTest {
         assertThat(queue.receive(inbound, 1, id(inside))).hasSize(1);
     }
 
+    /** A path saved with spaces around it is checked as saved, so it stays with its group's agents. */
+    @Test
+    void aPaddedSecretPathStaysInItsGroup() {
+        credential("vault", "DEPLOYMENT", " secret/vault ");
+        group("Edge", List.of(inside), "vault");
+
+        assertThat(queue.splitByGroups(org, List.of("secret/open", " secret/vault "))).containsExactly(
+                List.of("secret/open"), List.of(" secret/vault "));
+        send("AGENT_DEEP_HEALTH_CHECK", "{\"secretHandles\":[\" secret/vault \"]}");
+        assertThat(queue.receive(inbound, 1, id(outside))).isEmpty();
+        assertThat(queue.receive(inbound, 1, id(inside))).hasSize(1);
+    }
+
     // ---- a credential's secret moves, or the credential is deleted ------------------------
 
     /** Certificates name their CA credential by its secret only, so its new path has to reach them. */

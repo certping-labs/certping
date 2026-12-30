@@ -37,7 +37,7 @@ public class AgentDeepHealthPathDerivationService {
     private void addAll(Set<String> target, List<String> values) {
         for (String value : values) {
             if (value != null && !value.isBlank()) {
-                target.add(value.trim());
+                target.add(value);
             }
         }
     }
