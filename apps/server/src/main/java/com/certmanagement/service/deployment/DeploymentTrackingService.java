@@ -32,6 +32,8 @@ public class DeploymentTrackingService {
     public static final String PENDING_KUBERNETES_CONFIG = "pendingKubernetesConfig";
     /** On a manual Kubernetes deployment: the endpoint check sent with those Secrets, saved with them. */
     public static final String PENDING_VERIFICATION = "pendingVerification";
+    /** Whether the target was in the domain's list when the deployment went out (CER-278, #93). */
+    public static final String PENDING_TARGET_LISTED = "pendingTargetListed";
 
     private final DeploymentRepository deploymentRepository;
     private final CredentialReferenceRepository credentialReferenceRepository;
@@ -132,7 +134,8 @@ public class DeploymentTrackingService {
 
     @Transactional
     public void markSuccess(String requestId, String targetResourceId, OffsetDateTime respondedAt) {
-        deploymentRepository.findByRequestId(requestId).ifPresent(d -> {
+        // Locked: of two deliveries of one success, only the first finds the deployment not done yet.
+        deploymentRepository.lockByRequestId(requestId).ifPresent(d -> {
             OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
             boolean confirmedNow = !DeploymentStatus.SUCCESS.name().equals(d.getStatus());
             d.setStatus(DeploymentStatus.SUCCESS.name());
@@ -158,7 +161,8 @@ public class DeploymentTrackingService {
      */
     @Transactional
     public void markSuccess(String requestId, Long organizationId, String targetResourceId, OffsetDateTime respondedAt) {
-        deploymentRepository.findByRequestIdAndOrganizationId(requestId, organizationId).ifPresent(d -> {
+        // Locked: of two deliveries of one success, only the first finds the deployment not done yet.
+        deploymentRepository.lockByRequestIdAndOrganizationId(requestId, organizationId).ifPresent(d -> {
             OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
             boolean confirmedNow = !DeploymentStatus.SUCCESS.name().equals(d.getStatus());
             d.setStatus(DeploymentStatus.SUCCESS.name());
@@ -189,7 +193,8 @@ public class DeploymentTrackingService {
         }
         Object verification = metadata.get(PENDING_VERIFICATION);
         certDeploymentConfigService.saveConfirmedKubernetesTarget(d.getOrganizationId(), d.getUserDomainCertId(),
-                d.getDeploymentCredentialXref(), config, verification instanceof String json ? json : null);
+                d.getDeploymentCredentialXref(), config, verification instanceof String json ? json : null,
+                Boolean.TRUE.equals(metadata.get(PENDING_TARGET_LISTED)));
     }
 
     @Transactional

@@ -20,6 +20,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
@@ -56,34 +57,35 @@ class DeploymentTrackingServiceTest {
     void markSuccess_unscoped_savesTheSecretsOfAManualKubernetesDeploymentWithItsCheck() {
         DeploymentEntity d = manualKubernetes(DeploymentStatus.DEPLOYING.name(), Map.of(
                 DeploymentTrackingService.PENDING_KUBERNETES_CONFIG, "{\"nsMaps\":[]}",
-                DeploymentTrackingService.PENDING_VERIFICATION, "{\"endpoints\":[]}"));
-        when(deploymentRepository.findByRequestId("req-1")).thenReturn(Optional.of(d));
+                DeploymentTrackingService.PENDING_VERIFICATION, "{\"endpoints\":[]}",
+                DeploymentTrackingService.PENDING_TARGET_LISTED, true));
+        when(deploymentRepository.lockByRequestId("req-1")).thenReturn(Optional.of(d));
 
         service.markSuccess("req-1", "k8s://prod/tls-secrets/1", null);
 
         verify(certDeploymentConfigService).saveConfirmedKubernetesTarget(
-                5L, 9L, "cred-k8s", "{\"nsMaps\":[]}", "{\"endpoints\":[]}");
+                5L, 9L, "cred-k8s", "{\"nsMaps\":[]}", "{\"endpoints\":[]}", true);
     }
 
     @Test
     void markSuccess_repeated_doesNotSaveTheSecretsAgain() {
         DeploymentEntity d = manualKubernetes(DeploymentStatus.SUCCESS.name(),
                 Map.of(DeploymentTrackingService.PENDING_KUBERNETES_CONFIG, "{\"nsMaps\":[]}"));
-        when(deploymentRepository.findByRequestIdAndOrganizationId("req-1", 5L)).thenReturn(Optional.of(d));
+        when(deploymentRepository.lockByRequestIdAndOrganizationId("req-1", 5L)).thenReturn(Optional.of(d));
 
         service.markSuccess("req-1", 5L, "k8s://prod/tls-secrets/1", null);
 
-        verify(certDeploymentConfigService, never()).saveConfirmedKubernetesTarget(any(), any(), any(), any(), any());
+        verify(certDeploymentConfigService, never()).saveConfirmedKubernetesTarget(any(), any(), any(), any(), any(), anyBoolean());
     }
 
     @Test
     void markSuccess_withoutNewSecrets_savesNoTarget() {
         DeploymentEntity d = manualKubernetes(DeploymentStatus.DEPLOYING.name(), Map.of("triggeredBy", "manual"));
-        when(deploymentRepository.findByRequestIdAndOrganizationId("req-1", 5L)).thenReturn(Optional.of(d));
+        when(deploymentRepository.lockByRequestIdAndOrganizationId("req-1", 5L)).thenReturn(Optional.of(d));
 
         service.markSuccess("req-1", 5L, "k8s://prod/tls-secrets/1", null);
 
-        verify(certDeploymentConfigService, never()).saveConfirmedKubernetesTarget(any(), any(), any(), any(), any());
+        verify(certDeploymentConfigService, never()).saveConfirmedKubernetesTarget(any(), any(), any(), any(), any(), anyBoolean());
     }
 
     @Test
@@ -158,7 +160,7 @@ class DeploymentTrackingServiceTest {
     void markSuccess_setsTargetAndRespondedAt() {
         DeploymentEntity d = existing();
         OffsetDateTime resp = OffsetDateTime.now().minusMinutes(1);
-        when(deploymentRepository.findByRequestId("req-1")).thenReturn(Optional.of(d));
+        when(deploymentRepository.lockByRequestId("req-1")).thenReturn(Optional.of(d));
 
         service.markSuccess("req-1", "res-1", resp);
 
@@ -170,7 +172,7 @@ class DeploymentTrackingServiceTest {
     @Test
     void markSuccess_nullRespondedAt_defaultsToNow() {
         DeploymentEntity d = existing();
-        when(deploymentRepository.findByRequestId("req-1")).thenReturn(Optional.of(d));
+        when(deploymentRepository.lockByRequestId("req-1")).thenReturn(Optional.of(d));
 
         service.markSuccess("req-1", "res-1", null);
 
@@ -180,7 +182,7 @@ class DeploymentTrackingServiceTest {
     @Test
     void markSuccess_orgScoped_setsSuccess() {
         DeploymentEntity d = existing();
-        when(deploymentRepository.findByRequestIdAndOrganizationId("req-1", 5L)).thenReturn(Optional.of(d));
+        when(deploymentRepository.lockByRequestIdAndOrganizationId("req-1", 5L)).thenReturn(Optional.of(d));
 
         service.markSuccess("req-1", 5L, "res-2", null);
 
@@ -255,7 +257,7 @@ class DeploymentTrackingServiceTest {
     void markSuccess_clearsARefusalRecordedOnTheCredential() {
         DeploymentEntity d = existing();
         d.setDeploymentCredentialXref("cred-k8s");
-        when(deploymentRepository.findByRequestIdAndOrganizationId("req-1", 5L)).thenReturn(Optional.of(d));
+        when(deploymentRepository.lockByRequestIdAndOrganizationId("req-1", 5L)).thenReturn(Optional.of(d));
 
         service.markSuccess("req-1", 5L, "ns/secret", null);
 

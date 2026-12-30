@@ -6,7 +6,9 @@ package com.certmanagement.repository;
 import com.certmanagement.entity.DeploymentEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -21,6 +23,17 @@ public interface DeploymentRepository extends JpaRepository<DeploymentEntity, Lo
     Optional<DeploymentEntity> findByRequestId(String requestId);
 
     Optional<DeploymentEntity> findByRequestIdAndOrganizationId(String requestId, Long organizationId);
+
+    /** The deployment, locked until the transaction ends: two deliveries of one agent reply are applied in turn. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT d FROM DeploymentEntity d WHERE d.requestId = :requestId")
+    Optional<DeploymentEntity> lockByRequestId(@Param("requestId") String requestId);
+
+    /** As {@link #lockByRequestId}, scoped to the organization. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT d FROM DeploymentEntity d WHERE d.requestId = :requestId AND d.organizationId = :organizationId")
+    Optional<DeploymentEntity> lockByRequestIdAndOrganizationId(
+            @Param("requestId") String requestId, @Param("organizationId") Long organizationId);
 
     /**
      * Whether a deployment was requested for this certificate in this flow: an automatic deploy that

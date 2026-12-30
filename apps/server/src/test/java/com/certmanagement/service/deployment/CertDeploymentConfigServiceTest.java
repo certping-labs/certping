@@ -46,6 +46,9 @@ class CertDeploymentConfigServiceTest {
     private CredentialReferenceRepository credentialReferenceRepository;
 
     @Mock
+    private com.certmanagement.repository.DomainCredentialConfigRepository domainCredentialConfigRepository;
+
+    @Mock
     private KubernetesNamespaceNameValidator namespaceNameValidator;
 
     @Mock
@@ -65,6 +68,7 @@ class CertDeploymentConfigServiceTest {
         service = new CertDeploymentConfigService(
                                 repository,
                                 credentialReferenceRepository,
+                                domainCredentialConfigRepository,
                                 namespaceNameValidator,
                                 secretNameValidator,
                                 resultMergerRegistry,
@@ -110,11 +114,10 @@ class CertDeploymentConfigServiceTest {
                 .configJson("{\"nsMaps\":[{\"dev\":\"old-tls\"}]}").verificationJson("{\"endpoints\":[]}").build();
         when(credentialReferenceRepository.findByCredentialXrefAndOrganizationId("cred-1", ORG_ID))
                 .thenReturn(Optional.of(cluster));
-        when(repository.findByOrganizationIdAndUserDomainCertIdAndDeploymentCredentialIdAndIsDeletedFalse(
-                ORG_ID, UDC_ID, DEPLOYMENT_CREDENTIAL_ID)).thenReturn(Optional.of(row));
+        when(repository.lockActive(ORG_ID, UDC_ID, DEPLOYMENT_CREDENTIAL_ID)).thenReturn(Optional.of(row));
 
         service.saveConfirmedKubernetesTarget(ORG_ID, UDC_ID, "cred-1", "{\"nsMaps\":[{\"dev\":\"new-tls\"}]}",
-                "{\"endpoints\":[],\"retryMinutes\":10}");
+                "{\"endpoints\":[],\"retryMinutes\":10}", false);
 
         verify(repository).save(row);
         assertThat(row.getConfigJson()).contains("new-tls");
@@ -126,7 +129,7 @@ class CertDeploymentConfigServiceTest {
         when(credentialReferenceRepository.findByCredentialXrefAndOrganizationId("cred-1", ORG_ID))
                 .thenReturn(Optional.empty());
 
-        service.saveConfirmedKubernetesTarget(ORG_ID, UDC_ID, "cred-1", "{}", null);
+        service.saveConfirmedKubernetesTarget(ORG_ID, UDC_ID, "cred-1", "{}", null, false);
 
         verify(repository, never()).save(any());
     }

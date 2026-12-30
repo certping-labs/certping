@@ -45,6 +45,7 @@ class CertDeploymentConfigServiceGapTest {
 
     @Mock private CertDeploymentConfigRepository repository;
     @Mock private CredentialReferenceRepository credentialReferenceRepository;
+    @Mock private com.certmanagement.repository.DomainCredentialConfigRepository domainCredentialConfigRepository;
     @Mock private KubernetesNamespaceNameValidator namespaceNameValidator;
     @Mock private KubernetesSecretNameValidator secretNameValidator;
     @Mock private DeploymentResultMergerRegistry resultMergerRegistry;
@@ -56,7 +57,7 @@ class CertDeploymentConfigServiceGapTest {
     @BeforeEach
     void setUp() {
         service = new CertDeploymentConfigService(
-                repository, credentialReferenceRepository,
+                repository, credentialReferenceRepository, domainCredentialConfigRepository,
                 namespaceNameValidator, secretNameValidator,
                 resultMergerRegistry, targetsValidatorRegistry, objectMapper);
     }

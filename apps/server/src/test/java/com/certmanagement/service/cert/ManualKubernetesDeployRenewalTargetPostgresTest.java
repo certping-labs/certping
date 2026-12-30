@@ -39,6 +39,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -47,6 +48,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -114,6 +120,7 @@ class ManualKubernetesDeployRenewalTargetPostgresTest {
     @Autowired private CertDeploymentConfigService deploymentConfigs;
     @Autowired private CredentialReferenceRepository credentialRepository;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private TransactionTemplate transaction;
 
     private long org;
     private long udc;
@@ -201,6 +208,62 @@ class ManualKubernetesDeployRenewalTargetPostgresTest {
         deployments.handleAgentSuccess(first, org, "k8s://prod/tls-secrets/1", OffsetDateTime.now());
 
         assertThat(renewalTarget()).contains("second-tls");
+    }
+
+    @Test
+    void aSecondDeliveryOfTheSameSuccessWaitsForTheFirstAndSavesNothing() throws Exception {
+        deploymentConfigs.validateAndUpsertKubernetesConfig(org, udc, cluster, secret("working-tls"), false);
+        String requestId = deployManually(secret("late-tls"), null);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            AtomicReference<Future<?>> second = new AtomicReference<>();
+            // This transaction stands for the first delivery: it holds the deployment's row and marks it done.
+            transaction.executeWithoutResult(tx -> {
+                jdbc.queryForObject("SELECT id FROM deployments WHERE request_id = ? FOR UPDATE", Long.class, requestId);
+                second.set(pool.submit(() -> deployments.handleAgentSuccess(
+                        requestId, org, "k8s://prod/tls-secrets/1", OffsetDateTime.now())));
+                pause();
+                assertThat(second.get()).isNotDone();
+                jdbc.update("UPDATE deployments SET status = 'SUCCESS' WHERE request_id = ?", requestId);
+            });
+            second.get().get(30, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(renewalTarget()).contains("working-tls").doesNotContain("late-tls");
+    }
+
+    @Test
+    void aTargetRemovedWhileTheAgentDeploysGetsItsSecretsButNotItsCheckBack() {
+        jdbc.update("INSERT INTO domain_credential_config (user_domain_cert_id, dns_config, deployment_targets) VALUES "
+                + "(?, '{}', ?::jsonb)", udc, "[\"" + cluster.getCredentialXref() + "\"]");
+        String requestId = deployManually(secret("new-tls"), verification("www.example.com"));
+        jdbc.update("UPDATE domain_credential_config SET deployment_targets = '[]' WHERE user_domain_cert_id = ?", udc);
+
+        deployments.handleAgentSuccess(requestId, org, "k8s://prod/tls-secrets/1", OffsetDateTime.now());
+
+        assertThat(renewalTarget()).contains("new-tls");
+        assertThat(storedVerification()).isNull();
+    }
+
+    @Test
+    void aListedTargetKeepsItsCheck() {
+        jdbc.update("INSERT INTO domain_credential_config (user_domain_cert_id, dns_config, deployment_targets) VALUES "
+                + "(?, '{}', ?::jsonb)", udc, "[\"" + cluster.getCredentialXref() + "\"]");
+        String requestId = deployManually(secret("new-tls"), verification("www.example.com"));
+
+        deployments.handleAgentSuccess(requestId, org, "k8s://prod/tls-secrets/1", OffsetDateTime.now());
+
+        assertThat(storedVerification()).contains("www.example.com");
+    }
+
+    private static void pause() {
+        try {
+            Thread.sleep(500);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     @Test

@@ -357,7 +357,13 @@ The Secrets that a manual deployment names, and the endpoint check sent with the
 renewals use only once the agent reports that deployment done. A deployment the agent refuses or
 fails leaves the Secrets renewals use, and their check, as they were. Up to release 0.1.0-beta.2 a
 manual deployment saved its Secrets before it ran, so a refused one sent later renewals to the
-refused Secret: deploy again by hand to the Secret you want.
+refused Secret: deploy again by hand to the Secret you want. A manual deployment made while old
+and new server versions run side by side, during a rolling upgrade, may not update the Secrets
+renewals use: deploy again after the upgrade.
+
+The last report wins. A manual deployment that the agent reports done late replaces Secrets saved
+meanwhile, whether by another manual deployment or by issuing the certificate or converting it to
+automated renewal with Kubernetes Secrets.
 
 Taking a Secret over drops its other labels, annotations and owner references. Only a
 `kubernetes.io/tls` Secret can be taken over, because Kubernetes cannot change a Secret's type; any

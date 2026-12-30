@@ -142,6 +142,7 @@ public class DeploymentExecutionService {
                 if (pendingVerification != null) {
                     metadata.put(DeploymentTrackingService.PENDING_VERIFICATION,
                             objectMapper.writeValueAsString(pendingVerification.normalized()));
+                    metadata.put(DeploymentTrackingService.PENDING_TARGET_LISTED, isListedTarget(cert, credXref));
                 }
             }
             doDispatch(organizationId, cert, certSecretHandle, credXref, cred,
@@ -256,6 +257,15 @@ public class DeploymentExecutionService {
             return CREDENTIAL_INVALID;
         }
         return AuditReasons.of(failure);
+    }
+
+    /** Whether {@code credXref} is in the deployment targets of the certificate's domain. */
+    private boolean isListedTarget(CertificateEntity cert, String credXref) {
+        return cert.getUserDomainCertId() != null && domainCredConfigRepository
+                .findByUserDomainCertId(cert.getUserDomainCertId())
+                .map(DomainCredentialConfigEntity::getDeploymentTargets)
+                .filter(targets -> targets.contains(credXref))
+                .isPresent();
     }
 
     /** Per-deployment-target id. Matches the format used elsewhere (req-prefix + UUID). */

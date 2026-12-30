@@ -6,10 +6,12 @@ package com.certmanagement.service.deployment;
 import com.certmanagement.dto.credconfig.DeploymentVerificationConfig;
 import com.certmanagement.entity.CertDeploymentConfigEntity;
 import com.certmanagement.entity.CredentialReferenceEntity;
+import com.certmanagement.entity.DomainCredentialConfigEntity;
 import com.certmanagement.exception.BadRequestException;
 import com.certmanagement.messaging.model.TargetType;
 import com.certmanagement.repository.CertDeploymentConfigRepository;
 import com.certmanagement.repository.CredentialReferenceRepository;
+import com.certmanagement.repository.DomainCredentialConfigRepository;
 import com.certmanagement.service.deployment.config.DeploymentConfigEnvelope;
 import com.certmanagement.service.deployment.config.DeploymentResultMerger;
 import com.certmanagement.service.deployment.config.DeploymentResultMergerRegistry;
@@ -42,6 +44,7 @@ public class CertDeploymentConfigService {
 
     private final CertDeploymentConfigRepository repository;
     private final CredentialReferenceRepository credentialReferenceRepository;
+    private final DomainCredentialConfigRepository domainCredentialConfigRepository;
     private final KubernetesNamespaceNameValidator namespaceNameValidator;
     private final KubernetesSecretNameValidator secretNameValidator;
     private final DeploymentResultMergerRegistry resultMergerRegistry;
@@ -324,7 +327,9 @@ public class CertDeploymentConfigService {
 
     /**
      * Saves the Secrets of a manual Kubernetes deployment the agent reported done as the ones renewals use, with
-     * the endpoint check sent with them ({@code verificationJson}; null leaves the check as it is).
+     * the endpoint check sent with them ({@code verificationJson}; null leaves the check as it is). The row is
+     * locked first, so a change committed while the agent deployed is not overwritten. A target that was in the
+     * domain's list when the deployment went out and has left it since does not get its check back (#93).
      */
     @Transactional
     public void saveConfirmedKubernetesTarget(
@@ -332,7 +337,8 @@ public class CertDeploymentConfigService {
             Long userDomainCertId,
             String deploymentCredentialXref,
             String configJson,
-            String verificationJson) {
+            String verificationJson,
+            boolean listedAtDispatch) {
         CredentialReferenceEntity cred = credentialReferenceRepository
                 .findByCredentialXrefAndOrganizationId(deploymentCredentialXref, organizationId)
                 .orElse(null);
@@ -341,14 +347,27 @@ public class CertDeploymentConfigService {
                     deploymentCredentialXref);
             return;
         }
-        CertDeploymentConfigEntity entity = findOrNew(organizationId, userDomainCertId, cred);
+        CertDeploymentConfigEntity entity = repository.lockActive(organizationId, userDomainCertId, cred.getId())
+                .orElseGet(() -> findOrNew(organizationId, userDomainCertId, cred));
+        entity.setDeploymentCredentialXref(cred.getCredentialXref());
+        entity.setProvider(cred.getProvider());
         entity.setConfigJson(configJson);
-        if (verificationJson != null) {
+        if (verificationJson != null && listedAtDispatch && !isListedTarget(userDomainCertId, deploymentCredentialXref)) {
+            log.info("Not saving the endpoint check of credential xref={}: it left the domain's targets meanwhile",
+                    deploymentCredentialXref);
+        } else if (verificationJson != null) {
             DeploymentVerificationConfig verification =
                     objectMapper.readValue(verificationJson, DeploymentVerificationConfig.class).normalized();
             entity.setVerificationJson(verification.off() ? null : objectMapper.writeValueAsString(verification));
         }
         repository.save(entity);
+    }
+
+    private boolean isListedTarget(Long userDomainCertId, String deploymentCredentialXref) {
+        return domainCredentialConfigRepository.findByUserDomainCertId(userDomainCertId)
+                .map(DomainCredentialConfigEntity::getDeploymentTargets)
+                .filter(targets -> targets.contains(deploymentCredentialXref))
+                .isPresent();
     }
 
     private CertDeploymentConfigEntity findOrNew(
