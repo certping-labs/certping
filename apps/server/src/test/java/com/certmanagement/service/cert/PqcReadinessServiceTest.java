@@ -342,7 +342,7 @@ class PqcReadinessServiceTest {
                 count("EC", 384, "secp384r1", null, 1),
                 count(null, null, null, null, 1)));
         when(certificateRepository.findPqcRowsByOrganizationId(1L,
-                List.of("RSA|2048|||||||", "EC|224|secp224r1||||||", "EC|384|secp384r1||||||"), page))
+                List.of("RSA|2048||||||||", "EC|224|secp224r1|||||||", "EC|384|secp384r1|||||||"), page))
                 .thenReturn(new PageImpl<>(List.of(
                         row("cert-1", null, "a.example.com", "SHA256withRSA", "RSA", 2048, null, null))));
 
@@ -357,11 +357,11 @@ class PqcReadinessServiceTest {
         when(certificateRepository.countPqcAlgorithmsByOrganizationId(1L)).thenReturn(List.of(
                 count("RSA", 2048, null, null, 5),
                 count(null, null, null, null, 1)));
-        when(certificateRepository.findPqcRowsByOrganizationId(1L, List.of("||||||||"), page)).thenReturn(Page.empty(page));
+        when(certificateRepository.findPqcRowsByOrganizationId(1L, List.of("|||||||||"), page)).thenReturn(Page.empty(page));
 
         pqcReadinessService.certificates(1L, QuantumStatus.UNKNOWN, page);
 
-        verify(certificateRepository).findPqcRowsByOrganizationId(1L, List.of("||||||||"), page);
+        verify(certificateRepository).findPqcRowsByOrganizationId(1L, List.of("|||||||||"), page);
     }
 
     @Test
@@ -463,8 +463,8 @@ class PqcReadinessServiceTest {
                 discoveredCount("EC-256", null, 1),
                 discoveredCount("RSA_2048", null, 1),
                 discoveredCount(null, null, 1)));
-        when(discoveredCertRepository.countPqcRowsByOrganizationId(1L, List.of("||||||"))).thenReturn(1L);
-        when(discoveredCertRepository.findPqcRowsByOrganizationId(eq(1L), eq(List.of("||||||")), any()))
+        when(discoveredCertRepository.countPqcRowsByOrganizationId(1L, List.of("|||||||"))).thenReturn(1L);
+        when(discoveredCertRepository.findPqcRowsByOrganizationId(eq(1L), eq(List.of("|||||||")), any()))
                 .thenReturn(List.of(discoveredRow("kv/x", "x.example.com", null, null)));
 
         Page<CertDetail> details = pqcReadinessService.certificates(1L, QuantumStatus.UNKNOWN, page);
@@ -605,9 +605,9 @@ class PqcReadinessServiceTest {
         when(iotCertificateRepository.countPqcAlgorithmsByOrganizationId(1L)).thenReturn(List.of(
                 new Iot("RSA", 1024, null, "SHA256withRSA", null, "[]", 1, null, null, null),
                 new Iot("RSA", 2048, null, "SHA256withRSA", null, "[]", 4, null, null, null)));
-        when(iotCertificateRepository.countPqcRowsByOrganizationId(1L, List.of("RSA|1024||SHA256withRSA|")))
+        when(iotCertificateRepository.countPqcRowsByOrganizationId(1L, List.of("RSA|1024||SHA256withRSA||")))
                 .thenReturn(1L);
-        when(iotCertificateRepository.findPqcRowsByOrganizationId(eq(1L), eq(List.of("RSA|1024||SHA256withRSA|")),
+        when(iotCertificateRepository.findPqcRowsByOrganizationId(eq(1L), eq(List.of("RSA|1024||SHA256withRSA||")),
                 any())).thenReturn(List.of(iotRow("weak")));
 
         Page<CertDetail> details = pqcReadinessService.certificates(1L, QuantumStatus.DISALLOWED_NOW, page);
@@ -751,6 +751,7 @@ class PqcReadinessServiceTest {
         @Override public String getSignatureAlgorithm() { return signatureAlgorithm; }
         @Override public String getSignatureAlgorithmOid() { return signatureAlgorithmOid; }
         @Override public String getSignatureHash() { return signatureHash; }
+        @Override public Integer getSignatureKeySize() { return null; }
         @Override public String getKeyUsage() { return keyUsage; }
         @Override public long getCount() { return count; }
         @Override public String getCertificateXref() { return certificateXref; }
@@ -779,6 +780,7 @@ class PqcReadinessServiceTest {
         @Override public String getPublicKeyCurve() { return publicKeyCurve; }
         @Override public String getSignatureAlgorithm() { return signatureAlgorithm; }
         @Override public String getSignatureAlgorithmOid() { return signatureAlgorithmOid; }
+        @Override public Integer getSignatureKeySize() { return null; }
         @Override public String getKeyUsage() { return keyUsage; }
         @Override public long getCount() { return count; }
         @Override public String getCertificateXref() { return certificateXref; }
@@ -799,6 +801,7 @@ class PqcReadinessServiceTest {
         @Override public Integer getKeySize() { return keySize; }
         @Override public String getSignatureAlgorithm() { return signatureAlgorithm; }
         @Override public String getSignatureHash() { return signatureHash; }
+        @Override public Integer getSignatureKeySize() { return null; }
         @Override public String getKeyUsage() { return keyUsage; }
         @Override public long getCount() { return count; }
         @Override public String getResourceId() { return resourceId; }

@@ -14,7 +14,10 @@ import java.util.Set;
  *
  * <ul>
  *   <li>Classical keys below the schedule's minimum strength (RSA under 2048 bits, P-192) and DSA are
- *       {@code DISALLOWED_NOW} (SP 800-131A Rev. 2, FIPS 186-5), as is an issuer signature with MD5 or SHA-1.</li>
+ *       {@code DISALLOWED_NOW} (SP 800-131A Rev. 2, FIPS 186-5), as is an issuer signature with MD5 or SHA-1,
+ *       or one made with an RSA or RSASSA-PSS key below that minimum (the issuer's key size, read from the
+ *       signature's length). An RSA signature whose size is not recorded, and every ECDSA signature, are judged
+ *       by family only.</li>
  *   <li>Every other quantum-vulnerable key (RSA, ECDSA, EdDSA, X25519, X448, DH) is {@code DEPRECATED_2030}
  *       under final NIST IR 8547, whatever its strength; {@code DISALLOWED_2035} only when a schedule has no
  *       deprecation step.</li>
@@ -109,16 +112,16 @@ public final class QuantumClassifier {
             case ML_DSA, SLH_DSA, ML_KEM, LMS, XMSS -> new Verdict(QuantumStatus.PQC_COMPLIANT, Finding.NONE, null);
             case COMPOSITE_ML_DSA -> new Verdict(QuantumStatus.HYBRID_COMPOSITE, Finding.NONE, schedule.reference());
             case FN_DSA -> new Verdict(QuantumStatus.PQC_DRAFT, Finding.NONE, FIPS_206_DRAFT);
-            case RSA, RSA_PSS, ECDSA, EDDSA, XDH, DH -> classicalVerdict(key.classicalBits());
+            case RSA, RSA_PSS, ECDSA, EDDSA, XDH, DH -> key.classicalBits() == null
+                    ? new Verdict(deprecatedStatus(), Finding.KEY_SIZE_UNKNOWN, schedule.reference())
+                    : classicalVerdict(key.classicalBits(), Finding.WEAK_KEY);
         };
     }
 
-    private Verdict classicalVerdict(Integer classicalBits) {
-        if (classicalBits == null) {
-            return new Verdict(deprecatedStatus(), Finding.KEY_SIZE_UNKNOWN, schedule.reference());
-        }
+    /** A classical key's verdict from its strength: {@code weak} below the schedule's minimum, else deprecated. */
+    private Verdict classicalVerdict(int classicalBits, Finding weak) {
         if (classicalBits < schedule.minimumClassicalBits()) {
-            return new Verdict(QuantumStatus.DISALLOWED_NOW, Finding.WEAK_KEY, SP_800_131A);
+            return new Verdict(QuantumStatus.DISALLOWED_NOW, weak, SP_800_131A);
         }
         return new Verdict(deprecatedStatus(), Finding.NONE, schedule.reference());
     }
@@ -136,10 +139,12 @@ public final class QuantumClassifier {
             case ML_DSA, SLH_DSA, LMS, XMSS -> new Verdict(QuantumStatus.PQC_COMPLIANT, Finding.NONE, null);
             case COMPOSITE_ML_DSA -> new Verdict(QuantumStatus.HYBRID_COMPOSITE, Finding.NONE, schedule.reference());
             case FN_DSA -> new Verdict(QuantumStatus.PQC_DRAFT, Finding.NONE, FIPS_206_DRAFT);
-            // The issuer's key size names the CBOM's signature component but is not judged here, so a classical
-            // signature is judged by family only.
-            case RSA, RSA_PSS, ECDSA, EDDSA, XDH, DH ->
-                    new Verdict(deprecatedStatus(), Finding.NONE, schedule.reference());
+            case RSA, RSA_PSS -> {
+                Integer issuerBits = finiteFieldBits(cert.signatureKeySize());
+                yield issuerBits == null ? new Verdict(deprecatedStatus(), Finding.NONE, schedule.reference())
+                        : classicalVerdict(issuerBits, Finding.WEAK_SIGNATURE_KEY);
+            }
+            case ECDSA, EDDSA, XDH, DH -> new Verdict(deprecatedStatus(), Finding.NONE, schedule.reference());
         };
     }
 

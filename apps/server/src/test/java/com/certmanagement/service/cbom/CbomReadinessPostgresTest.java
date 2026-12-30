@@ -205,6 +205,54 @@ class CbomReadinessPostgresTest {
     }
 
     /**
+     * A P-256 key whose issuer signed with RSA-1024, from each table, is disallowed now in the report, its filtered
+     * list, the CSV and the CBOM alike; an RSA-2048 issuer and one of unknown size stay deprecated.
+     */
+    @Test
+    void anRsaIssuerKeyUnder2048BitsIsDisallowedNowInTheReportAndTheCbom() throws Exception {
+        String small = managed(domain("a.example.com"), "EC", 256, "SHA256withRSA", "ACTIVE", "2026-01-01");
+        String enough = managed(domain("b.example.com"), "EC", 256, "SHA256withRSA", "ACTIVE", "2026-01-01");
+        String unsized = managed(domain("c.example.com"), "EC", 256, "SHA256withRSA", "ACTIVE", "2026-01-01");
+        String insert = "INSERT INTO certificate_crypto_metadata (certificate_xref, curve_name, signature_key_size) "
+                + "VALUES (?, 'secp256r1', ?)";
+        jdbc.update(insert, small, 1024);
+        jdbc.update(insert, enough, 2048);
+        jdbc.update(insert, unsized, null);
+        discovered("k8s/a", "EC-256", "AB01", false, "PRESENT");
+        jdbc.update("UPDATE discovered_cert SET signature_key_size = 1024 WHERE organization_id = ?", org);
+        iot("ISSUED", false, "NONE", "[\"digitalSignature\"]");
+        jdbc.update("UPDATE iot_device_certificate SET signature_algorithm = 'SHA256withRSA', signature_algorithm_oid = "
+                + "'1.2.840.113549.1.1.11', signature_key_size = 1024 WHERE organization_id = ?", org);
+
+        PqcReadinessReport report = readiness.summary(org);
+        List<CertDetail> disallowed = readiness.certificates(org, QuantumStatus.DISALLOWED_NOW, PageRequest.of(0, 50))
+                .getContent();
+        StringWriter csv = new StringWriter();
+        readiness.writeCsv(org, csv, rows -> { });
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        cbom.writeCbom(org, out);
+
+        assertThat(report.summary().total()).isEqualTo(5);
+        assertThat(report.summary().disallowedNow()).isEqualTo(3);
+        assertThat(report.summary().deprecated2030()).isEqualTo(2);
+        assertThat(disallowed).extracting(CertDetail::source, CertDetail::keyStatus, CertDetail::signatureStatus)
+                .containsExactlyInAnyOrder(
+                        tuple("MANAGED", QuantumStatus.DEPRECATED_2030, QuantumStatus.DISALLOWED_NOW),
+                        tuple("DISCOVERED", QuantumStatus.DEPRECATED_2030, QuantumStatus.DISALLOWED_NOW),
+                        tuple("IOT", QuantumStatus.DEPRECATED_2030, QuantumStatus.DISALLOWED_NOW));
+        assertThat(disallowed).extracting(CertDetail::remediationAdvice)
+                .allSatisfy(advice -> assertThat(advice).startsWith("The issuer signed this certificate with an RSA "
+                        + "key under 2048 bits"));
+        assertThat(disallowed.getFirst().certificateXref()).isEqualTo(small);
+        assertThat(csv.toString().lines().filter(line -> line.contains(",DISALLOWED_NOW,"))).hasSize(3);
+        Map<String, String> statuses = ofType(new JsonParser().parse(out.toByteArray()), AssetType.CERTIFICATE)
+                .stream().collect(Collectors.toMap(Component::getBomRef, c -> property(c, "certping:quantumStatus")));
+        assertThat(statuses).containsEntry(small, "DISALLOWED_NOW").containsEntry(enough, "DEPRECATED_2030")
+                .containsEntry(unsized, "DEPRECATED_2030");
+        assertThat(statuses.values()).filteredOn("DISALLOWED_NOW"::equals).hasSize(3);
+    }
+
+    /**
      * Certificates found on TLS endpoints: rated by what their endpoint negotiated, one per certificate even when
      * two share a serial number, and each unchecked endpoint a protocol component that names its certificate.
      */

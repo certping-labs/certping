@@ -32,15 +32,15 @@ class CryptoPolicyRulesTest {
     private static final String ML_DSA_87_OID = "2.16.840.1.101.3.4.3.19";
 
     private static final CertificateAlgorithms RSA_2048 = new CertificateAlgorithms("1.2.840.113549.1.1.1", "RSA",
-            null, 2048, null, "1.2.840.113549.1.1.11", "SHA256withRSA", "SHA-256");
+            null, 2048, null, "1.2.840.113549.1.1.11", "SHA256withRSA", "SHA-256", null);
     private static final CertificateAlgorithms RSA_3072 = new CertificateAlgorithms("1.2.840.113549.1.1.1", "RSA",
-            null, 3072, null, "1.2.840.113549.1.1.12", "SHA384withRSA", "SHA-384");
+            null, 3072, null, "1.2.840.113549.1.1.12", "SHA384withRSA", "SHA-384", null);
     private static final CertificateAlgorithms EC_P256 = new CertificateAlgorithms(null, "EC", null, 256,
-            "secp256r1", null, "SHA256withECDSA", null);
+            "secp256r1", null, "SHA256withECDSA", null, null);
     private static final CertificateAlgorithms ML_DSA_87 = new CertificateAlgorithms(ML_DSA_87_OID, null,
-            "ML-DSA-87", null, null, ML_DSA_87_OID, "ML-DSA-87", null);
+            "ML-DSA-87", null, null, ML_DSA_87_OID, "ML-DSA-87", null, null);
     private static final CertificateAlgorithms NOTHING = new CertificateAlgorithms(null, null, null, null, null,
-            null, null, null);
+            null, null, null, null);
 
     @Test
     void minimumRsaKeySize_flagsSmallerRsaKeysOnly() {
@@ -50,7 +50,7 @@ class CryptoPolicyRulesTest {
         assertThat(cert(CERT_MIN_KEY_SIZE, p, RSA_3072)).isEmpty();
         assertThat(cert(CERT_MIN_KEY_SIZE, p, EC_P256)).isEmpty();
         assertThat(cert(CERT_MIN_KEY_SIZE, p, new CertificateAlgorithms(null, "RSA", null, null, null, null, null,
-                null))).contains("RSA key size not recorded");
+                null, null))).contains("RSA key size not recorded");
         assertThat(cert(CERT_MIN_KEY_SIZE, p, NOTHING)).contains("Key algorithm not recorded");
         assertThat(CryptoPolicyRules.describe(CERT_MIN_KEY_SIZE, p)).isEqualTo("RSA keys of at least 3072 bits");
     }
@@ -102,7 +102,7 @@ class CryptoPolicyRulesTest {
     @Test
     void aSignatureNamedByItsOidReadsAsInTheReport() {
         CertificateAlgorithms cert = new CertificateAlgorithms("2.16.840.1.101.3.4.3.20", null, null, null, null,
-                null, "2.16.840.1.101.3.4.3.20", null);
+                null, "2.16.840.1.101.3.4.3.20", null, null);
 
         assertThat(cert(CERT_ALLOWED_SIGNATURE_ALGORITHMS,
                 normalize(CERT_ALLOWED_SIGNATURE_ALGORITHMS, CryptoPolicyParams.anyOf("SLH-DSA")), cert)).isEmpty();
@@ -126,9 +126,9 @@ class CryptoPolicyRulesTest {
     void allowedSignatureHashes_passOnlySchemesWithTheirHashInside() {
         CryptoPolicyParams p = normalize(CERT_ALLOWED_SIGNATURE_HASHES, CryptoPolicyParams.anyOf("SHA-384"));
         CertificateAlgorithms rsaPss = new CertificateAlgorithms("1.2.840.113549.1.1.1", "RSA", null, 3072, null,
-                "1.2.840.113549.1.1.10", "RSASSA-PSS", null);
+                "1.2.840.113549.1.1.10", "RSASSA-PSS", null, null);
         CertificateAlgorithms ed25519 = new CertificateAlgorithms("1.3.101.112", "Ed25519", null, null, null,
-                "1.3.101.112", "Ed25519", null);
+                "1.3.101.112", "Ed25519", null, null);
 
         assertThat(cert(CERT_ALLOWED_SIGNATURE_HASHES, p, rsaPss)).contains("Signature hash not recorded");
         assertThat(cert(CERT_ALLOWED_SIGNATURE_HASHES, p, ed25519)).isEmpty();

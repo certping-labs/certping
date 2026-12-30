@@ -169,6 +169,9 @@ public final class RemediationPlanner {
                     + "for signatures (SP 800-131A). Reissue it now.";
             case DSA -> "DSA is no longer approved for signing (FIPS 186-5). Reissue the certificate now with "
                     + "ML-DSA, or ECDSA P-256 or RSA-3072 until you can.";
+            case WEAK_SIGNATURE_KEY -> "The issuer signed this certificate with an RSA key under 2048 bits, which "
+                    + "NIST already disallows (SP 800-131A). Reissue it now from a CA whose key is at least 2048 bits; "
+                    + "a new key of your own does not fix it.";
             default -> "The key is below 112 bits of security (for example RSA under 2048 bits), which NIST already "
                     + "disallows (SP 800-131A). Reissue the certificate now.";
         };

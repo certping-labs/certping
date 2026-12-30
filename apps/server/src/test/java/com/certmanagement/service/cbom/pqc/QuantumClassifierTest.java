@@ -60,7 +60,7 @@ class QuantumClassifierTest {
     void classifiesByOid(String name, String keyOid, String keyName, Integer size, String curve,
                          String signatureOid, String signatureName, QuantumStatus expected) {
         CertificateAlgorithms cert = new CertificateAlgorithms(keyOid, keyName, null, size, curve, signatureOid,
-                signatureName, null);
+                signatureName, null, null);
 
         assertThat(classifier.classify(cert).status()).as(name).isEqualTo(expected);
     }
@@ -128,7 +128,7 @@ class QuantumClassifierTest {
     @Test
     void theSignatureHashTheAgentReportsCounts() {
         CertificateAlgorithms pssWithSha1 = new CertificateAlgorithms("1.2.840.113549.1.1.10", "RSASSA-PSS", null,
-                3072, null, "1.2.840.113549.1.1.10", "RSASSA-PSS", "SHA-1");
+                3072, null, "1.2.840.113549.1.1.10", "RSASSA-PSS", "SHA-1", null);
 
         Classification result = classifier.classify(pssWithSha1);
 
@@ -140,7 +140,7 @@ class QuantumClassifierTest {
     @Test
     void aPostQuantumKeyUnderAClassicalSignatureSaysWhy() {
         CertificateAlgorithms cert = new CertificateAlgorithms("2.16.840.1.101.3.4.3.18", "ML-DSA", "ML-DSA-65",
-                null, null, "1.2.840.10045.4.3.3", "SHA384withECDSA", "SHA-384");
+                null, null, "1.2.840.10045.4.3.3", "SHA384withECDSA", "SHA-384", null);
 
         Classification result = classifier.classify(cert);
 
@@ -152,13 +152,13 @@ class QuantumClassifierTest {
     @Test
     void theKeyAndTheSignatureAreAlsoReportedSeparately() {
         Classification mixed = classifier.classify(new CertificateAlgorithms("2.16.840.1.101.3.4.3.18", "ML-DSA",
-                "ML-DSA-65", null, null, "1.2.840.113549.1.1.11", "SHA256withRSA", "SHA-256"));
+                "ML-DSA-65", null, null, "1.2.840.113549.1.1.11", "SHA256withRSA", "SHA-256", null));
         assertThat(mixed.status()).isEqualTo(QuantumStatus.DEPRECATED_2030);
         assertThat(mixed.keyStatus()).isEqualTo(QuantumStatus.PQC_COMPLIANT);
         assertThat(mixed.signatureStatus()).isEqualTo(QuantumStatus.DEPRECATED_2030);
 
         Classification postQuantum = classifier.classify(new CertificateAlgorithms("2.16.840.1.101.3.4.3.18",
-                "ML-DSA", "ML-DSA-65", null, null, "2.16.840.1.101.3.4.3.18", "ML-DSA-65", null));
+                "ML-DSA", "ML-DSA-65", null, null, "2.16.840.1.101.3.4.3.18", "ML-DSA-65", null, null));
         assertThat(postQuantum.status()).isEqualTo(QuantumStatus.PQC_COMPLIANT);
         assertThat(postQuantum.signatureStatus()).isEqualTo(QuantumStatus.PQC_COMPLIANT);
 
@@ -172,7 +172,7 @@ class QuantumClassifierTest {
             "1.2.156.10197.1.501, SM3withSM2"})
     void aPostQuantumKeyUnderAnUnknownSignatureIsNeverCompliant(String oid, String name) {
         Classification result = classifier.classify(new CertificateAlgorithms("2.16.840.1.101.3.4.3.18", "ML-DSA",
-                "ML-DSA-65", null, null, oid, name, null));
+                "ML-DSA-65", null, null, oid, name, null, null));
 
         assertThat(result.status()).isEqualTo(QuantumStatus.UNKNOWN);
         assertThat(result.keyStatus()).isEqualTo(QuantumStatus.PQC_COMPLIANT);
@@ -180,10 +180,55 @@ class QuantumClassifierTest {
         assertThat(result.finding()).isEqualTo(Finding.UNKNOWN_SIGNATURE);
     }
 
+    /**
+     * The issuer's RSA key size, read from the signature's length, is judged against the same minimum as a key:
+     * under 2048 bits the certificate is disallowed now, whatever its own key. ECDSA issuer signatures and
+     * signatures of unknown size are judged by family only.
+     */
+    @ParameterizedTest(name = "{0}: key {1}, signature {5} of {6} bits → {7} {8}")
+    @CsvSource(delimiter = '|', nullValues = "-", textBlock = """
+        # case                     | key OID                 | key name | size | curve     | signature OID         | sig size | expected        | finding
+        ML-DSA under RSA-1024      | 2.16.840.1.101.3.4.3.18 | ML-DSA   | -    | -         | 1.2.840.113549.1.1.11 | 1024     | DISALLOWED_NOW  | WEAK_SIGNATURE_KEY
+        P-256 under RSA-1024       | 1.2.840.10045.2.1       | EC       | 256  | secp256r1 | 1.2.840.113549.1.1.11 | 1024     | DISALLOWED_NOW  | WEAK_SIGNATURE_KEY
+        P-256 under RSASSA-PSS-1024| 1.2.840.10045.2.1       | EC       | 256  | secp256r1 | 1.2.840.113549.1.1.10 | 1024     | DISALLOWED_NOW  | WEAK_SIGNATURE_KEY
+        unknown key under RSA-1024 | 1.2.3.4                 | -        | -    | -         | 1.2.840.113549.1.1.11 | 1024     | DISALLOWED_NOW  | WEAK_SIGNATURE_KEY
+        RSA-1024 under RSA-1024    | 1.2.840.113549.1.1.1    | RSA      | 1024 | -         | 1.2.840.113549.1.1.11 | 1024     | DISALLOWED_NOW  | WEAK_KEY
+        P-256 under RSA-2048       | 1.2.840.10045.2.1       | EC       | 256  | secp256r1 | 1.2.840.113549.1.1.11 | 2048     | DEPRECATED_2030 | NONE
+        ML-DSA under RSA-2048      | 2.16.840.1.101.3.4.3.18 | ML-DSA   | -    | -         | 1.2.840.113549.1.1.11 | 2048     | DEPRECATED_2030 | CLASSICAL_SIGNATURE
+        P-256 under RSA, no size   | 1.2.840.10045.2.1       | EC       | 256  | secp256r1 | 1.2.840.113549.1.1.11 | -        | DEPRECATED_2030 | NONE
+        ML-DSA under RSA, no size  | 2.16.840.1.101.3.4.3.18 | ML-DSA   | -    | -         | 1.2.840.113549.1.1.11 | -        | DEPRECATED_2030 | CLASSICAL_SIGNATURE
+        P-256 under ECDSA          | 1.2.840.10045.2.1       | EC       | 256  | secp256r1 | 1.2.840.10045.4.3.2   | 192      | DEPRECATED_2030 | NONE
+        """)
+    void anRsaIssuerSignatureUnder2048BitsIsDisallowedNow(String name, String keyOid, String keyName, Integer size,
+                                                          String curve, String signatureOid, Integer signatureKeySize,
+                                                          QuantumStatus expected, Finding finding) {
+        Classification result = classifier.classify(new CertificateAlgorithms(keyOid, keyName, null, size, curve,
+                signatureOid, null, null, signatureKeySize));
+
+        assertThat(result.status()).as(name).isEqualTo(expected);
+        assertThat(result.finding()).as(name).isEqualTo(finding);
+        if (finding == Finding.WEAK_SIGNATURE_KEY) {
+            assertThat(result.signatureStatus()).isEqualTo(QuantumStatus.DISALLOWED_NOW);
+            assertThat(result.reference()).isEqualTo("NIST SP 800-131A Rev. 2");
+            assertThat(result.disallowedYear()).isNull();
+        }
+    }
+
+    @Test
+    void theIssuerKeyMinimumComesFromTheSchedule() {
+        QuantumClassifier strict = new QuantumClassifier(new TransitionSchedule(2030, 2035, 128, "policy"));
+        CertificateAlgorithms rsa2048Issuer = new CertificateAlgorithms("1.2.840.10045.2.1", "EC", null, 384,
+                "secp384r1", "1.2.840.113549.1.1.11", "SHA256withRSA", null, 2048);
+
+        assertThat(strict.classify(rsa2048Issuer).status()).isEqualTo(QuantumStatus.DISALLOWED_NOW);
+        assertThat(strict.classify(rsa2048Issuer).finding()).isEqualTo(Finding.WEAK_SIGNATURE_KEY);
+        assertThat(classifier.classify(rsa2048Issuer).status()).isEqualTo(QuantumStatus.DEPRECATED_2030);
+    }
+
     @Test
     void aSignatureNamedByItsOidIsRecognised() {
         assertThat(classifier.classify(new CertificateAlgorithms("2.16.840.1.101.3.4.3.20", "SLH-DSA", null, null,
-                null, null, "2.16.840.1.101.3.4.3.20", null)).status()).isEqualTo(QuantumStatus.PQC_COMPLIANT);
+                null, null, "2.16.840.1.101.3.4.3.20", null, null)).status()).isEqualTo(QuantumStatus.PQC_COMPLIANT);
     }
 
     /** NIST CSOR sigAlgs 17 to 46, kems 1 to 3, RFC 8708 and RFC 9802. */
@@ -210,7 +255,7 @@ class QuantumClassifierTest {
 
         approved.forEach((oid, set) -> {
             Classification result = classifier.classify(
-                    new CertificateAlgorithms(oid, null, null, null, null, null, null, null));
+                    new CertificateAlgorithms(oid, null, null, null, null, null, null, null, null));
             assertThat(result.keyStatus()).as(oid).isEqualTo(QuantumStatus.PQC_COMPLIANT);
             assertThat(result.publicKey().parameterSet()).as(oid).startsWith(set);
         });
@@ -229,7 +274,7 @@ class QuantumClassifierTest {
             "1.3.6.1.4.1.22554.2.2.50, UNKNOWN", "1.3.6.1.4.1.22554.2.2.5.1, UNKNOWN"})
     void onlyApprovedXmssSignaturesAreCompliant(String signatureOid, QuantumStatus expected) {
         Classification result = classifier.classify(new CertificateAlgorithms("2.16.840.1.101.3.4.3.18", "ML-DSA",
-                null, null, null, signatureOid, signatureOid, null));
+                null, null, null, signatureOid, signatureOid, null, null));
 
         assertThat(result.signatureStatus()).isEqualTo(expected);
         assertThat(result.status()).isEqualTo(expected);
@@ -238,21 +283,21 @@ class QuantumClassifierTest {
     @Test
     void anXmssSignatureKnownOnlyByNameIsUnknown() {
         assertThat(classifier.classify(new CertificateAlgorithms("2.16.840.1.101.3.4.3.18", "ML-DSA", null, null,
-                null, null, "XMSS", null)).signatureStatus()).isEqualTo(QuantumStatus.UNKNOWN);
+                null, null, "XMSS", null, null)).signatureStatus()).isEqualTo(QuantumStatus.UNKNOWN);
     }
 
     @Test
     void anXmssKeyWithoutAnApprovedOidIsUnknownWhateverItsName() {
         assertThat(classifier.classify(new CertificateAlgorithms("1.3.6.1.4.1.22554.2.2", "XMSS", null, null, null,
-                "2.16.840.1.101.3.4.3.18", "ML-DSA-65", null)).status()).isEqualTo(QuantumStatus.UNKNOWN);
+                "2.16.840.1.101.3.4.3.18", "ML-DSA-65", null, null)).status()).isEqualTo(QuantumStatus.UNKNOWN);
     }
 
     @Test
     void anUnknownKeyStaysUnknownUnlessTheSignatureIsAlreadyDisallowed() {
         assertThat(classifier.classify(new CertificateAlgorithms(null, null, null, null, null, null,
-                "SHA256withRSA", null)).status()).isEqualTo(QuantumStatus.UNKNOWN);
+                "SHA256withRSA", null, null)).status()).isEqualTo(QuantumStatus.UNKNOWN);
         assertThat(classifier.classify(new CertificateAlgorithms(null, null, null, null, null, null,
-                "SHA1withRSA", null)).status()).isEqualTo(QuantumStatus.DISALLOWED_NOW);
+                "SHA1withRSA", null, null)).status()).isEqualTo(QuantumStatus.DISALLOWED_NOW);
     }
 
     @Test

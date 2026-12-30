@@ -69,7 +69,8 @@ import static com.certmanagement.config.CacheConfig.PQC_SUMMARY;
  * <p>Each certificate is classified by {@link QuantumClassifier} from its public key OID (names for rows
  * stored before OIDs were kept), its key size or curve, and its issuer signature algorithm and hash, against
  * the final NIST IR 8547 schedule (October 2026): every quantum-vulnerable algorithm is deprecated after 2030
- * and disallowed after 2035; RSA under 2048 bits, DSA and SHA-1 signatures are disallowed already.
+ * and disallowed after 2035; RSA under 2048 bits (the key, or the issuer's key behind an RSA signature), DSA and
+ * SHA-1 signatures are disallowed already.
  *
  * <p>HNDL (Harvest Now Decrypt Later) risk comes from the endpoint TLS checks of the hosts that serve each
  * certificate's names ({@link HndlAssessor}): traffic is exposed unless its key exchange is a post-quantum hybrid.
@@ -192,7 +193,8 @@ public class PqcReadinessService {
         List<String> names = new ArrayList<>();
         names.add(domain);
         if (sanDomains != null) names.addAll(Arrays.asList(sanDomains));
-        CertificateAlgorithms key = new CertificateAlgorithms(keyOid, keyAlgorithm, null, null, null, null, null, null);
+        CertificateAlgorithms key = new CertificateAlgorithms(keyOid, keyAlgorithm, null, null, null, null, null, null,
+                null);
         boolean rsa = classifier.publicKey(key).family() == AlgorithmFamily.RSA;
         return endpoints.assess(names, fingerprint, rsa, keyUsage);
     }
@@ -405,7 +407,7 @@ public class PqcReadinessService {
                 Objects.toString(row.getCurve(), ""), Objects.toString(row.getPublicKeyAlgorithmOid(), ""),
                 Objects.toString(row.getPublicKeyParameterSet(), ""), Objects.toString(row.getCurveName(), ""),
                 Objects.toString(row.getSignatureAlgorithm(), ""), Objects.toString(row.getSignatureAlgorithmOid(), ""),
-                Objects.toString(row.getSignatureHash(), ""));
+                Objects.toString(row.getSignatureHash(), ""), Objects.toString(row.getSignatureKeySize(), ""));
     }
 
     /** Mirrors {@link DiscoveredCertRepository#PQC_DISCOVERED_KEY}. */
@@ -414,7 +416,8 @@ public class PqcReadinessService {
                 Objects.toString(row.getPublicKeyAlgorithmOid(), ""),
                 Objects.toString(row.getPublicKeyParameterSet(), ""), Objects.toString(row.getCurveName(), ""),
                 row.getKeySize() == null ? "" : row.getKeySize().toString(),
-                Objects.toString(row.getSignatureAlgorithm(), ""), Objects.toString(row.getSignatureHash(), ""));
+                Objects.toString(row.getSignatureAlgorithm(), ""), Objects.toString(row.getSignatureHash(), ""),
+                Objects.toString(row.getSignatureKeySize(), ""));
     }
 
     /** Mirrors {@link IotDeviceCertificateRepository#PQC_IOT_KEY}. */
@@ -422,7 +425,7 @@ public class PqcReadinessService {
         return String.join("|", Objects.toString(row.getPublicKeyAlgorithm(), ""),
                 row.getKeySize() == null ? "" : row.getKeySize().toString(),
                 Objects.toString(row.getPublicKeyCurve(), ""), Objects.toString(row.getSignatureAlgorithm(), ""),
-                Objects.toString(row.getSignatureAlgorithmOid(), ""));
+                Objects.toString(row.getSignatureAlgorithmOid(), ""), Objects.toString(row.getSignatureKeySize(), ""));
     }
 
     /** The classification of one certificate's algorithms, as the report makes it; the CBOM uses it too. */

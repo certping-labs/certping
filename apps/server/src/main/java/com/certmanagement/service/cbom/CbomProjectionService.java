@@ -115,12 +115,8 @@ public class CbomProjectionService {
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
-    /**
-     * One certificate of the inventory, whatever table it came from.
-     *
-     * @param signatureKeySize bits of the issuer's RSA key; null when not known
-     */
-    record InventoryCertificate(String bomRef, String name, Assessed assessed, Integer signatureKeySize,
+    /** One certificate of the inventory, whatever table it came from. */
+    record InventoryCertificate(String bomRef, String name, Assessed assessed,
                                 String subjectDn, String issuer, String serialNumber, String fingerprintSha256, OffsetDateTime notBefore,
                                 OffsetDateTime notAfter, List<Property> properties) {
 
@@ -226,7 +222,7 @@ public class CbomProjectionService {
         addProp(properties, "certping:subjectKeyIdentifier", row.getSubjectKeyIdentifier());
         addProp(properties, "certping:authorityKeyIdentifier", row.getAuthorityKeyIdentifier());
         return certificate(row.getCertificateXref(), row.getCommonName() != null ? row.getCommonName() : domain,
-                PqcReadinessService.SOURCE_MANAGED, InventoryAlgorithms.managed(row), row.getSignatureKeySize(),
+                PqcReadinessService.SOURCE_MANAGED, InventoryAlgorithms.managed(row),
                 row.getSubjectDn(), row.getIssuer(), row.getSerialNumber(), row.getFingerprintSha256(), row.getValidFrom(),
                 row.getValidTo(), properties);
     }
@@ -240,7 +236,7 @@ public class CbomProjectionService {
         addProp(properties, "certping:extendedKeyUsage", row.getExtendedKeyUsage());
         String name = row.getDomain() != null ? row.getDomain() : row.getResourceId();
         return certificate("discovered/" + row.getId(), name, PqcReadinessService.SOURCE_DISCOVERED,
-                InventoryAlgorithms.discovered(row), row.getSignatureKeySize(), row.getSubjectDn(), row.getIssuer(),
+                InventoryAlgorithms.discovered(row), row.getSubjectDn(), row.getIssuer(),
                 row.getSerialNumber(), row.getFingerprintSha256(), row.getNotBefore(), row.getNotAfter(), properties);
     }
 
@@ -255,13 +251,13 @@ public class CbomProjectionService {
         addProp(properties, "certping:authorityKeyIdentifier", row.getAuthorityKeyIdentifier());
         String name = row.getCommonName() != null ? row.getCommonName() : row.getSubjectDn();
         return certificate("iot/" + row.getCertificateXref(), name != null ? name : row.getCertificateXref(),
-                PqcReadinessService.SOURCE_IOT, InventoryAlgorithms.iot(row), row.getSignatureKeySize(),
+                PqcReadinessService.SOURCE_IOT, InventoryAlgorithms.iot(row),
                 row.getSubjectDn(), row.getIssuerDn(), row.getSerialNumber(),
                 row.getFingerprintSha256(), row.getValidFrom(), row.getValidTo(), properties);
     }
 
     private InventoryCertificate certificate(String bomRef, String name, String source, Assessed assessed,
-                                             Integer signatureKeySize, String subjectDn, String issuer,
+                                             String subjectDn, String issuer,
                                              String serialNumber, String fingerprint,
                                              OffsetDateTime notBefore, OffsetDateTime notAfter,
                                              List<Property> properties) {
@@ -269,7 +265,7 @@ public class CbomProjectionService {
         addProp(all, SOURCE, source);
         addProp(all, QUANTUM_STATUS, readiness.classify(assessed.algorithms()).status().name());
         all.addAll(properties);
-        return new InventoryCertificate(bomRef, name, assessed, signatureKeySize, subjectDn, issuer, serialNumber,
+        return new InventoryCertificate(bomRef, name, assessed, subjectDn, issuer, serialNumber,
                 sha256Hex(fingerprint), notBefore, notAfter, all);
     }
 
@@ -370,7 +366,7 @@ public class CbomProjectionService {
         String unsized = signature.known() ? signatureName(signature, cert)
                 : cert.signatureAlgorithm() != null ? cert.signatureAlgorithm() : cert.signatureAlgorithmOid();
         boolean rsa = signature.family() == AlgorithmFamily.RSA || signature.family() == AlgorithmFamily.RSA_PSS;
-        Integer keySize = rsa ? certificate.signatureKeySize() : null;
+        Integer keySize = rsa ? cert.signatureKeySize() : null;
         String name = keySize != null ? unsized + "-" + keySize : unsized;
         String bomRef = "algorithm/signature/" + name;
         return withOid(algorithms.computeIfAbsent(bomRef, ref -> {
